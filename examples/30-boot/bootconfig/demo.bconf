@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# demo.bconf - a boot configuration (Documentation/admin-guide/bootconfig.rst):
+# a tree of key = value pairs appended to the initrd by tools/bootconfig and
+# read by the kernel when "bootconfig" is on the command line (since 5.6).
+# Keys under "kernel." are added to the kernel command line, keys under
+# "init." to init's command line; the whole tree is in /proc/bootconfig.
+
+kernel {
+	console = ttyS0
+	loglevel = 7
+	printk.time = 1
+	bootparm {
+		level = 5
+		# quoted: one value, rendered "bootparm.ports=10,20,30"; an
+		# unquoted array (10, 20, 30) would render three bootparm.ports= words
+		ports = "10,20,30"
+	}
+}
+
+init.systemd.unit = rescue.target
+
+# boot-time tracing (needs CONFIG_BOOTTIME_TRACING)
+ftrace.event.initcall.initcall_finish.enable

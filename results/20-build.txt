@@ -1,0 +1,1477 @@
+
+########## II.1 toolchain
+TOOL       MINIMUM    INSTALLED  COMMAND
+gcc        8.1.0      14.2.0     gcc --version
+binutils   2.30.0     2.44       ld -v
+clang      17.0.1     19.1.7     clang --version
+rustc      1.85.0     1.85.1     rustc --version
+bindgen    0.71.1     0.71.1     bindgen --version
+make       4.0        4.4.1      make --version
+bison      2.0        3.8.2      bison --version
+flex       2.5.35     2.6.4      flex --version
+pahole     1.26       1.30       pahole --version
+openssl    1.0.0      3.5.10     openssl version
+kmod       13         34.2       kmod -V
+python3    3.9.x      3.13.5     python3 --version
+mkimage    2017.01    2025.01    mkimage -V
+
+########## II.5/II.9/II.10 reference listings: make help, dkms, kernel hooks
+$ make -C /opt/linux help | sed -n '/^Configuration targets/,/^Other generic/p'
+Configuration targets:
+  config	  - Update current config utilising a line-oriented program
+  nconfig         - Update current config utilising a ncurses menu based program
+  menuconfig	  - Update current config utilising a menu based program
+  xconfig	  - Update current config utilising a Qt based front-end
+  gconfig	  - Update current config utilising a GTK+ based front-end
+  oldconfig	  - Update current config utilising a provided .config as base
+  localmodconfig  - Update current config disabling modules not loaded
+                    except those preserved by LMC_KEEP environment variable
+  localyesconfig  - Update current config converting local mods to core
+                    except those preserved by LMC_KEEP environment variable
+  defconfig	  - New config with default from ARCH supplied defconfig
+  savedefconfig   - Save current config as ./defconfig (minimal config)
+  allnoconfig	  - New config where all options are answered with no
+  allyesconfig	  - New config where all options are accepted with yes
+  allmodconfig	  - New config selecting modules when possible
+  alldefconfig    - New config with all symbols set to default
+  randconfig	  - New config with random answer to all options
+  yes2modconfig	  - Change answers from yes to mod if possible
+  mod2yesconfig	  - Change answers from mod to yes if possible
+  mod2noconfig	  - Change answers from mod to no if possible
+  listnewconfig   - List new options
+  helpnewconfig   - List new options and help text
+  olddefconfig	  - Same as oldconfig but sets new symbols to their
+                    default value without prompting
+  tinyconfig	  - Configure the tiniest possible kernel
+  testconfig	  - Run Kconfig unit tests (requires python3 and pytest)
+
+Configuration topic targets:
+  debug.config              - Debugging for CI systems and finding regressions
+  hardening.config          - Basic kernel hardening options
+  kvm_guest.config          - Bootable as a KVM guest
+  nopm.config               - Disable Power Management
+  rust.config               - Enable Rust
+  x86_debug.config          - Debugging options for tip tree testing
+  xen.config                - Bootable as a Xen guest
+
+$ make -C /opt/linux help | sed -n '/^Kernel packaging/,/^Documentation/p'
+Kernel packaging:
+  rpm-pkg             - Build both source and binary RPM kernel packages
+  srcrpm-pkg          - Build only the source kernel RPM package
+  binrpm-pkg          - Build only the binary kernel RPM package
+  deb-pkg             - Build both source and binary deb kernel packages
+  srcdeb-pkg          - Build only the source kernel deb package
+  bindeb-pkg          - Build only the binary kernel deb package
+  snap-pkg            - Build only the binary kernel snap package
+                        (will connect to external hosts)
+  pacman-pkg          - Build only the binary kernel pacman package
+  dir-pkg             - Build the kernel as a plain directory structure
+  tar-pkg             - Build the kernel as an uncompressed tarball
+  targz-pkg           - Build the kernel as a gzip compressed tarball
+  tarbz2-pkg          - Build the kernel as a bzip2 compressed tarball
+  tarxz-pkg           - Build the kernel as a xz compressed tarball
+  tarzst-pkg          - Build the kernel as a zstd compressed tarball
+  modules-cpio-pkg    - Build the kernel modules as cpio archive
+                        (uses INSTALL_MOD_PATH inside the archive)
+  perf-tar-src-pkg    - Build the perf source tarball with no compression
+  perf-targz-src-pkg  - Build the perf source tarball with gzip compression
+  perf-tarbz2-src-pkg - Build the perf source tarball with bz2 compression
+  perf-tarxz-src-pkg  - Build the perf source tarball with xz compression
+  perf-tarzst-src-pkg - Build the perf source tarball with zst compression
+
+$ dkms --help
+Usage: /usr/sbin/dkms [action] [options]
+  [action]  = { add | remove | build | unbuild | install | uninstall | match |
+               autoinstall | mktarball | ldtarball | status | generate_mok |
+               kernel_preinst | kernel_postinst | kernel_prerm }
+  [options] = [-m module] [-v module-version] [-k kernel-version] [-a arch]
+              [-c dkms.conf-location] [-q] [--force] [--force-version-override] [--all]
+              [--templatekernel=kernel] [--directive='cli-directive=cli-value']
+              [--config=kernel-include/config/auto.conf-location] [--archive=tarball-location]
+              [--kernelsourcedir=source-location] [--rpm_safe_upgrade]
+              [--dkmstree path] [--sourcetree path] [--installtree path]
+              [--binaries-only] [--source-only] [--verbose]
+              [--no-depmod] [--modprobe-on-install] [-j number] [--version] [--help]
+$ cat /etc/kernel/postinst.d/dkms
+#!/bin/sh
+
+# We're passed the version of the kernel being installed
+inst_kern=$1
+
+if [ -x /usr/lib/dkms/dkms_autoinstaller ]; then
+    exec /usr/lib/dkms/dkms_autoinstaller start "$inst_kern"
+fi
+$ ls /etc/kernel/*.d/
+/etc/kernel/header_postinst.d/:
+dkms
+
+/etc/kernel/install.d/:
+
+/etc/kernel/postinst.d/:
+dkms
+
+/etc/kernel/preinst.d/:
+dkms
+
+/etc/kernel/prerm.d/:
+dkms
+
+########## II.2 download and verify the release tarball
+$ curl -O https://cdn.kernel.org/pub/linux/kernel/v7.x/{linux-7.3.8.tar.xz,linux-7.3.8.tar.sign,sha256sums.asc}
+987 linux-7.3.8.tar.sign
+162697748 linux-7.3.8.tar.xz
+18892 sha256sums.asc
+$ gpg2 --locate-keys torvalds@kernel.org gregkh@kernel.org autosigner@kernel.org
+gpg: keybox '/tmp/kb/dl/gnupg/pubring.kbx' created
+gpg: key 632D3A06589DA6B1: public key "Kernel.org checksum autosigner <autosigner@kernel.org>" imported
+gpg: key 38DBBDC86092693E: public key "Greg Kroah-Hartman <gregkh@kernel.org>" imported
+gpg: key 79BE3E4300411886: public key "Linus Torvalds <torvalds@kernel.org>" imported
+pub   rsa4096 2013-01-24 [SC]
+      B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1
+uid           [ unknown] Kernel.org checksum autosigner <autosigner@kernel.org>
+pub   rsa4096 2011-09-23 [SC]
+      647F28654894E3BD457199BE38DBBDC86092693E
+uid           [ unknown] Greg Kroah-Hartman <gregkh@kernel.org>
+pub   rsa2048 2011-09-20 [SC]
+      ABAF11C65A2970B130ABE3C479BE3E4300411886
+uid           [ unknown] Linus Torvalds <torvalds@kernel.org>
+$ gpg2 --verify sha256sums.asc
+gpg: Signature made Sun Dec  6 04:35:15 2026 UTC
+gpg:                using RSA key B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1
+gpg: Good signature from "Kernel.org checksum autosigner <autosigner@kernel.org>" [unknown]
+gpg: WARNING: This key is not certified with a trusted signature!
+gpg:          There is no indication that the signature belongs to the owner.
+Primary key fingerprint: B886 8C80 BA62 A1FF FAF5  FDA9 632D 3A06 589D A6B1
+$ grep ' linux-7.3.8.tar.xz$' sha256sums.asc | sha256sum -c -
+linux-7.3.8.tar.xz: OK
+$ xz -cd linux-7.3.8.tar.xz | gpg2 --verify linux-7.3.8.tar.sign -
+gpg: Signature made Sun Dec  6 00:24:59 2026 UTC
+gpg:                using RSA key 647F28654894E3BD457199BE38DBBDC86092693E
+gpg: Good signature from "Greg Kroah-Hartman <gregkh@kernel.org>" [unknown]
+gpg: WARNING: This key is not certified with a trusted signature!
+gpg:          There is no indication that the signature belongs to the owner.
+Primary key fingerprint: 647F 2865 4894 E3BD 4571  99BE 38DB BDC8 6092 693E
+$ xz -cd linux-7.3.8.tar.xz | (modify byte 1000000) | gpg2 --verify ...
+gpg: BAD signature from "Greg Kroah-Hartman <gregkh@kernel.org>" [unknown]
+$ tar xf linux-7.3.8.tar.xz -C /tmp/kb
+1.8G extracted
+
+########## II.2 git: stable tags, describe, worktree, bisect
+$ git ls-remote --tags https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git 'v7.3*' | grep -v '\^{}'
+091b06388b11 refs/tags/v7.3
+e5e04726cdd0 refs/tags/v7.3-rc1
+5e036ce12de9 refs/tags/v7.3-rc2
+c2cd463d6ee7 refs/tags/v7.3-rc3
+dec005ae90a2 refs/tags/v7.3-rc4
+5a956dde5526 refs/tags/v7.3-rc5
+4eeccbed21e5 refs/tags/v7.3-rc6
+ec8bf8280261 refs/tags/v7.3-rc7
+dfc1145bbaa1 refs/tags/v7.3.1
+9f0e324fc741 refs/tags/v7.3.2
+b7cb9f473aa6 refs/tags/v7.3.3
+8310b43a724c refs/tags/v7.3.4
+753f54c32085 refs/tags/v7.3.5
+85d16ac9f18c refs/tags/v7.3.6
+e1447e1265ee refs/tags/v7.3.7
+53df84e4449b refs/tags/v7.3.8
+$ git describe
+v1.0-8-ge770e4a
+$ git worktree add ../wt-v1.0 v1.0 && cat ../wt-v1.0/value.c
+int value = 8;
+$ git bisect start HEAD v1.0 && git bisect run ../test.sh
+[59d0a79d621b1a5f22cb1e4f3729a57fc93ab067] value: step 10
+[f86c8788bc9e904dd292abb4512be4a712cf2117] value: step 11
+f86c8788bc9e904dd292abb4512be4a712cf2117 is the first bad commit
+    value: step 11
+bisect found first bad commit
+
+########## II.2 pitfall: O= needs a clean source tree
+$ make -C /opt/linux O=/tmp/kb/x tinyconfig
+***
+*** The source tree is not clean, please run 'make mrproper'
+*** in /opt/linux
+***
+
+########## II.3 quilt and patch
+$ quilt new 0001-Makefile-set-EXTRAVERSION.patch
+Patch patches/0001-Makefile-set-EXTRAVERSION.patch is now on top
+$ quilt add Makefile
+File Makefile added to patch patches/0001-Makefile-set-EXTRAVERSION.patch
+$ sed -i 's/^EXTRAVERSION =$/EXTRAVERSION = -kdt/' Makefile
+$ quilt refresh -p ab --no-timestamps --no-index
+Refreshed patch patches/0001-Makefile-set-EXTRAVERSION.patch
+$ cat patches/0001-Makefile-set-EXTRAVERSION.patch
+--- a/Makefile
++++ b/Makefile
+@@ -2,7 +2,7 @@
+ VERSION = 7
+ PATCHLEVEL = 3
+ SUBLEVEL = 8
+-EXTRAVERSION =
++EXTRAVERSION = -kdt
+ NAME = Baby Opossum Posse
+ 
+ # *DOCUMENTATION*
+$ quilt new 0002-misc-add-kdemo-driver.patch
+Patch patches/0002-misc-add-kdemo-driver.patch is now on top
+$ quilt add drivers/misc/Kconfig drivers/misc/Makefile
+File drivers/misc/Kconfig added to patch patches/0002-misc-add-kdemo-driver.patch
+File drivers/misc/Makefile added to patch patches/0002-misc-add-kdemo-driver.patch
+$ quilt refresh -p ab --no-timestamps --no-index
+Refreshed patch patches/0002-misc-add-kdemo-driver.patch
+$ quilt diff -p ab -P 0002-misc-add-kdemo-driver.patch | grep -E '^(\+\+\+|@@)'
++++ b/drivers/misc/Kconfig
+@@ -586,4 +586,5 @@ source "drivers/misc/keba/Kconfig"
++++ b/drivers/misc/Makefile
+@@ -71,3 +71,4 @@ obj-y				+= keba/
++++ b/drivers/misc/kdemo/Kconfig
+@@ -0,0 +1,59 @@
++++ b/drivers/misc/kdemo/Makefile
+@@ -0,0 +1,10 @@
++++ b/drivers/misc/kdemo/kdemo.h
+@@ -0,0 +1,13 @@
++++ b/drivers/misc/kdemo/kdemo_main.c
+@@ -0,0 +1,67 @@
++++ b/drivers/misc/kdemo/kdemo_stats.c
+@@ -0,0 +1,16 @@
+$ quilt series -v
++ patches/0001-Makefile-set-EXTRAVERSION.patch
+= patches/0002-misc-add-kdemo-driver.patch
+$ quilt files
+drivers/misc/Kconfig
+drivers/misc/Makefile
+drivers/misc/kdemo/Kconfig
+drivers/misc/kdemo/Makefile
+drivers/misc/kdemo/kdemo.h
+drivers/misc/kdemo/kdemo_main.c
+drivers/misc/kdemo/kdemo_stats.c
+$ quilt pop -a && grep '^EXTRAVERSION' Makefile
+Removing patch patches/0002-misc-add-kdemo-driver.patch
+Removing drivers/misc/kdemo/Makefile
+Removing drivers/misc/kdemo/Kconfig
+Removing drivers/misc/kdemo/kdemo_stats.c
+Removing drivers/misc/kdemo/kdemo_main.c
+Removing drivers/misc/kdemo/kdemo.h
+Restoring drivers/misc/Makefile
+Restoring drivers/misc/Kconfig
+
+Removing patch patches/0001-Makefile-set-EXTRAVERSION.patch
+Restoring Makefile
+
+No patches applied
+EXTRAVERSION =
+$ quilt push -a && grep '^EXTRAVERSION' Makefile
+Applying patch patches/0001-Makefile-set-EXTRAVERSION.patch
+patching file Makefile
+
+Applying patch patches/0002-misc-add-kdemo-driver.patch
+patching file drivers/misc/Kconfig
+patching file drivers/misc/Makefile
+patching file drivers/misc/kdemo/Kconfig
+patching file drivers/misc/kdemo/Makefile
+patching file drivers/misc/kdemo/kdemo.h
+patching file drivers/misc/kdemo/kdemo_main.c
+patching file drivers/misc/kdemo/kdemo_stats.c
+
+Now at patch patches/0002-misc-add-kdemo-driver.patch
+EXTRAVERSION = -kdt
+0001-Makefile-set-EXTRAVERSION.patch
+0002-misc-add-kdemo-driver.patch
+applied-patches
+$ patch -p1 -R --dry-run -i /tmp/kb/linux-7.3.8/patches/0001-Makefile-set-EXTRAVERSION.patch
+checking file Makefile
+$ patch -p0 --dry-run -f -i /tmp/kb/linux-7.3.8/patches/0001-Makefile-set-EXTRAVERSION.patch
+can't find file to patch at input line 3
+Perhaps you used the wrong -p or --strip option?
+The text leading up to this was:
+--------------------------
+|--- a/Makefile
+|+++ b/Makefile
+--------------------------
+No file to patch.  Skipping patch.
+1 out of 1 hunk ignored
+exit status 1
+$ (one line added above, last context line changed) patch -p1 -i 0001-Makefile-set-EXTRAVERSION.patch
+patching file Makefile
+Hunk #1 succeeded at 3 with fuzz 1 (offset 1 line).
+$ (EXTRAVERSION = -rc1 in the target) patch -p1 -i 0001-Makefile-set-EXTRAVERSION.patch
+patching file Makefile
+Hunk #1 FAILED at 2.
+1 out of 1 hunk FAILED -- saving rejects to file Makefile.rej
+exit status 1
+$ find . -name '*.rej' -o -name '*.orig'
+./Makefile.rej
+./Makefile.orig
+$ cat Makefile.rej
+--- Makefile
++++ Makefile
+@@ -2,7 +2,7 @@
+ VERSION = 7
+ PATCHLEVEL = 3
+ SUBLEVEL = 8
+-EXTRAVERSION =
++EXTRAVERSION = -kdt
+ NAME = Baby Opossum Posse
+ 
+ # *DOCUMENTATION*
+
+########## II.3 git format-patch, checkpatch, get_maintainer, b4
+$ git commit -s -F msg && git format-patch -1 -o out/
+$ ls out/
+0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch
+From b0db4123312718961dbd5cae39891d5729b18b6a Mon Sep 17 00:00:00 2001
+From: Lab User <lab@example.invalid>
+Date: Tue, 8 Dec 2026 10:00:00 +0000
+Subject: [PATCH] misc: add kdemo, a Kconfig/Kbuild demonstration driver
+
+kdemo prints a greeting at init time and exposes /proc/kdemo. Its
+Kconfig entry uses depends on, select, imply, a choice, an int with a
+range and a string, so that each construct can be observed in .config,
+in the Makefile and in the C code.
+
+Signed-off-by: Lab User <lab@example.invalid>
+---
+ drivers/misc/Kconfig             |  1 +
+ drivers/misc/Makefile            |  1 +
+ drivers/misc/kdemo/Kconfig       | 59 ++++++++++++++++++++++++++++
+ drivers/misc/kdemo/Makefile      | 10 +++++
+ drivers/misc/kdemo/kdemo.h       | 13 +++++++
+ drivers/misc/kdemo/kdemo_main.c  | 67 ++++++++++++++++++++++++++++++++
+ drivers/misc/kdemo/kdemo_stats.c | 16 ++++++++
+ 7 files changed, 167 insertions(+)
+ create mode 100644 drivers/misc/kdemo/Kconfig
+ create mode 100644 drivers/misc/kdemo/Makefile
+ create mode 100644 drivers/misc/kdemo/kdemo.h
+ create mode 100644 drivers/misc/kdemo/kdemo_main.c
+ create mode 100644 drivers/misc/kdemo/kdemo_stats.c
+...
++}
+
+base-commit: feb0dacc5ec11e6f9497872e74b5b2fae103ac64
+-- 
+2.47.3
+
+$ scripts/checkpatch.pl --terse out/0001-*.patch
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:47: WARNING: added, moved or deleted file(s), does MAINTAINERS need updating?
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:71: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:77: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:81: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:84: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:98: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:103: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+/tmp/kb/patch/out/0001-misc-add-kdemo-a-Kconfig-Kbuild-demonstration-driver.patch:119: WARNING: It's generally not useful to have the filename in the file
+total: 0 errors, 8 warnings, 174 lines checked
+$ scripts/checkpatch.pl --terse --no-signoff ../patches/0002-misc-add-kdemo-driver.patch
+patches/0002-misc-add-kdemo-driver.patch:4: WARNING: Missing commit description - Add an appropriate one
+patches/0002-misc-add-kdemo-driver.patch:38: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+patches/0002-misc-add-kdemo-driver.patch:44: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+patches/0002-misc-add-kdemo-driver.patch:48: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+patches/0002-misc-add-kdemo-driver.patch:51: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+patches/0002-misc-add-kdemo-driver.patch:65: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+patches/0002-misc-add-kdemo-driver.patch:70: WARNING: please write a help paragraph that fully describes the config symbol with at least 4 lines
+patches/0002-misc-add-kdemo-driver.patch:83: WARNING: It's generally not useful to have the filename in the file
+total: 0 errors, 8 warnings, 174 lines checked
+$ scripts/get_maintainer.pl --no-git out/0001-*.patch  (addresses masked)
+Arnd Bergmann <address> (maintainer:CHAR and MISC DRIVERS)
+Greg Kroah-Hartman <address> (maintainer:CHAR and MISC DRIVERS)
+<list address> (open list)
+$ b4 --version
+0.16.0
+$ b4 prep -n kdemo -f v7.3.8
+Created new branch b4/kdemo
+Created the default cover letter, you can edit with --edit-cover.
+$ b4 prep --show-info | grep -E 'series-range|start-commit|end-commit|series-subject'
+start-commit: 844970ae8be20c3492cbe5a19b6ddab5ce8c226f
+end-commit: 637a754546f5d935feea3c71fb7bb265ed1208c8
+series-range: 844970ae8be20c3492cbe5a19b6ddab5ce8c226f..637a754546f5d935feea3c71fb7bb265ed1208c8
+$ b4 send -o ../b4-out   (writes the e-mails instead of sending them)
+Converted the branch to 1 messages
+Will write out messages into ../b4-out
+E: patatt.signingkey is not set
+E: Perhaps you need to run genkey first?
+CRITICAL: Error signing: no key configured
+          Run "patatt genkey" or configure "user.signingKey" to use PGP
+          As a last resort, rerun with --no-sign
+CRITICAL: patatt.signingkey is not set
+
+########## II.5 configuration
+$ make -s O=/tmp/kb/cfg/tiny32 tinyconfig
+$ grep -E 'CONFIG_(64BIT|X86_32|KERNEL_XZ|PRINTK)[= ]' /tmp/kb/cfg/tiny32/.config
+CONFIG_KERNEL_XZ=y
+# CONFIG_PRINTK is not set
+# CONFIG_64BIT is not set
+CONFIG_X86_32=y
+$ grep -c '=y' .config
+369
+$ make -s O=/tmp/kb/cfg/tiny64 tinyconfig
+$ scripts/kconfig/merge_config.sh -m -O /tmp/kb/cfg/tiny64 /tmp/kb/cfg/tiny64/.config tiny64.config kdemo.config
+Value of CONFIG_LOCALVERSION is redefined by fragment /work/examples/20-build/fragments/tiny64.config:
+Previous value: CONFIG_LOCALVERSION=""
+New value: CONFIG_LOCALVERSION="-tiny"
+Value of CONFIG_KERNEL_ZSTD is redefined by fragment /work/examples/20-build/fragments/tiny64.config:
+Previous value: # CONFIG_KERNEL_ZSTD is not set
+New value: CONFIG_KERNEL_ZSTD=y
+...
+$ make -s O=/tmp/kb/cfg/tiny64 olddefconfig
+$ check-fragment.sh .config tiny64.config kdemo.config
+kdemo.config: requested 'CONFIG_KDEMO_DEBUGFS=y', got '(absent)'
+$ grep -E 'CONFIG_(KDEMO.*|CRC32|64BIT|KERNEL_ZSTD)[= ]' /tmp/kb/cfg/tiny64/.config
+CONFIG_KERNEL_ZSTD=y
+CONFIG_64BIT=y
+CONFIG_KDEMO=y
+CONFIG_KDEMO_STATS=y
+# CONFIG_KDEMO_LANG_EN is not set
+CONFIG_KDEMO_LANG_FR=y
+CONFIG_KDEMO_REPEAT=3
+CONFIG_KDEMO_TAG="lab"
+# CONFIG_KDEMO_SELECT_ABUSE is not set
+CONFIG_CRC32=y
+$ scripts/config --file edit.config -d KDEMO_STATS -e KDEMO_LANG_EN -d KDEMO_LANG_FR --set-val KDEMO_REPEAT 9
+$ scripts/config --file edit.config --state KDEMO_REPEAT --state KDEMO_STATS
+9
+n
+$ make O=... KCONFIG_CONFIG=edit.config olddefconfig
+# CONFIG_KDEMO_STATS is not set
+CONFIG_KDEMO_LANG_EN=y
+# CONFIG_KDEMO_LANG_FR is not set
+CONFIG_KDEMO_REPEAT=5
+$ make O=... KCONFIG_CONFIG=old.config listnewconfig
+CONFIG_KDEMO=n
+$ make O=... KCONFIG_CONFIG=old.config helpnewconfig | head -n 12
+-----
+
+CONFIG_KDEMO:
+
+A tiny driver that prints a greeting at init time and exposes
+/proc/kdemo. It exists to show how Kconfig symbols become
+CONFIG_ macros, Makefile variables and C code.
+
+If unsure, say N.
+
+Symbol: KDEMO [=n]
+Type  : tristate
+$ scripts/config -e KDEMO_SELECT_ABUSE && make olddefconfig
+
+WARNING: unmet direct dependencies detected for NET_SCHED
+  Depends on [n]: NET [=n]
+  Selected by [y]:
+  - KDEMO_SELECT_ABUSE [=y] && KDEMO [=y]
+# CONFIG_NET is not set
+CONFIG_NET_SCHED=y
+$ make -s O=/tmp/kb/cfg/tiny64 savedefconfig
+$ wc -l .config defconfig
+ 1720 .config
+   97 defconfig
+ 1817 total
+$ grep -E 'KDEMO|SERIAL|64BIT' defconfig
+CONFIG_KDEMO=y
+CONFIG_KDEMO_LANG_FR=y
+CONFIG_KDEMO_REPEAT=3
+CONFIG_KDEMO_TAG="lab"
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+$ scripts/diffconfig tiny32/.config tiny64/.config | head -n 20
+-ARCH_32BIT_OFF_T y
+-ARCH_FLATMEM_ENABLE y
+-ARCH_SELECT_MEMORY_MODEL y
+-ARCH_SPLIT_ARG64 y
+-ARCH_WANT_IPC_PARSE_VERSION y
+-CLKSRC_I8253 y
+-CLONE_BACKWARDS y
+-COMPAT_32 y
+-COMPAT_VDSO n
+-CPU_SUP_CYRIX_32 y
+-CPU_SUP_TRANSMETA_32 y
+-CPU_SUP_VORTEX_32 y
+-DEBUG_KMAP_LOCAL n
+-DEBUG_STACKOVERFLOW n
+-EISA n
+-FLATMEM y
+-FLATMEM_MANUAL y
+-HAVE_ATOMIC_IOMAP y
+-HAVE_DEBUG_STACKOVERFLOW y
+-HAVE_EISA y
+$ scripts/diffconfig tiny32/.config tiny64/.config | wc -l
+486
+$ grep -E '^[+-]?(64BIT|KDEMO|PRINTK|KERNEL_) ' diffconfig.txt   (+ added, - removed, a -> b changed)
++KDEMO y
++KDEMO_LANG_EN n
++KDEMO_LANG_FR y
++KDEMO_REPEAT 3
++KDEMO_SELECT_ABUSE n
++KDEMO_STATS y
++KDEMO_TAG "lab"
++PRINTK_CALLER n
++PRINTK_TIME n
+$ make O=kvm tinyconfig kvm_guest.config && grep -c '=y' kvm/.config
+609
+$ grep -rhE '^[[:space:]]*(menu)?config ' --include='Kconfig*' . | wc -l
+22731
+$ make O=x86def defconfig && wc -l x86def/.config; grep -c '=m$' x86def/.config
+5500
+15
+
+########## II.5 Kconfig symbol lookup
+=== KDEMO
+defined in: drivers/misc/kdemo/Kconfig:6
+    menuconfig KDEMO
+    	tristate "Kconfig/Kbuild demonstration driver"
+    	depends on PROC_FS
+    	select CRC32
+    	imply KDEMO_STATS
+    	help
+    	  A tiny driver that prints a greeting at init time and exposes
+    	  /proc/kdemo. It exists to show how Kconfig symbols become
+    	  CONFIG_ macros, Makefile variables and C code.
+    	  If unsure, say N.
+value in .config: CONFIG_KDEMO=y
+selected by 0 entries, implied by 0 entries
+Makefile/Kbuild lines using CONFIG_KDEMO:
+    drivers/misc/Makefile:74:obj-$(CONFIG_KDEMO)		+= kdemo/
+    drivers/misc/kdemo/Makefile:5:obj-$(CONFIG_KDEMO)		+= kdemo.o
+=== KDEMO_STATS
+defined in: drivers/misc/kdemo/Kconfig:20
+    config KDEMO_STATS
+    	bool "Keep read statistics"
+    	help
+    	  Count the reads of /proc/kdemo. Implied (soft-selected) by
+    	  KDEMO: enabled by default, but you may still turn it off.
+value in .config: CONFIG_KDEMO_STATS=y
+selected by 0 entries, implied by 1 entries
+    drivers/misc/kdemo/Kconfig:10: by KDEMO
+Makefile/Kbuild lines using CONFIG_KDEMO_STATS:
+    drivers/misc/kdemo/Makefile:7:kdemo-$(CONFIG_KDEMO_STATS)	+= kdemo_stats.o
+=== CRC32
+defined in: lib/crc/Kconfig:56
+    config CRC32
+    	tristate
+    	select BITREVERSE
+    	help
+    	  The CRC32 library functions.  Select this if your module uses any of
+    	  the functions from <linux/crc32.h> or <linux/crc32c.h>.
+value in .config: CONFIG_CRC32=y
+selected by 229 entries, implied by 0 entries
+    drivers/accel/habanalabs/Kconfig:14: by DRM_ACCEL_HABANALABS
+    drivers/accel/qaic/Kconfig:11: by DRM_ACCEL_QAIC
+    drivers/misc/Kconfig:418: by PCI_ENDPOINT_TEST
+Makefile/Kbuild lines using CONFIG_CRC32:
+    lib/crc/Makefile:23:obj-$(CONFIG_CRC32) += crc32.o
+=== LIVEPATCH
+defined in: kernel/livepatch/Kconfig:7
+    config LIVEPATCH
+    	bool "Kernel Live Patching"
+    	depends on DYNAMIC_FTRACE_WITH_REGS || DYNAMIC_FTRACE_WITH_ARGS
+    	depends on MODULES
+    	depends on SYSFS
+    	depends on KALLSYMS_ALL
+    	depends on HAVE_LIVEPATCH
+    	depends on !TRIM_UNUSED_KSYMS
+    	help
+    	  Say Y here if you want to support kernel live patching.
+    	  This option has no runtime impact until a kernel "patch"
+    	  module uses the interface provided by this option to register
+    	  a patch, causing calls to patched functions to be redirected
+    	  to new function code contained in the patch module.
+value in .config: (not in file: invisible or unset)
+selected by 0 entries, implied by 0 entries
+Makefile/Kbuild lines using CONFIG_LIVEPATCH:
+    kernel/module/Makefile:16:obj-$(CONFIG_LIVEPATCH) += livepatch.o
+    kernel/livepatch/Makefile:2:obj-$(CONFIG_LIVEPATCH) += livepatch.o
+
+########## II.7 build the tiny kernel
+$ make O=/tmp/kb/cfg/tiny64 -j16   (KBUILD_BUILD_USER/HOST/TIMESTAMP fixed)
+full build: 75.2 s wall time on 16 CPUs
+$ make -s O=/tmp/kb/cfg/tiny64 kernelrelease image_name
+7.3.8-kdt-tiny
+arch/x86/boot/bzImage
+$ ls -l vmlinux System.map arch/x86/boot/bzImage
+1011347 System.map
+1336320 arch/x86/boot/bzImage
+9096056 vmlinux
+$ find /tmp/kb/cfg/tiny64 -name '*.o' | wc -l
+756
+$ make O=/tmp/kb/cfg/tiny64 -j16   (nothing changed)
+no-op build: 1.6 s
+$ touch drivers/misc/kdemo/kdemo_stats.c && make O=/tmp/kb/cfg/tiny64 V=2 2>&1 | grep -E 'kdemo|vmlinux |bzImage'
+  CC      drivers/misc/kdemo/kdemo_stats.o - due to: /tmp/kb/linux-7.3.8/drivers/misc/kdemo/kdemo_stats.c
+  AR      drivers/misc/kdemo/built-in.a - due to: drivers/misc/kdemo/kdemo_stats.o
+  AR      drivers/misc/built-in.a - due to: drivers/misc/kdemo/built-in.a
+incremental build: 7.4 s
+$ make O=/tmp/kb/cfg/tiny64 drivers/misc/kdemo/kdemo_main.i && grep -n 'bonjour' kdemo_main.i | head -n 2
+48500: seq_printf(m, "%s from kdemo [%s]\n", "bonjour", "lab");
+48513:  ({ do {} while (0); _printk("\001" "6" "kdemo" ": " "%s #%d [%s] crc32=%08x (%s)\n", "bonjour", i, tag, crc32_le(~0, tag, strlen(tag)), "/tmp/kb/linux-7.3.8/drivers/misc/kdemo"); })
+$ make O=/tmp/kb/cfg/tiny64 drivers/misc/kdemo/kdemo_main.s && grep -c '^[[:space:]]call' kdemo_main.s
+7
+$ cat /tmp/kb/cfg/tiny64/drivers/misc/kdemo/.kdemo_main.o.cmd | head -c 300
+savedcmd_drivers/misc/kdemo/kdemo_main.o := gcc -Wp,-MMD,drivers/misc/kdemo/.kdemo_main.o.d -nostdinc -I/tmp/kb/linux-7.3.8/arch/x86/include -I./arch/x86/include/generated -I/tmp/kb/linux-7.3.8/include -I./include -I/tmp/kb/linux-7.3.8/arch/x86/include/uapi -I./arch/x86/include/generated/uapi -I/tmp ...
+$ grep -c 'include/config/' .kdemo_main.o.cmd; grep 'include/config/KDEMO' .kdemo_main.o.cmd
+523
+$(wildcard include/config/KDEMO_) \
+$(wildcard include/config/KDEMO_LANG_FR) \
+$(wildcard include/config/KDEMO_REPEAT) \
+$(wildcard include/config/KDEMO_TAG) \
+$(wildcard include/config/KDEMO) \
+$(wildcard include/config/KDEMO_STATS) \
+$(wildcard include/config/KDEMO_DEBUGFS) \
+$ ar t drivers/misc/kdemo/built-in.a; ar t drivers/misc/built-in.a | grep kdemo
+/tmp/kb/cfg/tiny64/drivers/misc/kdemo/kdemo_main.o
+/tmp/kb/cfg/tiny64/drivers/misc/kdemo/kdemo_stats.o
+/tmp/kb/cfg/tiny64/drivers/misc/kdemo/kdemo_main.o
+/tmp/kb/cfg/tiny64/drivers/misc/kdemo/kdemo_stats.o
+
+########## II.7 boot it
+$ usr/gen_init_cpio list | gzip -9 > initramfs.cpio.gz
+1064449 initramfs.cpio.gz
+$ qemu-system-x86_64 -enable-kvm -m 128M -nographic -no-reboot -kernel bzImage -initrd initramfs.cpio.gz -append 'console=ttyS0 panic=-1'
+Linux version 7.3.8-kdt-tiny (lab@kdt-lab) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #2 PREEMPT Tue Dec  8 12:00:00 UTC 2026
+Command line: console=ttyS0 panic=-1
+Memory: 120124K/130552K available (1763K kernel code, 766K rwdata, 488K rodata, 580K init, 228K bss, 9692K reserved, 0K cma-reserved)
+kdemo: bonjour #0 [lab] crc32=9e294e3b (/tmp/kb/linux-7.3.8/drivers/misc/kdemo)
+kdemo: bonjour #1 [lab] crc32=9e294e3b (/tmp/kb/linux-7.3.8/drivers/misc/kdemo)
+kdemo: bonjour #2 [lab] crc32=9e294e3b (/tmp/kb/linux-7.3.8/drivers/misc/kdemo)
+Run /init as init process
+--- init: 7.3.8-kdt-tiny
+Linux version 7.3.8-kdt-tiny (lab@kdt-lab) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #2 PREEMPT Tue Dec  8 12:00:00 UTC 2026
+bonjour from kdemo [lab]
+built-in: 1, module: 0, stats: 1, reads: 1
+bonjour from kdemo [lab]
+built-in: 1, module: 0, stats: 1, reads: 2
+CONFIG_KDEMO=y
+CONFIG_KDEMO_STATS=y
+# CONFIG_KDEMO_LANG_EN is not set
+CONFIG_KDEMO_LANG_FR=y
+CONFIG_KDEMO_REPEAT=3
+CONFIG_KDEMO_TAG="lab"
+# CONFIG_KDEMO_SELECT_ABUSE is not set
+reboot: Restarting system
+reboot: machine restart
+(127 console lines in total)
+
+########## II.7 cross-compile for arm64 with LLVM=1
+$ command -v aarch64-linux-gnu-gcc || echo 'no GNU cross compiler installed'
+no GNU cross compiler installed
+$ make ARCH=arm64 LLVM=1 O=/tmp/kb/arm64 tinyconfig
+$ grep -E 'CONFIG_(CC_IS_CLANG|CLANG_VERSION|LD_IS_LLD|AS_IS_LLVM|EFI_ZBOOT|KERNEL_ZSTD)=' .config
+CONFIG_CC_IS_CLANG=y
+CONFIG_CLANG_VERSION=190107
+CONFIG_AS_IS_LLVM=y
+CONFIG_LD_IS_LLD=y
+CONFIG_KERNEL_ZSTD=y
+CONFIG_EFI_ZBOOT=y
+$ make ARCH=arm64 LLVM=1 O=/tmp/kb/arm64 -j16 Image Image.gz vmlinuz.efi
+cross build: 95 s
+$ file vmlinux arch/arm64/boot/{Image,Image.gz,vmlinuz.efi}
+vmlinux:                     ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, not stripped
+arch/arm64/boot/Image:       Linux kernel ARM64 boot executable Image, little-endian, 4K pages
+arch/arm64/boot/Image.gz:    gzip compressed data, max compression, from Unix, original size modulo 2^32 3422720
+arch/arm64/boot/vmlinuz.efi: PE32+ executable for EFI (application), ARM64 (stripped to external PDB), 2 sections
+$ ls -l arch/arm64/boot
+3422720 arch/arm64/boot/Image
+1255723 arch/arm64/boot/Image.gz
+1188352 arch/arm64/boot/vmlinuz.efi
+$ readelf -p .comment vmlinux
+String dump of section '.comment':
+[     1]  Linker: Debian LLD 19.1.7
+[    1b]  Debian clang version 19.1.7 (3+b1)
+Image header: text_offset=0x0 image_size=3932160 flags=0xa magic=b'ARMd' ("ARM\x64")
+vmlinuz.efi header: b'MZ' b'zimg' payload at 0x17db0, 1081362 bytes, compression 'zstd'
+$ mkimage -A arm64 -O linux -T kernel -C none -a 0x40200000 -e 0x40200000 -n Linux-tiny -d Image uImage
+Image Name:   Linux-7.3.8-tiny
+Image Type:   AArch64 Linux Kernel Image (uncompressed)
+Data Size:    3422720 Bytes = 3342.50 KiB = 3.26 MiB
+Load Address: 40200000
+Entry Point:  40200000
+$ mkimage -f auto -A arm64 -O linux -T kernel -C gzip -a 0x40200000 -e 0x40200000 -d Image.gz image.itb
+Created:         Tue Dec  8 12:10:50 2026
+ Image 0 (kernel-1)
+  Description:  Linux-7.3.8-tiny
+  Created:      Tue Dec  8 12:10:50 2026
+  Type:         Kernel Image
+  Compression:  gzip compressed
+  Data Size:    1255723 Bytes = 1226.29 KiB = 1.20 MiB
+  Architecture: AArch64
+  OS:           Linux
+  Load Address: 0x40200000
+  Entry Point:  0x40200000
+  Hash algo:    crc32
+  Hash value:   59338219
+ Default Configuration: 'conf-1'
+ Configuration 0 (conf-1)
+  Description:  unavailable
+  Kernel:       kernel-1
+
+########## II.8 output files: tiny kernel
+$ file vmlinux arch/x86/boot/bzImage
+vmlinux:               ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, not stripped
+arch/x86/boot/bzImage: Linux kernel x86 boot executable, bzImage, version 7.3.8-kdt-tiny (lab@kdt-lab) #2 PREEMPT Tue Dec  8 12:00:00 UTC 2026, RO-rootFS, Normal VGA, setup size 512*31, syssize 0x14240, jump 0x26c 0x8cd88ec0fc8cd239 instruction, protocol 2.15, from protected-mode code at offset 0x2a3 0x121437 bytes ZST compressed, legacy 64-bit entry point, xloadflags bit 5, max cmdline size 2047, init_size 0x7f3000
+$ readelf -h vmlinux | grep -E 'Class|Type|Machine|Entry'
+  Class:                             ELF64
+  Type:                              EXEC (Executable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Entry point address:               0x14c9f70
+$ readelf -lW vmlinux | grep -E 'LOAD|NOTE'
+  LOAD           0x200000 0xffffffff81000000 0x0000000001000000 0x279670 0x279670 R E 0x200000
+  LOAD           0x600000 0xffffffff81400000 0x0000000001400000 0x150118 0x1a2000 RW  0x200000
+  NOTE           0x47961c 0xffffffff8127961c 0x000000000127961c 0x000054 0x000054     0x4
+$ size vmlinux
+   text	   data	    bss	    dec	    hex	filename
+2126687	1548192	 331776	4006655	 3d22ff	vmlinux
+$ readelf -SW vmlinux | wc -l; readelf -SW vmlinux | grep -cE '\.debug_'
+45
+0
+bzImage header (x86 boot protocol):
+  0x000 MZ (PE/COFF for the EFI stub): b'\xff\xff', PE header at 0xffffffff: b''
+  0x1f1 setup_sects    = 31 -> setup is 16384 bytes
+  0x1fe boot_flag      = 0xaa55
+  0x202 header magic   = b'HdrS'
+  0x206 protocol       = 2.15
+  0x20e kernel_version = '7.3.8-kdt-tiny (lab@kdt-lab) #2 PREEMPT Tue Dec  8 12:00:00 UTC 2026'
+  0x236 xloadflags     = 0x61
+  0x248 payload_offset = 0x2a3, payload_length = 1184823
+  payload magic        = 28 b5 2f fd (zstd)
+  0x258 pref_address   = 0x1000000
+  0x260 init_size      = 8335360 bytes needed to decompress in place
+  file size            = 1336320 bytes
+$ scripts/extract-vmlinux bzImage > vmlinux.extracted && file vmlinux.extracted
+extract-vmlinux: Extracted vmlinux using 'unzstd' from offset 17060
+vmlinux.extracted: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped
+$ objcopy -R .comment -S vmlinux vmlinux.stripped; cmp vmlinux.stripped vmlinux.extracted
+identical: the payload is the stripped vmlinux
+7670568 vmlinux.extracted
+9096056 vmlinux
+$ scripts/extract-ikconfig bzImage | diff - .config && echo same
+same
+$ head -n 5 System.map; wc -l System.map
+00000000014c9f70 A phys_startup_64
+ffffffff81000000 T __entry_text_start
+ffffffff81000000 T __pi__text
+ffffffff81000000 T _stext
+ffffffff81000000 T _text
+25054
+$ awk '{print $2}' System.map | sort | uniq -c | sort -rn | head
+   6948 T
+   6708 r
+   6419 t
+   3014 d
+    747 D
+    620 b
+    320 W
+    218 B
+$ grep -E ' (start_kernel|_text|_etext|_end)$' System.map
+ffffffff81000000 T _text
+ffffffff811b8f40 T _etext
+ffffffff814c0590 T start_kernel
+ffffffff815a2000 B _end
+$ nm -n vmlinux | diff - System.map | head -n 4
+1,44d0
+< 0000000000000000 a _INP_END
+< 0000000000000000 a _INP_END
+< 0000000000000000 a _XFER
+
+########## II.8 output files: lab kernel
+$ file vmlinux arch/x86/boot/bzImage
+vmlinux:               ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, with debug_info, not stripped
+arch/x86/boot/bzImage: Linux kernel x86 boot executable, bzImage, version 7.3.8 (root@buildkitsandbox) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 08:33:41 UTC 2026, RO-rootFS, Normal VGA, setup size 512*39, syssize 0x111b40, jump 0x26c 0x8cd88ec0fc8cd239 instruction, protocol 2.15, from protected-mode code at offset 0x2c4 0x110a8a0 bytes gzip compressed, relocatable, handover offset 0x11186e0, legacy 64-bit entry point, can be above 4G, 32-bit EFI handoff entry point, 64-bit EFI handoff entry point, EFI kexec boot support, xloadflags bit 5, max cmdline size 2047, init_size 0x44b6000
+$ readelf -h vmlinux | grep -E 'Class|Type|Machine|Entry'
+  Class:                             ELF64
+  Type:                              EXEC (Executable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Entry point address:               0x3dfac10
+$ readelf -lW vmlinux | grep -E 'LOAD|NOTE'
+bzImage header (x86 boot protocol):
+  0x000 MZ (PE/COFF for the EFI stub): b'MZ', PE header at 0x40: b'PE\x00\x00'
+  0x1f1 setup_sects    = 39 -> setup is 20480 bytes
+  0x1fe boot_flag      = 0xaa55
+  0x202 header magic   = b'HdrS'
+  0x206 protocol       = 2.15
+  0x20e kernel_version = '7.3.8 (root@buildkitsandbox) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 08:33:41 UTC 2026'
+  0x236 xloadflags     = 0x7f
+  0x248 payload_offset = 0x2c4, payload_length = 17868960
+  payload magic        = 1f 8b 08 00 (gzip)
+  0x258 pref_address   = 0x1000000
+  0x260 init_size      = 72048640 bytes needed to decompress in place
+  file size            = 17957888 bytes
+$ head -n 5 System.map; wc -l System.map
+00000000013599b8 A text_size
+0000000003dfac10 A phys_startup_64
+ffffffff81000000 T __pi__text
+ffffffff81000000 T _stext
+ffffffff81000000 T _text
+222424
+$ awk '{print $2}' System.map | sort | uniq -c | sort -rn | head
+  89522 t
+  69748 T
+  32588 r
+  23132 d
+   4461 b
+   1265 D
+    929 W
+    695 B
+$ grep -E ' (start_kernel|_text|_etext|_end)$' System.map
+ffffffff81000000 T _text
+ffffffff823599b8 T _etext
+ffffffff83deba50 T start_kernel
+ffffffff854b6000 B _end
+$ nm -n vmlinux | diff - System.map | head -n 4
+1,93d0
+< 0000000000000000 a OFFSETOF_FOLD_ACROSS_128_BITS_CONSTS
+< 0000000000000000 a _INP_END
+< 0000000000000000 a _INP_END
+$ ls -l /opt/linux/vmlinux* /opt/linux/arch/x86/boot/compressed/vmlinux.bin*
+56033016 /opt/linux/arch/x86/boot/compressed/vmlinux.bin
+17868960 /opt/linux/arch/x86/boot/compressed/vmlinux.bin.gz
+402813016 /opt/linux/vmlinux
+212818 /opt/linux/vmlinux.a
+1007532344 /opt/linux/vmlinux.o
+894133680 /opt/linux/vmlinux.unstripped
+
+########## II.8 compression algorithms on the lab kernel payload
+ALGO   COMMAND                     BYTES  RATIO   COMP_MS DECOMP_MS
+none   (stripped vmlinux)       56033016 100.0%
+gzip   gzip -n -f -9            17286641  30.9%      6973       333
+bzip2  bzip2 -9                 18217075  32.5%      4154      1890
+lzma   lzma -9                  13149060  23.5%     19884       576
+xz     xz --check=crc32 --threads=1 --x86 --lzma2=dict=128MiB   12202044  21.8%     17833       595
+lzo    lzop -9                (lzop missing)
+lz4    lz4 -l -9 - -            22820014  40.7%       406        30
+zstd   zstd -22 --ultra         14626708  26.1%     19901       121
+
+########## II.7 Kbuild: external modules
+$ make -C /opt/linux M=$PWD W=1 modules
+  CC [M]  core.o
+  CC [M]  helpers.o
+  CC [M]  stats.o
+  LD [M]  kbd_core.o
+  CC [M]  user.o
+  LD [M]  kbd_user.o
+  CC [M]  sub/kbd_sub.o
+  MODPOST Module.symvers
+  CC [M]  kbd_core.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kbd_core.ko
+  BTF [M] kbd_core.ko
+  CC [M]  kbd_user.mod.o
+  LD [M]  kbd_user.ko
+  BTF [M] kbd_user.ko
+  CC [M]  sub/kbd_sub.mod.o
+  LD [M]  sub/kbd_sub.ko
+  BTF [M] sub/kbd_sub.ko
+$ make -C /opt/linux M=$PWD C=1 modules   (sparse)
+/opt/linux/Makefile:1301: C=1 specified, but sparse is not available or not up to date
+$ cat modules.order Module.symvers
+kbd_core.o
+kbd_user.o
+sub/kbd_sub.o
+0x09390960	kbd_add	kbd_core	EXPORT_SYMBOL_GPL	
+0x7851be11	kbd_ns_magic	kbd_core	EXPORT_SYMBOL_GPL	KBD
+$ grep -A3 'modversion_info' kbd_user.mod.c
+static const struct modversion_info ____versions[]
+__used __section("__versions") = {
+	{ 0x09390960, "kbd_add" },
+	{ 0xd272d446, "__fentry__" },
+	{ 0xe8213e80, "_printk" },
+	{ 0x7851be11, "kbd_ns_magic" },
+$ modprobe --dump-modversions kbd_user.ko | grep kbd_
+0x09390960	kbd_add
+0x7851be11	kbd_ns_magic
+$ modinfo kbd_user.ko | grep -E 'depends|import_ns|vermagic|srcversion'
+import_ns:      KBD
+srcversion:     B0DD966C2A1B8C42B1C136F
+depends:        kbd_core
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+$ make -C /opt/linux M=$PWD compile_commands.json && grep -c '"file"' compile_commands.json
+5
+$ make -C /opt/linux M=$PWD LLVM=1 modules   (pitfall: compiler mismatch)
+warning: the compiler differs from the one used to build the kernel
+clang: error: unknown argument: '-mpreferred-stack-boundary=3'
+clang: error: unknown argument: '-mindirect-branch=thunk-extern'
+clang: error: unknown argument: '-mindirect-branch-register'
+
+########## II.12 livepatch module build
+$ modinfo klp_version.ko | grep -E 'livepatch|vermagic'
+livepatch:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+$ scripts/livepatch/klp-build --help | head -n 12
+Usage: klp-build [OPTIONS] PATCH_FILE(s)
+Generate a livepatch module.
+
+Options:
+   -f, --show-first-changed	Show address of first changed instruction
+   -j, --jobs=<jobs>		Build jobs to run simultaneously [default: 16]
+   -o, --output=<file.ko>	Output file [default: livepatch-<patch-name>.ko]
+       --no-replace		Disable livepatch atomic replace
+   -v, --verbose		Pass V=1 to kernel/module builds
+
+Advanced Options:
+   -d, --debug			Show symbol/reloc cloning decisions
+
+########## II.10 DKMS
+$ dkms --version
+dkms-3.2.2
+$ readlink /lib/modules/7.3.8/build
+/opt/linux
+$ readlink /lib/modules/7.3.8-kasan/build
+/opt/linux-kasan
+$ cp -r kdemo_dkms-1.0 /usr/src/kdemo_dkms-1.0
+$ dkms add -m kdemo_dkms -v 1.0
+Creating symlink /var/lib/dkms/kdemo_dkms/1.0/source -> /usr/src/kdemo_dkms-1.0
+$ dkms status
+kdemo_dkms/1.0: added
+$ dkms build -m kdemo_dkms -v 1.0 -k 7.3.8
+The kernel is built without module signing facility, modules won't be signed
+
+Building module(s)... done.
+$ dkms build -m kdemo_dkms -v 1.0 -k 7.3.8-kasan
+The kernel is built without module signing facility, modules won't be signed
+
+Building module(s)... done.
+$ dkms status
+kdemo_dkms/1.0, 7.3.8-kasan, x86_64: built
+kdemo_dkms/1.0, 7.3.8, x86_64: built
+$ find /var/lib/dkms/kdemo_dkms -maxdepth 4 | sort
+/var/lib/dkms/kdemo_dkms
+/var/lib/dkms/kdemo_dkms/1.0
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8-kasan
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8-kasan/x86_64
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8-kasan/x86_64/log
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8-kasan/x86_64/module
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8/x86_64
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8/x86_64/log
+/var/lib/dkms/kdemo_dkms/1.0/7.3.8/x86_64/module
+/var/lib/dkms/kdemo_dkms/1.0/source
+$ head -n 4 /var/lib/dkms/kdemo_dkms/1.0/7.3.8/x86_64/log/make.log
+DKMS (dkms-3.2.2) make.log for kdemo_dkms/1.0 for kernel 7.3.8 (x86_64)
+Tue Dec  8 12:12:17 UTC 2026
+
+Building module(s)
+$ dkms install -m kdemo_dkms -v 1.0 -k 7.3.8
+Installing /lib/modules/7.3.8/updates/dkms/kdemo_dkms.ko
+Running depmod... done.
+$ dkms install -m kdemo_dkms -v 1.0 -k 7.3.8-kasan
+Installing /lib/modules/7.3.8-kasan/updates/dkms/kdemo_dkms.ko
+Running depmod... done.
+$ dkms status
+kdemo_dkms/1.0, 7.3.8-kasan, x86_64: installed
+kdemo_dkms/1.0, 7.3.8, x86_64: installed
+$ modinfo -k 7.3.8 kdemo_dkms | grep -E 'filename|version|vermagic|parm'
+filename:       /lib/modules/7.3.8/updates/dkms/kdemo_dkms.ko
+version:        1.0
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+parm:           greeting:Word printed at load time (charp)
+$ grep kdemo_dkms /lib/modules/7.3.8/modules.dep
+updates/dkms/kdemo_dkms.ko:
+$ dkms generate_mok
+Signing key: /var/lib/dkms/mok.key
+Public certificate (MOK): /var/lib/dkms/mok.pub
+Certificate or key are missing, generating self signed certificate for MOK...
+1704 /var/lib/dkms/mok.key
+832 /var/lib/dkms/mok.pub
+
+########## II.9 module and image signing
+$ openssl req -new -nodes -utf8 -sha512 -days 3650 -batch -x509 -config x509.genkey -outform PEM -out signing_key.pem -keyout signing_key.pem
+subject=O=KDT lab, CN=KDT lab module signing key
+sha1 Fingerprint=A6:A5:A0:82:81:D2:2C:83:A1:F0:7A:FA:F2:72:E2:26:5A:55:CD:E3
+$ gcc -I scripts -I tools/include/uapi -o sign-file scripts/sign-file.c -lcrypto
+8752 bytes before signing
+$ ./sign-file sha512 signing_key.pem signing_key.x509 m.ko
+9482 bytes after signing
+$ tail -c 28 m.ko | od -c | head -n 2
+0000000   ~   M   o   d   u   l   e       s   i   g   n   a   t   u   r
+0000020   e       a   p   p   e   n   d   e   d   ~  \n
+$ modinfo -F signer -F sig_key -F sig_hashalgo -F sig_id m.ko
+sig_id:       PKCS#7
+signer:       KDT lab module signing key
+sig_key:      50:51:DE:8B:07:26:21:79:CE:D7:F7:E7:7D:AC:A8:42:44:47:46:F5
+sig_hashalgo: sha512
+$ scripts/extract-module-sig.pl -s m.ko > m.sig; openssl pkcs7 -inform DER -in m.sig -print | grep -E 'algorithm|issuer'
+algorithm: rsaEncryption (1.2.840.113549.1.1.1)
+algorithm: sha512 (2.16.840.1.101.3.4.2.3)
+issuer: O=KDT lab, CN=KDT lab module signing key
+$ ./sign-file sha1 signing_key.pem signing_key.x509 m.ko   (7.0 removed SHA-1 support in the kernel)
+config MODULE_SIG_SHA256 config MODULE_SIG_SHA384 config MODULE_SIG_SHA512 config MODULE_SIG_SHA3_256 config MODULE_SIG_SHA3_384 config MODULE_SIG_SHA3_512 
+$ sbsign --key signing_key.pem --cert signing_key.pem --output bzImage.signed bzImage
+Signing Unsigned original image
+$ sbverify --cert signing_key.pem bzImage.signed
+Signature verification OK
+$ sbverify --list bzImage.signed | head -n 4
+signature 1
+image signature issuers:
+ - /O=KDT lab/CN=KDT lab module signing key
+image signature certificates:
+
+########## II.9 install and packaging
+$ command -v installkernel || echo none
+/usr/sbin/installkernel
+$ make O=tiny64 INSTALL_PATH=/tmp/kb/inst/boot install
+1011347 System.map-7.3.8-kdt-tiny
+42262 config-7.3.8-kdt-tiny
+1336320 vmlinuz-7.3.8-kdt-tiny
+$ make -C /opt/linux INSTALL_MOD_PATH=/tmp/kb/inst/mods modules_install
+$ make -C /opt/linux INSTALL_MOD_PATH=/tmp/kb/inst/mods-strip INSTALL_MOD_STRIP=1 modules_install
+$ du -s --apparent-size -m mods*/lib/modules/7.3.8/kernel
+53	mods-strip/lib/modules/7.3.8/kernel
+547	mods/lib/modules/7.3.8/kernel
+$ find mods/lib/modules/7.3.8 -name '*.ko' | wc -l; ls mods/lib/modules/7.3.8
+288
+build kernel modules.alias modules.alias.bin modules.builtin modules.builtin.alias.bin modules.builtin.bin modules.builtin.modinfo modules.dep modules.dep.bin modules.devname modules.order modules.softdep modules.symbols modules.symbols.bin modules.weakdep 
+$ readlink mods/lib/modules/7.3.8/build
+/opt/linux
+$ grep -m 3 . mods/lib/modules/7.3.8/modules.dep
+kernel/kernel/kheaders.ko:
+kernel/fs/efivarfs/efivarfs.ko:
+kernel/lib/kunit/kunit.ko:
+$ zstd -q -19 a copy of veth.ko && modinfo -F vermagic veth.ko.zst
+133656 mods-strip/lib/modules/7.3.8/kernel/drivers/net/veth.ko
+26080 /tmp/veth.ko.zst
+7.3.8 SMP preempt mod_unload modversions 
+$ make O=tiny64 INSTALL_HDR_PATH=/tmp/kb/inst/usr headers_install
+1025
+asm asm-generic cxl drm fwctl linux misc mtd rdma regulator scsi sound video xen 
+$ make O=tiny64 tar-pkg
+'arch/x86/boot/bzImage' -> 'tar-install/boot/vmlinuz-7.3.8-kdt-tiny'
+boot/
+boot/System.map-7.3.8-kdt-tiny
+boot/config-7.3.8-kdt-tiny
+boot/vmlinux-7.3.8-kdt-tiny
+boot/vmlinuz-7.3.8-kdt-tiny
+lib/
+lib/modules/
+lib/modules/7.3.8-kdt-tiny/
+$ make O=tiny64 -j16 bindeb-pkg DPKG_FLAGS=-d
+building package 'linux-image-7.3.8-kdt-tiny' in '../linux-image-7.3.8-kdt-tiny_7.3.8-kdt-4_amd64.deb'.
+building package 'linux-libc-dev' in '../linux-libc-dev_7.3.8-kdt-4_amd64.deb'.
+building package 'linux-headers-7.3.8-kdt-tiny' in '../linux-headers-7.3.8-kdt-tiny_7.3.8-kdt-4_amd64.deb'.
+$ dpkg-deb -I linux-image-*.deb | grep -E 'Package|Version|Installed-Size'
+ Package: linux-image-7.3.8-kdt-tiny
+ Version: 7.3.8-kdt-4
+ Installed-Size: 2372
+$ dpkg-deb -c linux-image-*.deb | grep -E 'boot/|modules.dep$'
+0 ./boot/
+1011347 ./boot/System.map-7.3.8-kdt-tiny
+42262 ./boot/config-7.3.8-kdt-tiny
+1336320 ./boot/vmlinuz-7.3.8-kdt-tiny
+0 ./lib/modules/7.3.8-kdt-tiny/modules.dep
+
+########## II.11 package formats (same module, several distributions)
+=== .deb (debhelper + dh_dkms)
+$ dpkg-buildpackage -b -us -uc -d   (-d: build-essential is not installed)
+dh_dkms
+dpkg-deb: building package 'kdemo-dkms' in '../kdemo-dkms_1.0-1_all.deb'.
+$ dpkg-deb -c kdemo-dkms_1.0-1_all.deb
+./
+./usr/
+./usr/share/
+./usr/share/doc/
+./usr/share/doc/kdemo-dkms/
+./usr/share/doc/kdemo-dkms/changelog.Debian.gz
+./usr/share/doc/kdemo-dkms/copyright
+./usr/src/
+./usr/src/kdemo_dkms-1.0/
+./usr/src/kdemo_dkms-1.0/Kbuild
+./usr/src/kdemo_dkms-1.0/dkms.conf
+./usr/src/kdemo_dkms-1.0/kdemo_dkms.c
+$ dpkg-deb -f kdemo-dkms_1.0-1_all.deb Depends
+dkms (>= 2.1.0.0)
+$ dpkg-deb -e kdemo-dkms_1.0-1_all.deb ctl && grep -v '^#' ctl/postinst
+set -e
+DKMS_NAME=kdemo_dkms
+DKMS_PACKAGE_NAME=$DKMS_NAME-dkms
+DKMS_VERSION=1.0
+postinst_found=0
+case "$1" in
+	configure)
+		for DKMS_POSTINST in /usr/lib/dkms/common.postinst /usr/share/$DKMS_PACKAGE_NAME/postinst; do
+			if [ -f $DKMS_POSTINST ]; then
+				$DKMS_POSTINST $DKMS_NAME $DKMS_VERSION /usr/share/$DKMS_PACKAGE_NAME "" $2
+				postinst_found=1
+				break
+			fi
+		done
+		if [ "$postinst_found" -eq 0 ]; then
+			echo "ERROR: DKMS version is too old and $DKMS_PACKAGE_NAME was not"
+			echo "built with legacy DKMS support."
+			echo "You must either rebuild $DKMS_PACKAGE_NAME with legacy postinst"
+			echo "support or upgrade DKMS to a more current version."
+			exit 1
+		fi
+	;;
+esac
+$ grep -v '^#' ctl/prerm
+set -e
+DKMS_NAME=kdemo_dkms
+DKMS_VERSION=1.0
+case "$1" in
+    remove|upgrade|deconfigure)
+      if [  "$(dkms status -m $DKMS_NAME -v $DKMS_VERSION)" ]; then
+         dkms remove -m $DKMS_NAME -v $DKMS_VERSION --all
+      fi
+    ;;
+esac
+=== .rpm (rpmbuild)
+$ rpmbuild -bb --define '_topdir rpm' --define 'kver 7.3.8' kdemo_dkms-dkms.spec
+Wrote: RPMS/noarch/kdemo_dkms-dkms-1.0-1.noarch.rpm
+$ rpmbuild -bb --define '_topdir rpm' --define 'kver 7.3.8' kmod-kdemo_dkms.spec
+Wrote: RPMS/x86_64/kmod-kdemo_dkms-1.0-1.k7.3.8.x86_64.rpm
+$ rpmbuild -bs --define '_topdir rpm' kdemo_dkms-dkms.spec
+Wrote: SRPMS/kdemo_dkms-dkms-1.0-1.src.rpm
+$ rpm -qip kdemo_dkms-dkms-1.0-1.noarch.rpm | grep -E 'Name|Version|Release|Architecture|Summary'
+Name        : kdemo_dkms-dkms
+Version     : 1.0
+Release     : 1
+Architecture: noarch
+Summary     : kdemo_dkms kernel module (DKMS sources)
+$ rpm -qlp kdemo_dkms-dkms-1.0-1.noarch.rpm
+/usr/src/kdemo_dkms-1.0
+/usr/src/kdemo_dkms-1.0/Kbuild
+/usr/src/kdemo_dkms-1.0/dkms.conf
+/usr/src/kdemo_dkms-1.0/kdemo_dkms.c
+$ rpm -qp --requires --scripts kdemo_dkms-dkms-1.0-1.noarch.rpm | grep -v rpmlib
+/bin/sh
+/bin/sh
+dkms
+kernel-devel
+postinstall scriptlet (using /bin/sh):
+dkms add -m kdemo_dkms -v 1.0 --rpm_safe_upgrade || :
+dkms build -m kdemo_dkms -v 1.0 || :
+dkms install -m kdemo_dkms -v 1.0 || :
+preuninstall scriptlet (using /bin/sh):
+dkms remove -m kdemo_dkms -v 1.0 --all --rpm_safe_upgrade || :
+$ rpm -qip kmod-kdemo_dkms-1.0-1.k7.3.8.x86_64.rpm | grep -E 'Name|Version|Release|Architecture|Summary'
+Name        : kmod-kdemo_dkms
+Version     : 1.0
+Release     : 1.k7.3.8
+Architecture: x86_64
+Summary     : kdemo_dkms kernel module for Linux 7.3.8
+$ rpm -qlp kmod-kdemo_dkms-1.0-1.k7.3.8.x86_64.rpm
+/lib/modules/7.3.8/extra/kdemo_dkms
+/lib/modules/7.3.8/extra/kdemo_dkms/kdemo_dkms.ko
+$ rpm -qp --requires --scripts kmod-kdemo_dkms-1.0-1.k7.3.8.x86_64.rpm | grep -v rpmlib
+/bin/sh
+/bin/sh
+kernel-uname-r = 7.3.8
+postinstall scriptlet (using /bin/sh):
+/sbin/depmod -a 7.3.8 || :
+postuninstall scriptlet (using /bin/sh):
+/sbin/depmod -a 7.3.8 || :
+$ rpmspec -P kdemo_dkms-kmodtool.spec   (needs kmodtool: Fedora/RHEL only)
+sh: 1: kmodtool: not found
+Name:           kdemo_dkms-kmod
+Version:        1.0
+Release:        1
+=== kernel packaging targets (tiny kernel)
+$ make O=tiny64 targz-pkg
+$ make O=tiny64 tarzst-pkg
+$ make O=tiny64 dir-pkg
+3193826 linux-7.3.8-kdt-tiny-x86.tar.gz
+3235238 linux-7.3.8-kdt-tiny-x86.tar.zst
+$ find tar-install -type f | sort
+tar-install/boot/System.map-7.3.8-kdt-tiny
+tar-install/boot/config-7.3.8-kdt-tiny
+tar-install/boot/vmlinux-7.3.8-kdt-tiny
+tar-install/boot/vmlinuz-7.3.8-kdt-tiny
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.alias
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.alias.bin
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.builtin
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.builtin.alias.bin
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.builtin.bin
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.builtin.modinfo
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.dep
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.dep.bin
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.devname
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.order
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.softdep
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.symbols
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.symbols.bin
+tar-install/lib/modules/7.3.8-kdt-tiny/modules.weakdep
+$ make O=tiny64 binrpm-pkg
+kernel-7.3.8_kdt_tiny-6.x86_64.rpm: 21 files
+/boot/System.map-7.3.8-kdt-tiny
+/boot/config-7.3.8-kdt-tiny
+/boot/vmlinuz-7.3.8-kdt-tiny
+/lib/modules/7.3.8-kdt-tiny/modules.dep
+kernel-devel-7.3.8_kdt_tiny-6.x86_64.rpm: 8038 files
+/usr/src/kernels/7.3.8-kdt-tiny
+kernel-headers-7.3.8_kdt_tiny-6.x86_64.rpm: 1079 files
+$ make O=tiny64 pacman-pkg
+/bin/sh: 1: makepkg: not found
+make[3]: *** [/tmp/kb/linux-7.3.8/scripts/Makefile.package:155: pacman-pkg] Error 127
+make[2]: *** [/tmp/kb/linux-7.3.8/Makefile:1840: pacman-pkg] Error 2
+=== recipes for other systems (not built here)
+alpine/APKBUILD
+arch/PKGBUILD
+buildroot/Config.in
+buildroot/kdemo.mk
+gentoo/kdemo-1.0.ebuild
+nix/kdemo.nix
+openwrt/Makefile
+rpm/kdemo_dkms-dkms.spec
+rpm/kdemo_dkms-kmodtool.spec
+rpm/kmod-kdemo_dkms.spec
+suse/kdemo-kmp.spec
+yocto/kdemo_1.0.bb
+
+########## VM session on the lab kernel
+##### hardware inventory
+$ lspci -nnk
+00:00.0 Host bridge [0600]: Intel Corporation 440FX - 82441FX PMC [Natoma] [8086:1237] (rev 02)
+	Subsystem: Red Hat, Inc. Qemu virtual machine [1af4:1100]
+	Kernel modules: intel_agp
+00:01.0 ISA bridge [0601]: Intel Corporation 82371SB PIIX3 ISA [Natoma/Triton II] [8086:7000]
+	Subsystem: Red Hat, Inc. Qemu virtual machine [1af4:1100]
+00:01.1 IDE interface [0101]: Intel Corporation 82371SB PIIX3 IDE [Natoma/Triton II] [8086:7010]
+	Subsystem: Red Hat, Inc. Qemu virtual machine [1af4:1100]
+	Kernel driver in use: ata_piix
+	Kernel modules: ata_piix
+00:01.3 Bridge [0680]: Intel Corporation 82371AB/EB/MB PIIX4 ACPI [8086:7113] (rev 03)
+	Subsystem: Red Hat, Inc. Qemu virtual machine [1af4:1100]
+00:02.0 Unclassified device [0002]: Red Hat, Inc. Virtio filesystem [1af4:1009]
+	Subsystem: Red Hat, Inc. Device [1af4:0009]
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+00:03.0 Unclassified device [0002]: Red Hat, Inc. Virtio filesystem [1af4:1009]
+	Subsystem: Red Hat, Inc. Device [1af4:0009]
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+00:04.0 System peripheral [0880]: Intel Corporation 6300ESB Watchdog Timer [8086:25ab]
+	Subsystem: Red Hat, Inc. QEMU Virtual Machine [1af4:1100]
+	Kernel driver in use: i6300ESB timer
+	Kernel modules: i6300esb
+00:05.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+	Subsystem: Red Hat, Inc. Device [1af4:0003]
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+00:06.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+	Subsystem: Red Hat, Inc. Device [1af4:0003]
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+00:07.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+	Subsystem: Red Hat, Inc. Device [1af4:0003]
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+00:08.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+	Subsystem: Red Hat, Inc. Device [1af4:0003]
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+00:09.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+$ lsusb
+$ grep -m1 'model name' /proc/cpuinfo; nproc
+model name	: 13th Gen Intel(R) Core(TM) i7-1360P
+2
+$ grep -m1 flags /proc/cpuinfo | wc -w
+106
+$ for d in /sys/bus/pci/devices/*; do driver of each device; done
+0000:00:00.0 8086:1237 class 0600 -> (no driver)
+0000:00:01.0 8086:7000 class 0601 -> (no driver)
+0000:00:01.1 8086:7010 class 0101 -> ata_piix
+0000:00:01.3 8086:7113 class 0680 -> (no driver)
+0000:00:02.0 1af4:1009 class 0002 -> virtio-pci
+0000:00:03.0 1af4:1009 class 0002 -> virtio-pci
+0000:00:04.0 8086:25ab class 0880 -> i6300ESB timer
+0000:00:05.0 1af4:1003 class 0780 -> virtio-pci
+0000:00:06.0 1af4:1003 class 0780 -> virtio-pci
+0000:00:07.0 1af4:1003 class 0780 -> virtio-pci
+0000:00:08.0 1af4:1003 class 0780 -> virtio-pci
+0000:00:09.0 1af4:1003 class 0780 -> virtio-pci
+0000:00:0a.0 1af4:1003 class 0780 -> virtio-pci
+$ cat /sys/class/dmi/id/{sys_vendor,product_name,bios_version}
+QEMU
+Standard PC (i440FX + PIIX, 1996)
+1.16.3-debian-1.16.3-2
+$ lsmod
+Module                  Size  Used by
+##### System.map vs /proc/kallsyms
+$ cat /proc/sys/kernel/kptr_restrict; grep -o 'nokaslr' /proc/cmdline || echo 'KASLR on'
+0
+KASLR on
+SYMBOL         System.map         /proc/kallsyms     OFFSET
+_text          ffffffff81000000   ffffffffab800000   0x2a800000
+start_kernel   ffffffff83deba50   ffffffffae5eba50   0x2a800000
+_printk        ffffffff812241f0   ffffffffaba241f0   0x2a800000
+cmdline_proc_show ffffffff819c7a20   ffffffffac1c7a20   0x2a800000
+_etext         ffffffff823599b8   ffffffffacb599b8   0x2a800000
+$ wc -l System.map /proc/kallsyms
+222424
+222422
+$ grep -c '\[' /proc/kallsyms   (symbols of loaded modules)
+0
+$ zcat /proc/config.gz | cmp - /opt/linux/.config && echo identical
+identical
+$ ls -l /sys/kernel/btf/vmlinux; modprobe kheaders; ls -l /sys/kernel/kheaders.tar.xz
+5618416 /sys/kernel/btf/vmlinux
+4856800 /sys/kernel/kheaders.tar.xz
+##### kbuild-demo modules
+# insmod kbd_core.ko && insmod kbd_user.ko && insmod sub/kbd_sub.ko
+# cat /sys/kernel/debug/kbd_core/answer; cat /sys/module/kbd_core/refcnt
+42
+1
+# grep kbd_ /proc/kallsyms | grep -v __
+t kbd_helper_double.cold [kbd_core]
+T kbd_add [kbd_core]
+t kbd_helper_double [kbd_core]
+T kbd_ns_magic [kbd_core]
+# rmmod kbd_core   (still used by kbd_user)
+rmmod: ERROR: Module kbd_core is in use by: kbd_user
+kbd_core: loading out-of-tree module taints kernel.
+kbd_core: version 1.0, built from kbd_core objects: core helpers stats
+kbd_user: kbd_add(2, 3) = 5, kbd_ns_magic() = 42
+kbd_sub: loaded (basename kbd_sub)
+kbd_user: unloaded
+kbd_core: unloaded
+##### DKMS-installed module
+# modinfo -n kdemo_dkms
+modinfo: ERROR: Module kdemo_dkms not found.
+# insmod /var/lib/dkms/kdemo_dkms/1.0/7.3.8/x86_64/module/kdemo_dkms.ko greeting=bonjour
+bonjour
+kdemo_dkms: bonjour: built for 7.3.8, running on 7.3.8
+kdemo_dkms: unloaded
+##### signed module (no CONFIG_MODULE_SIG: the signature is ignored)
+signed copy loaded and unloaded
+##### live patching
+# cat /proc/cmdline | cut -c1-60
+virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/
+# insmod /lib/modules/7.3.8/kernel/samples/livepatch/livepatch-sample.ko
+# cat /proc/cmdline
+this has been live patched
+# find /sys/kernel/livepatch -type f | sort
+/sys/kernel/livepatch/livepatch_sample
+/sys/kernel/livepatch/livepatch_sample/enabled
+/sys/kernel/livepatch/livepatch_sample/force
+/sys/kernel/livepatch/livepatch_sample/replace
+/sys/kernel/livepatch/livepatch_sample/stack_order
+/sys/kernel/livepatch/livepatch_sample/transition
+/sys/kernel/livepatch/livepatch_sample/vmlinux
+/sys/kernel/livepatch/livepatch_sample/vmlinux/cmdline_proc_show,1
+/sys/kernel/livepatch/livepatch_sample/vmlinux/patched
+# grep . /sys/kernel/livepatch/livepatch_sample/{enabled,transition,replace,stack_order}
+/sys/kernel/livepatch/livepatch_sample/enabled:1
+/sys/kernel/livepatch/livepatch_sample/transition:0
+/sys/kernel/livepatch/livepatch_sample/replace:0
+/sys/kernel/livepatch/livepatch_sample/stack_order:1
+# cat /proc/sys/kernel/tainted
+36864
+# cat /proc/version
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.
+# insmod /work/out20/klp_version/klp_version.ko
+# cat /proc/version
+Linux version 7.3.8 #1 SMP PREEMPT_DYNAMIC Tue Dec  8 08:33:41 UTC 2026 [livepatched by klp_version]
+# cat /proc/cmdline | cut -c1-60   (livepatch_sample was replaced)
+virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/
+# ls /sys/kernel/livepatch
+klp_version
+# lsmod
+Module                  Size  Used by
+klp_version            16384  1
+livepatch_sample       16384  0
+# grep . /sys/kernel/livepatch/klp_version/{enabled,replace,stack_order}
+/sys/kernel/livepatch/klp_version/enabled:1
+/sys/kernel/livepatch/klp_version/replace:1
+/sys/kernel/livepatch/klp_version/stack_order:1
+# rmmod livepatch_sample
+# echo 0 > /sys/kernel/livepatch/klp_version/enabled
+# rmmod klp_version
+# cat /proc/version
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.
+# dmesg | grep livepatch
+livepatch_sample: tainting kernel with TAINT_LIVEPATCH
+livepatch: enabling patch 'livepatch_sample'
+livepatch: 'livepatch_sample': starting patching transition
+livepatch: 'livepatch_sample': patching complete
+livepatch: enabling patch 'klp_version'
+livepatch: 'klp_version': starting patching transition
+livepatch: 'klp_version': patching complete
+livepatch: 'klp_version': starting unpatching transition
+livepatch: 'klp_version': unpatching complete
+# insmod /lib/modules/7.3.8/kernel/samples/livepatch/livepatch-shadow-mod.ko
+# insmod /lib/modules/7.3.8/kernel/samples/livepatch/livepatch-shadow-fix1.ko
+# insmod /lib/modules/7.3.8/kernel/samples/livepatch/livepatch-shadow-fix2.ko
+# dmesg (shadow samples, sorted by message, counts)
+      9 livepatch_shadow_fix1: livepatch_fix1_dummy_leak_dtor: dummy @ ADDR, prevented leak @ ADDR
+      9 livepatch_shadow_fix1: livepatch_fix1_dummy_alloc: dummy @ ADDR, expires @ ADDR
+      4 dummy_alloc: dummy @ ADDR, expires @ ADDR
+      1 livepatch: enabling patch 'livepatch_shadow_fix2'
+      1 livepatch: enabling patch 'livepatch_shadow_fix1'
+      1 livepatch: 'livepatch_shadow_fix2': unpatching complete
+      1 livepatch: 'livepatch_shadow_fix2': starting unpatching transition
+      1 livepatch: 'livepatch_shadow_fix2': starting patching transition
+      1 livepatch: 'livepatch_shadow_fix2': patching complete
+      1 livepatch: 'livepatch_shadow_fix1': unpatching complete
+      1 livepatch: 'livepatch_shadow_fix1': starting unpatching transition
+      1 livepatch: 'livepatch_shadow_fix1': starting patching transition
+      1 livepatch: 'livepatch_shadow_fix1': patching complete
+      1 dummy_free: dummy @ ADDR, expired = fffbf220
+##### bug report facts (with an out-of-tree module loaded)
+# uname -a
+Linux virtme-ng 7.3.8 #1 SMP PREEMPT_DYNAMIC Tue Dec  8 08:33:41 UTC 2026 x86_64 GNU/Linux
+# cat /proc/version
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 08:33:41 UTC 2026
+# cat /proc/sys/kernel/tainted
+36864
+# sh tools/debugging/kernel-chktaint
+Kernel is "tainted" for the following reasons:
+ * externally-built ('out-of-tree') module was loaded  (#12)
+ * kernel has been live patched (#15)
+Raw taint value as int/string: 36864/'G           O  K    '
+Tainted modules:
+ * kbd_core (O)
+ Documentation/admin-guide/tainted-kernels.rst in the Linux kernel sources
+ or https://kernel.org/doc/html/latest/admin-guide/tainted-kernels.html
+# modules with taint flags (/sys/module/*/taint)
+kbd_core: O
+# dmesg --level=emerg,alert,crit,err,warn | tail -n 5
+# grep -E '^(ID|VERSION_ID)=' /etc/os-release
+VERSION_ID="13"
+ID=debian
+# awk -f scripts/ver_linux | head -n 12   (an awk script, not sh)
+If some fields are empty or look unusual you may have an old version.
+Compare to the current minimal requirements in Documentation/process/changes.rst
+Linux virtme-ng 7.3.8 #1 SMP PREEMPT_DYNAMIC Tue Dec  8 08:33:41 UTC 2026 x86_64 GNU/Linux
+bash                	5.2.37
+bc                  	1.07.1
+bindgen             	0.71.1
+binutils            	2.44
+bison               	3.8.2
+Clang               	19.1.7
+Dynamic linker (ldd)	2.41
+e2fsprogs           	1.47.2
+flex                	2.6.4
+##### dmesg warnings during the whole session
+none
+
+########## II.6 localmodconfig from the VM's lsmod
+$ make O=/tmp/kb/lmc LSMOD=lsmod.txt localmodconfig
+*
+* Restart config...
+*
+*
+* Kconfig/Kbuild demonstration driver
+modules (=m): 280 -> 0; built-in (=y): 1744 -> 1631
+$ grep '=m$' .config
+$ make O=/tmp/kb/lmc LSMOD=lsmod.txt LMC_KEEP=drivers/net localmodconfig
+modules (=m) with drivers/net kept: 21
+
+########## II.10 DKMS cleanup
+$ dkms uninstall -m kdemo_dkms -v 1.0 -k 7.3.8
+Module kdemo_dkms/1.0 for kernel 7.3.8 (x86_64):
+Before uninstall, this module version was ACTIVE on this kernel.
+Deleting /lib/modules/7.3.8/updates/dkms/kdemo_dkms.ko
+Running depmod... done.
+$ dkms status
+kdemo_dkms/1.0, 7.3.8-kasan, x86_64: installed
+kdemo_dkms/1.0, 7.3.8, x86_64: built
+$ dkms remove -m kdemo_dkms -v 1.0 --all
+Module kdemo_dkms/1.0 is not installed for kernel 7.3.8 (x86_64). Skipping...
+
+Module kdemo_dkms/1.0 for kernel 7.3.8-kasan (x86_64):
+Before uninstall, this module version was ACTIVE on this kernel.
+Deleting /lib/modules/7.3.8-kasan/updates/dkms/kdemo_dkms.ko
+Running depmod... done.
+
+Deleting module kdemo_dkms/1.0 completely from the DKMS tree.
+$ dkms status
+$ ls /var/lib/dkms; ls /lib/modules/7.3.8/updates 2>&1
+mok.key
+mok.pub
+ls: cannot access '/lib/modules/7.3.8/updates': No such file or directory
+
+total run time: 626 s

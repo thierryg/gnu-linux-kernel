@@ -1,0 +1,25 @@
+// iv-layers.dot - the layers of the Linux kernel in 7.3 (redraw of KDT2010 slides 89, 90, 94)
+digraph layers {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.25; ranksep=0.35; newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  user [label="user space: applications, glibc / musl, vDSO, ld.so\n(ring 3, private virtual address space per process)", fillcolor="#ffffff"];
+  sci  [label="system call interface: entry_SYSCALL_64 -> do_syscall_64 -> x64_sys_call\n+ seccomp, audit, ptrace, syscall tracepoints; io_uring rings; BPF programs", fillcolor="#dfe9d8", color="#4f7a3a"];
+  subgraph cluster_core {
+    label="kernel core (ring 0, shared address space)"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    pm  [label="process management\nscheduler (stop, dl, rt, fair/EEVDF,\next/sched_ext, idle), signals,\nnamespaces, cgroups"];
+    vfs [label="VFS\ndentry/inode caches, page cache\n(folios), file systems, FUSE"];
+    mm  [label="memory management\nbuddy, SLUB, vmalloc, page\ntables, reclaim, THP, memcg"];
+    net [label="network stack\nsockets, TCP/IP, netfilter,\ntc, XDP (Part IX)"];
+    ipc [label="IPC and security\npipes, futex, SysV/POSIX IPC,\nLSM (SELinux, AppArmor,\nLandlock, BPF LSM)"];
+  }
+  blk  [label="block layer (blk-mq)\nI/O schedulers"];
+  drv  [label="device drivers and the device model\nchar, block, net, USB, PCI, platform... (C and Rust)"];
+  arch [label="arch/ code: entry, interrupts, MMU, context switch, boot (x86, arm64, riscv...)"];
+  hw   [label="hardware: CPU, MMU, memory, buses, devices", fillcolor="#ffffff"];
+  user -> sci;
+  sci -> pm; sci -> vfs; sci -> mm; sci -> net; sci -> ipc;
+  vfs -> blk; blk -> drv; net -> drv; vfs -> mm; pm -> mm;
+  drv -> arch; mm -> arch; pm -> arch;
+  arch -> hw; drv -> hw;
+}

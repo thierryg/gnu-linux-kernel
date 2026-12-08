@@ -1,0 +1,17 @@
+// ixa-napi.dot - interrupt + NAPI cycle as implemented by vnic (simulated IRQ = hrtimer)
+digraph napi {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.35; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  idle [label="IRQ enabled\nNAPI idle", fillcolor="#dfe9d8", color="#4f7a3a"];
+  irq  [label="RX interrupt\n(vnic: hrtimer)\nmask IRQ"];
+  sched[label="napi_schedule()\nNAPI_STATE_SCHED\nNET_RX_SOFTIRQ raised"];
+  poll [label="net_rx_action()\n-> poll(napi, budget)\nprocess <= budget frames"];
+  done [label="napi_complete_done()\nunmask IRQ,\nre-check the ring"];
+  idle -> irq [label=" frame arrives"];
+  irq -> sched -> poll;
+  poll -> poll [label=" work == budget:\n stay scheduled"];
+  poll -> done [label=" work < budget"];
+  done -> idle;
+  done -> sched [label=" ring not empty", style=dashed];
+}

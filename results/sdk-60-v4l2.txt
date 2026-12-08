@@ -1,0 +1,159 @@
+### 60-v4l2: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/60-v4l2 KDIR=/opt/linux
+built: 60-v4l2/vvid.ko (681464 bytes)
+
+### 60-v4l2: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 60-v4l2/test.sh
+### vvid: test on 7.3.8, 2 CPU(s)
+
+======== load: V4L2 core and videobuf2 are modules in the lab kernel ========
+$ modprobe -a videodev videobuf2-v4l2 videobuf2-vmalloc
+$ insmod ./60-v4l2/vvid.ko
+$ udevadm settle
+check: video node created: ok
+$ ls /sys/class/video4linux/
+video0
+$ cat /sys/class/video4linux/video0/name /sys/class/video4linux/video0/dev
+SDK vvid
+81:0
+$ ls -l /dev/video0
+crw-rw---- 1 root video 81, 0 Dec  8 12:09 /dev/video0
+$ lsmod | grep -E '^(vvid|videobuf2|videodev)'
+vvid                   20480  0
+videobuf2_vmalloc      20480  1 vvid
+videobuf2_memops       16384  1 videobuf2_vmalloc
+videobuf2_v4l2         36864  1 vvid
+videobuf2_common       98304  4 vvid,videobuf2_vmalloc,videobuf2_v4l2,videobuf2_memops
+videodev              397312  2 vvid,videobuf2_v4l2
+
+======== stream 12 frames, brightness 200 after frame 6 ========
+$ ./60-v4l2/user/vidtest /dev/video0 12 | tee /tmp/vid.out
+driver vvid card "SDK virtual capture" bus platform:vvid caps 0x85200001 device_caps 0x05200001
+format 0: YUYV "YUYV 4:2:2" sizes: 320x240 640x480
+format 1: GREY "8-bit Greyscale" sizes: 320x240 640x480
+S_FMT 600x400 -> 640x480 YUYV bytesperline 1280 sizeimage 614400
+control "Brightness" min 0 max 255 default 128
+REQBUFS: 4 buffers
+frame seq  0 buf 0 bytes 614400 dt    0 ms Y0 235 sum 7cdbb800
+frame seq  1 buf 1 bytes 614400 dt   35 ms Y0 235 sum 7cdbb800
+frame seq  2 buf 2 bytes 614400 dt   33 ms Y0 235 sum 7cdbb800
+frame seq  3 buf 3 bytes 614400 dt   34 ms Y0 235 sum 7cdbb800
+frame seq  4 buf 0 bytes 614400 dt   33 ms Y0 235 sum 7cdbb800
+frame seq  5 buf 1 bytes 614400 dt   33 ms Y0 235 sum 7cdbb800
+frame seq  6 buf 2 bytes 614400 dt   34 ms Y0 235 sum 7cdbb800
+S_CTRL brightness = 200
+frame seq  7 buf 3 bytes 614400 dt   33 ms Y0 255 sum 95488200
+frame seq  8 buf 0 bytes 614400 dt   33 ms Y0 255 sum 52608200
+frame seq  9 buf 1 bytes 614400 dt   34 ms Y0 255 sum 52608200
+frame seq 10 buf 2 bytes 614400 dt   33 ms Y0 255 sum 52608200
+frame seq 11 buf 3 bytes 614400 dt   33 ms Y0 255 sum 52608200
+check: S_FMT adjusted to the nearest size: ok
+check: white bar luma 235: ok
+check: brightness raised the luma: ok
+check: 12 frames: ok
+
+======== read() I/O mode: one 640x480 YUYV frame with dd ========
+$ dd if=/dev/video0 bs=614400 count=1 2>/dev/null | od -An -tu1 -N8
+ 255 128 255 128 255 128 255 128
+
+======== the same device with v4l-utils (when installed) ========
+$ v4l2-ctl -d /dev/video0 --info --list-formats-ext
+Driver Info:
+	Driver name      : vvid
+	Card type        : SDK virtual capture
+	Bus info         : platform:vvid
+	Driver version   : 7.3.8
+	Capabilities     : 0x85200001
+		Video Capture
+		Read/Write
+		Streaming
+		Extended Pix Format
+		Device Capabilities
+	Device Caps      : 0x05200001
+		Video Capture
+		Read/Write
+		Streaming
+		Extended Pix Format
+ioctl: VIDIOC_ENUM_FMT
+	Type: Video Capture
+
+	[0]: 'YUYV' (YUYV 4:2:2)
+		Size: Discrete 320x240
+		Size: Discrete 640x480
+	[1]: 'GREY' (8-bit Greyscale)
+		Size: Discrete 320x240
+		Size: Discrete 640x480
+$ v4l2-ctl -d /dev/video0 --list-ctrls
+
+User Controls
+
+                     brightness 0x00980900 (int)    : min=0 max=255 step=1 default=128 value=200 flags=slider, has-min-max
+                horizontal_flip 0x00980914 (bool)   : default=0 value=0 flags=has-min-max
+$ v4l2-ctl -d /dev/video0 --set-fmt-video=width=320,height=240,pixelformat=GREY
+$ v4l2-ctl -d /dev/video0 --stream-mmap --stream-count=60 --stream-to=/tmp/f.raw
+<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 29.96 fps
+<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+check: 60 GREY frames of 320x240: ok
+$ v4l2-compliance -d /dev/video0 -s > /tmp/compl.out 2>&1 || true
+$ grep -E '^(v4l2-compliance|Compliance test)|^Total|^Required ioctls|^Allow|^Buffer ioctls|FAIL|warn' /tmp/compl.out
+v4l2-compliance 1.30.1, 64 bits, 64-bit time_t
+Compliance test for vvid device /dev/video0:
+Required ioctls:
+Allow for multiple opens:
+Buffer ioctls (Input 0):
+Total for vvid device /dev/video0: 57, Succeeded: 57, Failed: 0, Warnings: 0
+$ grep -E '^\s+test (VIDIOC|MMAP|USERPTR|read)' /tmp/compl.out | sed 's/.*Frame #[0-9]* ([a-z]*)//' | head -40
+	test VIDIOC_QUERYCAP: OK
+	test VIDIOC_QUERYCAP: OK
+	test VIDIOC_G/S_PRIORITY: OK
+	test VIDIOC_DBG_G/S_REGISTER: OK (Not Supported)
+	test VIDIOC_LOG_STATUS: OK
+	test VIDIOC_G/S_TUNER/ENUM_FREQ_BANDS: OK (Not Supported)
+	test VIDIOC_G/S_FREQUENCY: OK (Not Supported)
+	test VIDIOC_S_HW_FREQ_SEEK: OK (Not Supported)
+	test VIDIOC_ENUMAUDIO: OK (Not Supported)
+	test VIDIOC_G/S/ENUMINPUT: OK
+	test VIDIOC_G/S_AUDIO: OK (Not Supported)
+	test VIDIOC_G/S_MODULATOR: OK (Not Supported)
+	test VIDIOC_G/S_FREQUENCY: OK (Not Supported)
+	test VIDIOC_ENUMAUDOUT: OK (Not Supported)
+	test VIDIOC_G/S/ENUMOUTPUT: OK (Not Supported)
+	test VIDIOC_G/S_AUDOUT: OK (Not Supported)
+	test VIDIOC_ENUM/G/S/QUERY_STD: OK (Not Supported)
+	test VIDIOC_ENUM/G/S/QUERY_DV_TIMINGS: OK (Not Supported)
+	test VIDIOC_DV_TIMINGS_CAP: OK (Not Supported)
+	test VIDIOC_G/S_EDID: OK (Not Supported)
+	test VIDIOC_QUERY_EXT_CTRL/QUERYMENU: OK
+	test VIDIOC_QUERYCTRL: OK
+	test VIDIOC_G/S_CTRL: OK
+	test VIDIOC_G/S/TRY_EXT_CTRLS: OK
+	test VIDIOC_(UN)SUBSCRIBE_EVENT/DQEVENT: OK
+	test VIDIOC_G/S_JPEGCOMP: OK (Not Supported)
+	test VIDIOC_ENUM_FMT/FRAMESIZES/FRAMEINTERVALS: OK
+	test VIDIOC_G/S_PARM: OK (Not Supported)
+	test VIDIOC_G_FBUF: OK (Not Supported)
+	test VIDIOC_G_FMT: OK
+	test VIDIOC_TRY_FMT: OK
+	test VIDIOC_S_FMT: OK
+	test VIDIOC_G_SLICED_VBI_CAP: OK (Not Supported)
+	test VIDIOC_(TRY_)ENCODER_CMD: OK (Not Supported)
+	test VIDIOC_G_ENC_INDEX: OK (Not Supported)
+	test VIDIOC_(TRY_)DECODER_CMD: OK (Not Supported)
+	test VIDIOC_REQBUFS/CREATE_BUFS/QUERYBUF: OK
+	test VIDIOC_REMOVE_BUFS: OK
+	test VIDIOC_EXPBUF: OK
+	test read/write: OK
+check: v4l2-compliance: no failure: ok
+
+======== unload ========
+$ rmmod vvid
+check: node gone: ok
+
+======== kernel log (dmesg | grep -E 'vvid') ========
+[    3.183343] vvid: loading out-of-tree module taints kernel.
+[    3.188354] vvid vvid: registered video0
+[    6.151183] vvid vvid: =================  START STATUS  =================
+[    6.151188] vvid vvid: Brightness: 200
+[    6.151191] vvid vvid: Horizontal Flip: false
+[    6.151193] vvid vvid: ==================  END STATUS  ==================
+SDK-RESULT: PASS vvid

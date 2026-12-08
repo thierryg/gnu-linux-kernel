@@ -1,0 +1,13 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// btfstruct.bt - kernel structures through BTF, no headers: for each nanosleep, print
+// the caller, its parent, its cgroup id, its memory size and the requested duration.
+fentry:hrtimer_nanosleep
+/comm == "sleep"/
+{
+	$t = curtask;
+	printf("%s pid=%d parent=%s(%d) cgroup=%d vm=%d KiB policy=%d ",
+	       comm, pid, $t->real_parent->comm, $t->real_parent->tgid, cgroup,
+	       $t->mm->total_vm * 4, $t->policy);
+	printf("req=%d ms mode=%d\n", (uint64)args.rqtp / 1000000, args.mode);
+}

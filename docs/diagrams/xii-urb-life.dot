@@ -1,0 +1,20 @@
+// xii-urb-life.dot - life cycle of a URB in a host-side driver (7.3)
+digraph urblife {
+  rankdir=TB;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  alloc  [label="usb_alloc_urb(iso_packets, gfp)\nkref = 1"];
+  fill   [label="usb_fill_{bulk,int,control}_urb()\nbuffer: kmalloc or usb_alloc_coherent"];
+  anchor [label="usb_anchor_urb(urb, &anchor)\n(anchor holds a reference)"];
+  submit [label="usb_submit_urb(urb, gfp)\nHCD queues it on the endpoint", fillcolor="#dfe9d8", color="#4f7a3a"];
+  done   [label="completion handler (atomic context)\nurb->status, urb->actual_length\nresubmit / free buffer / wake up"];
+  cancel [label="usb_kill_urb / usb_kill_anchored_urbs (sleep)\nusb_unlink_urb (async), usb_poison_urb\n-> status -ENOENT / -ECONNRESET"];
+  gone   [label="device unplugged or interface unbound\n-> status -ESHUTDOWN (or -EPROTO...)"];
+  free   [label="usb_free_urb(): last reference\n(the anchor drops its own on completion)"];
+  alloc -> fill -> anchor -> submit -> done;
+  submit -> cancel [style=dashed]; cancel -> done;
+  submit -> gone [style=dashed]; gone -> done;
+  done -> submit [label=" resubmit\n (RX rings, interrupt)"];
+  done -> free;
+}

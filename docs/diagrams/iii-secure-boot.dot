@@ -1,0 +1,13 @@
+// iii-secure-boot.dot - UEFI Secure Boot chain of trust on a distribution PC
+digraph sb {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.2; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  fw   [label="UEFI firmware\nPK, KEK, db, dbx\n(SBAT revocations)", fillcolor="#ffffff"];
+  shim [label="shim\nsigned by the UEFI CA\nembeds the distro key\n+ MOK list (mokutil)"];
+  grub [label="GRUB 2 / systemd-boot\nsigned by the distro"];
+  kern [label="kernel (EFI stub) or UKI\nAuthenticode-signed\n(sbsign)"];
+  mods [label="modules: CONFIG_MODULE_SIG,\nsig_enforce; lockdown LSM\nrestricts root", fillcolor="#dfe9d8", color="#4f7a3a"];
+  fw -> shim [label="verifies"]; shim -> grub [label="verifies\n(shim lock)"];
+  grub -> kern [label="verifies\nvia shim"]; kern -> mods [label="verifies\n.ko signatures"];
+}

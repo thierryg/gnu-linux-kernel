@@ -1,0 +1,57 @@
+### 01-template-misc: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/01-template-misc KDIR=/opt/linux
+built: 01-template-misc/sdkmisc.ko (401864 bytes)
+
+### 01-template-misc: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 01-template-misc/test.sh
+### sdkmisc: test on 7.3.8, 2 CPU(s)
+
+======== load ========
+$ insmod ./01-template-misc/sdkmisc.ko fifo_size=4000
+$ ls -l /dev/sdkmisc
+crw-rw-rw- 1 root root 10, 259 Dec  8 12:07 /dev/sdkmisc
+$ cat /sys/class/misc/sdkmisc/dev /sys/class/misc/sdkmisc/uevent
+10:259
+MAJOR=10
+MINOR=259
+DEVNAME=sdkmisc
+DEVMODE=0666
+$ grep sdkmisc /proc/misc
+259 sdkmisc
+$ cat /sys/module/sdkmisc/parameters/fifo_size
+4000
+
+======== shell access ========
+$ echo 'from the shell' > /dev/sdkmisc
+$ cat /sys/class/misc/sdkmisc/used
+15
+$ timeout 1 dd if=/dev/sdkmisc bs=64 count=1 iflag=nonblock status=none
+from the shell
+
+======== C test program ========
+$ ./01-template-misc/user/sdkmisc_test
+stats: size=4096 used=19 in=34 out=15 openers=1
+read 19 bytes: hello, misc device
+read 11 bytes: UPPER CASE
+unknown ioctl: Inappropriate ioctl for device
+non-blocking read on empty FIFO: Resource temporarily unavailable
+stats: size=4096 used=0 in=45 out=45 openers=2
+poll empty: revents=OUT
+poll with data: revents=IN OUT
+non-blocking write of 8192 bytes: 4096 accepted
+stats: size=4096 used=4096 in=4142 out=46 openers=2
+child: blocking read returned 6 bytes: wake!
+stats: size=4096 used=0 in=6 out=6 openers=2
+PASS
+
+======== the module is pinned while a file is open ========
+$ rmmod sdkmisc
+rmmod: ERROR: Module sdkmisc is in use
+[exit status 1, as expected]
+$ rmmod sdkmisc
+check: node removed: ok
+
+======== kernel log (dmesg | grep -E 'sdkmisc') ========
+[    3.445014] sdkmisc: loading out-of-tree module taints kernel.
+[    3.453167] sdkmisc: /dev/sdkmisc, minor 259, fifo 4096 bytes
+SDK-RESULT: PASS sdkmisc

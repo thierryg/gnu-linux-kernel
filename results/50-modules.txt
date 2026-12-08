@@ -1,0 +1,1247 @@
+
+######## Toolchain
+$ uname -r
+6.8.0-149-generic
+$ make -s -C $KDIR kernelversion
+7.3.8
+$ gcc --version | head -1
+gcc (Debian 14.2.0-19) 14.2.0
+$ rustc --version
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+$ sparse --version
+0.6.4 (Debian: 0.6.4-5)
+$ kmod --version
+kmod version 34.2
++ZSTD +XZ -ZLIB +OPENSSL
+
+######## Build every module with W=1 (extra warnings)
+$ make -C $KDIR M=hello W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  hello.o
+  MODPOST Module.symvers
+  CC [M]  hello.mod.o
+  CC [M]  .module-common.o
+  LD [M]  hello.ko
+  BTF [M] hello.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=params W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  params.o
+  MODPOST Module.symvers
+  CC [M]  params.mod.o
+  CC [M]  .module-common.o
+  LD [M]  params.ko
+  BTF [M] params.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=usage W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  usage.o
+  MODPOST Module.symvers
+  CC [M]  usage.mod.o
+  CC [M]  .module-common.o
+  LD [M]  usage.ko
+  BTF [M] usage.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=export/provider W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  kdt_provider.o
+  MODPOST Module.symvers
+  CC [M]  kdt_provider.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_provider.ko
+  BTF [M] kdt_provider.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=export/consumer W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  kdt_consumer.o
+  MODPOST Module.symvers
+  CC [M]  kdt_consumer.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_consumer.ko
+  BTF [M] kdt_consumer.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=platform W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  kdt_sensor_drv.o
+  CC [M]  kdt_sensor_dev.o
+  MODPOST Module.symvers
+  CC [M]  kdt_sensor_drv.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_sensor_drv.ko
+  BTF [M] kdt_sensor_drv.ko
+  CC [M]  kdt_sensor_dev.mod.o
+  LD [M]  kdt_sensor_dev.ko
+  BTF [M] kdt_sensor_dev.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=endian W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  kdt_endian_main.o
+  CC [M]  kdt_wire.o
+  LD [M]  kdt_endian.o
+  MODPOST Module.symvers
+  CC [M]  kdt_endian.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_endian.ko
+  BTF [M] kdt_endian.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=cleanup W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  cleanup_demo.o
+  MODPOST Module.symvers
+  CC [M]  cleanup_demo.mod.o
+  CC [M]  .module-common.o
+  LD [M]  cleanup_demo.ko
+  BTF [M] cleanup_demo.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=cmisc W=1 modules
+make: Entering directory '/opt/linux'
+  CC [M]  kdt_cmisc.o
+  MODPOST Module.symvers
+  CC [M]  kdt_cmisc.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_cmisc.ko
+  BTF [M] kdt_cmisc.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=rust_hello W=1 modules
+make: Entering directory '/opt/linux'
+  RUSTC [M] kdt_rust_hello.o
+  MODPOST Module.symvers
+  CC [M]  kdt_rust_hello.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_rust_hello.ko
+  BTF [M] kdt_rust_hello.ko
+make: Leaving directory '/opt/linux'
+$ make -C $KDIR M=rust_misc W=1 modules
+make: Entering directory '/opt/linux'
+  RUSTC [M] kdt_rust_misc.o
+  MODPOST Module.symvers
+  CC [M]  kdt_rust_misc.mod.o
+  CC [M]  .module-common.o
+  LD [M]  kdt_rust_misc.ko
+  BTF [M] kdt_rust_misc.ko
+make: Leaving directory '/opt/linux'
+
+######## What the build produced (hello)
+$ ls hello.ko hello.mod hello.mod.c hello.o Module.symvers modules.order
+Module.symvers
+hello.ko
+hello.mod
+hello.mod.c
+hello.o
+modules.order
+$ sed -n '1,200p' hello.mod.c
+#include <linux/module.h>
+#include <linux/export-internal.h>
+#include <linux/compiler.h>
+
+MODULE_INFO(name, KBUILD_MODNAME);
+
+__visible struct module __this_module
+__section(".gnu.linkonce.this_module") = {
+	.name = KBUILD_MODNAME,
+	.init = init_module,
+#ifdef CONFIG_MODULE_UNLOAD
+	.exit = cleanup_module,
+#endif
+	.arch = MODULE_ARCH_INIT,
+};
+
+
+
+static const struct modversion_info ____versions[]
+__used __section("__versions") = {
+	{ 0xd272d446, "__fentry__" },
+	{ 0x6deb3704, "module_refcount" },
+	{ 0xe8213e80, "_printk" },
+	{ 0xd272d446, "__x86_return_thunk" },
+	{ 0xa3219d54, "module_layout" },
+};
+
+static const u32 ____version_ext_crcs[]
+__used __section("__version_ext_crcs") = {
+	0xd272d446,
+	0x6deb3704,
+	0xe8213e80,
+	0xd272d446,
+	0xa3219d54,
+};
+static const char ____version_ext_names[]
+__used __section("__version_ext_names") =
+	"__fentry__\0"
+	"module_refcount\0"
+	"_printk\0"
+	"__x86_return_thunk\0"
+	"module_layout\0"
+;
+
+MODULE_INFO(depends, "");
+
+
+MODULE_INFO(srcversion, "9D3F597F29C4ADC3030593D");
+$ modinfo hello.ko
+filename:       /work/examples/50-modules/hello/hello.ko
+version:        1.0
+description:    Minimal hello-world module
+author:         Thierry GAYET
+license:        GPL
+srcversion:     9D3F597F29C4ADC3030593D
+depends:        
+name:           hello
+retpoline:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+$ readelf -SW hello.ko | grep -E 'init.text|exit.text|modinfo|this_module|versions|ksymtab'
+.init.text        PROGBITS        0000000000000000 000050 000041 00  AX  0   0 16
+.rela.init.text   RELA            0000000000000000 02b9a8 0000a8 18   I 52   4  8
+.exit.text        PROGBITS        0000000000000000 000098 000020 00  AX  0   0 16
+.rela.exit.text   RELA            0000000000000000 02ba50 000030 18   I 52   6  8
+.gnu.linkonce.this_module PROGBITS        0000000000000000 0000c8 000580 00  WA  0   0 64
+.rela.gnu.linkonce.this_module RELA            0000000000000000 02bab0 000030 18   I 52  14  8
+.modinfo          PROGBITS        0000000000000000 00068e 0000ca 00   A  0   0  1
+__versions        PROGBITS        0000000000000000 000840 000140 00   A  0   0 32
+# multi-file module (endian/Kbuild): two objects, one .ko
+$ ls kdt_endian_main.o kdt_wire.o kdt_endian.o kdt_endian.ko
+kdt_endian.ko
+kdt_endian.o
+kdt_endian_main.o
+kdt_wire.o
+$ cat endian/kdt_endian.mod
+./kdt_endian_main.o
+./kdt_wire.o
+
+######## Exports: Module.symvers, namespaces, KBUILD_EXTRA_SYMBOLS
+$ cat provider/Module.symvers
+0x1925e4dc	kdt_hello	kdt_provider	EXPORT_SYMBOL	
+0x09390960	kdt_add	kdt_provider	EXPORT_SYMBOL_GPL	
+0xd2c7d4a1	kdt_calls	kdt_provider	EXPORT_SYMBOL_GPL	KDT_DEMO
+$ modinfo consumer/kdt_consumer.ko
+filename:       export/consumer/kdt_consumer.ko
+description:    Symbol export demo: consumer
+author:         Thierry GAYET
+import_ns:      KDT_DEMO
+license:        GPL
+srcversion:     A228709E625E0573C411FD5
+depends:        kdt_provider
+name:           kdt_consumer
+retpoline:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+$ nm consumer/kdt_consumer.ko | grep ' U '
+                 U __fentry__
+                 U __x86_return_thunk
+                 U _printk
+                 U kdt_add
+                 U kdt_calls
+                 U kdt_hello
+
+# the consumer built WITHOUT KBUILD_EXTRA_SYMBOLS:
+$ make -C $KDIR M=nosyms modules    (Makefile: obj-m += kdt_consumer.o only)
+  CC [M]  kdt_consumer.o
+  MODPOST Module.symvers
+ERROR: modpost: kdt_consumer.ko: symbol 'kdt_hello' undefined!
+ERROR: modpost: kdt_consumer.ko: symbol 'kdt_calls' undefined!
+ERROR: modpost: kdt_consumer.ko: symbol 'kdt_add' undefined!
+make[3]: *** [/opt/linux/scripts/Makefile.modpost:147: Module.symvers] Error 1
+make[2]: *** [/opt/linux/Makefile:2180: modpost] Error 2
+make[1]: *** [/opt/linux/Makefile:248: __sub-make] Error 2
+make: *** [Makefile:248: __sub-make] Error 2
+
+# a module that uses kdt_calls() without MODULE_IMPORT_NS("KDT_DEMO"):
+$ make -C $KDIR M=noimport KBUILD_EXTRA_SYMBOLS=.../provider/Module.symvers modules
+ERROR: modpost: kdt_noimport.ko: module uses symbol 'kdt_calls' from namespace 'KDT_DEMO', but does not import it.
+
+######## sparse: bugs that GCC does not see
+$ gcc -Wall -Wextra -c -o /tmp/p5work/sparse_bugs.o sparse_bugs.c
+$ sparse -Wbitwise sparse_bugs.c
+sparse_bugs.c:41:19: warning: incorrect type in assignment (different base types)
+sparse_bugs.c:41:19:    expected restricted __be32 [usertype] length
+sparse_bugs.c:41:19:    got unsigned int [usertype] len
+sparse_bugs.c:42:16: warning: incorrect type in assignment (different base types)
+sparse_bugs.c:42:16:    expected restricted __le16 [usertype] seq
+sparse_bugs.c:42:16:    got restricted __be16
+sparse_bugs.c:48:17: warning: restricted __be32 degrades to integer
+sparse_bugs.c:66:18: warning: cast removes address space '__iomem' of expression
+sparse_bugs.c:60:17: warning: dereference of noderef expression
+$ sh $KDIR/scripts/checker-valid.sh sparse -m64   (1 = usable for C=1)
+0
+$ make -C $KDIR M=hello C=1 modules
+/opt/linux/Makefile:1301: C=1 specified, but sparse is not available or not up to date
+  CC [M]  hello.o
+  MODPOST Module.symvers
+  CC [M]  hello.mod.o
+  CC [M]  .module-common.o
+  LD [M]  hello.ko
+  BTF [M] hello.ko
+
+######## checkpatch.pl
+$ checkpatch.pl --no-tree -f style/style_bad.c
+ERROR: do not initialise globals to 0
+#6: FILE: style/style_bad.c:6:
++int ThisVariableIsATemporaryCounter = 0;
+
+WARNING: please, no spaces at the start of a line
+#10: FILE: style/style_bad.c:10:
++    char msg[] = "hello world\n";$
+
+WARNING: please, no spaces at the start of a line
+#11: FILE: style/style_bad.c:11:
++    char *end = msg + sizeof(msg);$
+
+WARNING: please, no spaces at the start of a line
+#12: FILE: style/style_bad.c:12:
++    char *cur;$
+
+WARNING: Missing a blank line after declarations
+#13: FILE: style/style_bad.c:13:
++    char *cur;
++    for (cur = msg; cur != end; ++cur)
+
+WARNING: please, no spaces at the start of a line
+#13: FILE: style/style_bad.c:13:
++    for (cur = msg; cur != end; ++cur)$
+
+ERROR: that open brace { should be on the previous line
+#13: FILE: style/style_bad.c:13:
++    for (cur = msg; cur != end; ++cur)
++    {
+
+WARNING: please, no spaces at the start of a line
+#14: FILE: style/style_bad.c:14:
++    {$
+
+ERROR: code indent should use tabs where possible
+#15: FILE: style/style_bad.c:15:
++        printk("%c", *cur);$
+
+WARNING: please, no spaces at the start of a line
+#15: FILE: style/style_bad.c:15:
++        printk("%c", *cur);$
+
+WARNING: printk() should include KERN_<LEVEL> facility level
+#15: FILE: style/style_bad.c:15:
++        printk("%c", *cur);
+
+WARNING: please, no spaces at the start of a line
+#16: FILE: style/style_bad.c:16:
++    }$
+
+WARNING: please, no spaces at the start of a line
+#17: FILE: style/style_bad.c:17:
++    if (ThisVariableIsATemporaryCounter) ThisVariableIsATemporaryCounter++; return 0;$
+
+ERROR: trailing statements should be on next line
+#17: FILE: style/style_bad.c:17:
++    if (ThisVariableIsATemporaryCounter) ThisVariableIsATemporaryCounter++; return 0;
+
+WARNING: Prefer [subsystem eg: netdev]_warn([subsystem]dev, ... then dev_warn(dev, ... then pr_warn(...  to printk(KERN_WARNING ...
+#23: FILE: style/style_bad.c:23:
++		printk(KERN_WARNING "Warning this is a long printk with "
+
+WARNING: quoted string split across lines
+#24: FILE: style/style_bad.c:24:
++		printk(KERN_WARNING "Warning this is a long printk with "
++				    "3 parameters a: %u b: %u c: %u \n", a, b, c);
+
+WARNING: unnecessary whitespace before a quoted newline
+#24: FILE: style/style_bad.c:24:
++				    "3 parameters a: %u b: %u c: %u \n", a, b, c);
+
+total: 4 errors, 13 warnings, 27 lines checked
+
+NOTE: For some of the reported defects, checkpatch may be able to
+      mechanically convert to the typical style using --fix or --fix-inplace.
+
+NOTE: Whitespace errors detected.
+      You may wish to use scripts/cleanpatch or scripts/cleanfile
+
+style/style_bad.c has style problems, please review.
+
+NOTE: If any of the errors are false positives, please report
+      them to the maintainer, see CHECKPATCH in MAINTAINERS.
+
+$ checkpatch.pl --no-tree -f style/style_good.c
+WARNING: Avoid logging continuation uses where feasible
+#16: FILE: style/style_good.c:16:
++		pr_cont("%c", *cur);
+
+total: 0 errors, 1 warnings, 29 lines checked
+
+NOTE: For some of the reported defects, checkpatch may be able to
+      mechanically convert to the typical style using --fix or --fix-inplace.
+
+style/style_good.c has style problems, please review.
+
+NOTE: If any of the errors are false positives, please report
+      them to the maintainer, see CHECKPATCH in MAINTAINERS.
+
+$ checkpatch.pl --no-tree --strict -f <every module source>  (summary)
+./cleanup/cleanup_demo.c                   total: 0 errors, 1 warnings, 0 checks, 178 lines checked
+    WARNING:SUSPECT_CODE_INDENT: suspect code indent for conditional statements (0, 0)
+./cmisc/kdt_cmisc.c                        total: 0 errors, 0 warnings, 0 checks, 140 lines checked
+./cmisc/kdt_misc_ioctl.h                   total: 0 errors, 0 warnings, 0 checks, 16 lines checked
+./endian/kdt_endian_main.c                 total: 0 errors, 0 warnings, 0 checks, 57 lines checked
+./endian/kdt_wire.c                        total: 0 errors, 0 warnings, 0 checks, 33 lines checked
+./endian/kdt_wire.h                        total: 0 errors, 0 warnings, 0 checks, 25 lines checked
+./export/consumer/kdt_consumer.c           total: 0 errors, 0 warnings, 0 checks, 31 lines checked
+./export/noimport/kdt_noimport.c           total: 0 errors, 0 warnings, 0 checks, 17 lines checked
+./export/provider/kdt_provider.c           total: 0 errors, 0 warnings, 0 checks, 54 lines checked
+./export/provider/kdt_provider.h           total: 0 errors, 0 warnings, 0 checks, 10 lines checked
+./hello/hello.c                            total: 0 errors, 0 warnings, 0 checks, 33 lines checked
+./kunit/kdtdemo/kdt_kv.c                   total: 0 errors, 0 warnings, 0 checks, 54 lines checked
+./kunit/kdtdemo/kdt_kv.h                   total: 0 errors, 0 warnings, 0 checks, 10 lines checked
+./kunit/kdtdemo/kdt_kv_test.c              total: 0 errors, 0 warnings, 0 checks, 94 lines checked
+./params/params.c                          total: 0 errors, 0 warnings, 0 checks, 136 lines checked
+./platform/kdt_sensor_dev.c                total: 0 errors, 0 warnings, 0 checks, 66 lines checked
+./platform/kdt_sensor_drv.c                total: 0 errors, 0 warnings, 0 checks, 188 lines checked
+./rust_hello/kdt_rust_hello.rs             total: 0 errors, 0 warnings, 0 checks, 59 lines checked
+./rust_misc/kdt_rust_misc.rs               total: 0 errors, 0 warnings, 0 checks, 138 lines checked
+./usage/usage.c                            total: 0 errors, 0 warnings, 0 checks, 95 lines checked
+
+$ command -v clang-format
+(clang-format is not installed in the lab image; the kernel ships $KDIR/.clang-format: present)
+
+######## User-space programs
+$ gcc -Wall -Wextra -O2 -o /tmp/p5work/errno_table errno_table.c
+$ gcc -Wall -Wextra -O2 -o /tmp/p5work/endian_user endian_user.c
+$ gcc -Wall -O2 -I/opt/linux/tools/testing/selftests -I../cmisc -o /tmp/p5work/misc_test misc_test.c
+
+######## KUnit on User-Mode Linux
+$ rsync the /opt/linux sources (no build products) to /tmp/p5work/kunit/linux; make mrproper
+$ cp -r kunit/kdtdemo drivers/misc/ ; hook it into the parent Kconfig and Makefile
+--- a/drivers/misc/Kconfig	2026-12-08 11:29:16.029407959 +0000
++++ b/drivers/misc/Kconfig	2026-12-08 11:29:16.032407917 +0000
+@@ -586,4 +586,5 @@
+ source "drivers/misc/amd-sbi/Kconfig"
+ source "drivers/misc/rp1/Kconfig"
+ source "drivers/misc/issei/Kconfig"
++source "drivers/misc/kdtdemo/Kconfig"
+ endmenu
+--- a/drivers/misc/Makefile	2026-12-08 11:29:16.030407945 +0000
++++ b/drivers/misc/Makefile	2026-12-08 11:29:16.033407904 +0000
+@@ -71,3 +71,4 @@
+ obj-y				+= amd-sbi/
+ obj-$(CONFIG_MISC_RP1)		+= rp1/
+ obj-$(CONFIG_INTEL_SSEI)	+= issei/
++obj-$(CONFIG_KDT_DEMO)		+= kdtdemo/
+$ tools/testing/kunit/kunit.py run --kunitconfig=drivers/misc/kdtdemo
+Configuring KUnit Kernel ...
+Generating .config ...
+Populating config with:
+$ make ARCH=um O=.kunit olddefconfig -j8
+Building KUnit Kernel ...
+Populating config with:
+$ make ARCH=um O=.kunit olddefconfig -j8
+Building with:
+$ make all compile_commands.json scripts_gdb ARCH=um O=.kunit --jobs=16 -j8
+Starting KUnit Kernel (1/1)...
+============================================================
+Running tests with:
+$ .kunit/linux kunit.enable=1 mem=1G console=tty kunit_shutdown=halt
+=================== kdt_kv (3 subtests) ====================
+==================== kdt_parse_kv_test  ====================
+[PASSED] rate=100
+[PASSED] mask=0xff
+[PASSED] mode=0755
+[PASSED] x_1=4294967295
+[PASSED] big=4294967296
+[PASSED] noequal
+[PASSED] =5
+[PASSED] Rate=1
+[PASSED] rate=abc
+[PASSED] averyveryverylongname=1
+================ [PASSED] kdt_parse_kv_test ================
+[PASSED] kdt_csum16_rfc1071_test
+[PASSED] kdt_csum16_verify_test
+===================== [PASSED] kdt_kv ======================
+============================================================
+Testing complete. Ran 12 tests: passed: 12
+Elapsed time: 170.022s total, 7.851s configuring, 162.000s building, 0.151s running
+
+
+$ grep -E 'CONFIG_(UML|64BIT|KUNIT|KDT_DEMO)' .kunit/.config
+CONFIG_UML=y
+CONFIG_64BIT=y
+CONFIG_KDT_DEMO=y
+CONFIG_KDT_DEMO_KUNIT_TEST=y
+CONFIG_KUNIT=y
+$ file .kunit/linux
+.kunit/linux: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-l
+
+$ kunit.py exec --raw_output=kunit   (the KTAP the UML kernel prints)
+Running tests with:
+$ .kunit/linux kunit.enable=1 mem=1G console=tty kunit_shutdown=halt
+KTAP version 1
+1..1
+    KTAP version 1
+    # Subtest: kdt_kv
+    # module: kdt_kv_test
+    1..3
+        KTAP version 1
+        # Subtest: kdt_parse_kv_test
+        ok 1 rate=100
+        ok 2 mask=0xff
+        ok 3 mode=0755
+        ok 4 x_1=4294967295
+        ok 5 big=4294967296
+        ok 6 noequal
+        ok 7 =5
+        ok 8 Rate=1
+        ok 9 rate=abc
+        ok 10 averyveryverylongname=1
+    # kdt_parse_kv_test: pass:10 fail:0 skip:0 total:10
+    ok 1 kdt_parse_kv_test
+    ok 2 kdt_csum16_rfc1071_test
+    ok 3 kdt_csum16_verify_test
+# kdt_kv: pass:3 fail:0 skip:0 total:3
+# Totals: pass:12 fail:0 skip:0 total:12
+ok 1 kdt_kv
+
+(KUnit step: 234 s)
+
+######## Boot the lab kernel with virtme-ng and run the tests inside
+
+######## Inside the virtme-ng guest
+$ uname -r
+7.3.8
+$ cat /proc/cmdline
+virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 console=ttyS0 earlyprintk=serial,ttyS0,115200 quiet loglevel=0 panic=-1 virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvNTAtbW9kdWxlcy92bS10ZXN0cy5zaA==` virtme_chdir=work/examples/50-modules virtme_root_user=1 rootfstype=9p rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 raid=noautodetect ro quiet loglevel=1 init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init
+$ cat /proc/1/comm
+virtme-ng-init
+$ findmnt -n -o TARGET,FSTYPE,SOURCE / ; findmnt for /work /etc /lib/modules
+/ 9p /dev/root
+/work 9p virtme.initmount0
+/etc overlay virtme_rw_overlay0
+/usr/lib/modules tmpfs none
+$ ls -l /lib/modules
+total 0
+lrwxrwxrwx 1 root root 41 Dec  8 11:32 7.3.8 -> /opt/linux/.virtme_mods/lib/modules/0.0.0
+$ cat /proc/sys/kernel/tainted
+0
+
+######## hello: insmod, lsmod, rmmod, and the system calls behind them
+$ strace -e trace=finit_module,init_module,delete_module insmod hello.ko
+finit_module(6, "", 0)                  = 0
++++ exited with 0 +++
+$ lsmod | grep -E '^(Module|hello)'
+Module                  Size  Used by
+hello                  12288  0
+$ grep '^hello ' /proc/modules
+hello 12288 0 - Live 0xffffffffc0800000 (O)
+$ sh /work/examples/50-modules/scripts/modinspect.sh hello hello.ko
+== modinfo
+filename:       /work/examples/50-modules/hello/hello.ko
+version:        1.0
+description:    Minimal hello-world module
+author:         Thierry GAYET
+license:        GPL
+srcversion:     9D3F597F29C4ADC3030593D
+depends:        
+name:           hello
+retpoline:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+== state
+initstate  live
+refcnt     0
+taint      O
+coresize   12288
+initsize   0
+srcversion 9D3F597F29C4ADC3030593D
+version    1.0
+holders    
+procfs     size=12288 used=0 by=- state=Live
+== sections (root only: addresses are hidden otherwise)
+.rodata  0xffffffffc03cd000
+$ cat /proc/sys/kernel/tainted
+4096
+$ strace -e trace=delete_module rmmod hello
+delete_module("hello", O_NONBLOCK)      = 0
++++ exited with 0 +++
+$ dmesg -t   (new lines)
+hello: loading out-of-tree module taints kernel.
+hello: Hello, world (module hello, 1 refs)
+hello: Goodbye
+$ rmmod hello
+rmmod: ERROR: Module hello is not currently loaded
+(exit status 1)
+
+######## params: every parameter type
+$ modinfo -p params.ko
+p_byte:unsigned char (byte)
+p_short:short (short)
+p_ushort:unsigned short (ushort)
+howmany:how many greetings (int) (int)
+p_uint:unsigned int (uint)
+p_long:long (long)
+p_ulong:unsigned long (ulong)
+p_ullong:unsigned long long (ullong)
+p_hex:unsigned int shown in hex (hexint) (hexint)
+p_bool:bool (y/n/1/0) (bool)
+p_invbool:inverted bool: p_invbool=1 stores false (invbool)
+p_bint:int that only accepts boolean values (bint)
+whom:who to greet (charp) (charp)
+tag:string copied into char[8] (string)
+nums:up to 4 ints (array of int)
+debug_level:named parameter (root-only in sysfs) (int)
+secret:load-time only, no sysfs entry (int)
+rate:sampling rate in Hz, 1..1000 (callback)
+$ insmod params.ko whom=universe howmany=2 nums=1,2,3 tag=abc p_invbool=1 p_hex=0x1234 rate=250 debug_level=3 secret=7
+$ dmesg -t   (new lines)
+params: rate: 100 -> 250
+params: (0) Hello, universe
+params: (1) Hello, universe
+params: byte=127 short=-2 ushort=2 uint=4 long=-5 ulong=6
+params: ullong=1099511627776 hex=0x1234 bool=1 invbool=0 bint=1 tag=abc
+params: nums[0]=1
+params: nums[1]=2
+params: nums[2]=3
+params: debug_level=3 secret=7 rate=250
+$ sh /work/examples/50-modules/scripts/modinspect.sh params params.ko
+== modinfo
+filename:       /work/examples/50-modules/params/params.ko
+description:    All module parameter types
+author:         Thierry GAYET
+license:        GPL
+srcversion:     951C9413464DD1EC6F54144
+depends:        
+name:           params
+retpoline:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+== state
+initstate  live
+refcnt     0
+taint      O
+coresize   16384
+initsize   0
+srcversion 951C9413464DD1EC6F54144
+holders    
+procfs     size=16384 used=0 by=- state=Live
+== parameters (/sys/module/params/parameters)
+debug_level     600  3
+howmany         644  2
+nums            644  1,2,3
+p_bint          644  1
+p_bool          644  Y
+p_byte          644  127
+p_hex           644  0x001234
+p_invbool       444  Y
+p_long          644  -5
+p_short         644  -2
+p_uint          644  4
+p_ullong        644  1099511627776
+p_ulong         644  6
+p_ushort        644  2
+rate            644  250 Hz
+tag             644  abc
+whom            644  universe
+== sections (root only: addresses are hidden otherwise)
+.text    0xffffffffc0800000
+.data    0xffffffffc03cb040
+.rodata  0xffffffffc03ce000
+.bss     0xffffffffc03cb020
+$ /bin/echo 5000 > /sys/module/params/parameters/rate
+echo: write error: Numerical result out of range
+(exit status 1)
+$ /bin/echo 500 > /sys/module/params/parameters/rate
+$ cat /sys/module/params/parameters/rate
+500 Hz
+$ /bin/echo maybe > /sys/module/params/parameters/p_bool
+echo: write error: Invalid argument
+(exit status 1)
+$ /bin/echo n > /sys/module/params/parameters/p_bool
+$ cat /sys/module/params/parameters/p_bool
+N
+$ /bin/echo 1 > /sys/module/params/parameters/p_invbool
+sh: 1: cannot create /sys/module/params/parameters/p_invbool: Permission denied
+(exit status 2)
+$ rmmod params
+$ dmesg -t   (new lines)
+params: rate: 250 -> 500
+params: Goodbye, universe (rate 500)
+$ insmod params.ko tag=muchtoolong
+insmod: ERROR: could not insert module params.ko: No space left on device
+(exit status 1)
+$ insmod params.ko nums=1,2,3,4,5
+insmod: ERROR: could not insert module params.ko: Invalid parameters
+(exit status 1)
+$ insmod params.ko howmany=two
+insmod: ERROR: could not insert module params.ko: Invalid parameters
+(exit status 1)
+$ insmod params.ko bogus=1 howmany=0
+$ rmmod params
+$ dmesg -t   (new lines)
+tag: string doesn't fit in 7 chars.
+params: `muchtoolong' too large for parameter `tag'
+nums: can only take 4 arguments
+params: `1' invalid for parameter `nums'
+params: `two' invalid for parameter `howmany'
+params: unknown parameter 'bogus' ignored
+params: byte=127 short=-2 ushort=2 uint=4 long=-5 ulong=6
+params: ullong=1099511627776 hex=0xcafe bool=1 invbool=0 bint=1 tag=none
+params: nums[0]=10
+params: nums[1]=20
+params: debug_level=0 secret=42 rate=100
+params: Goodbye, world (rate 100)
+# built-in code has /sys/module/<name>/parameters too:
+$ grep . /sys/module/printk/parameters/*
+/sys/module/printk/parameters/always_kmsg_dump:N
+/sys/module/printk/parameters/console_no_auto_verbose:N
+/sys/module/printk/parameters/console_suspend:Y
+/sys/module/printk/parameters/ignore_loglevel:N
+/sys/module/printk/parameters/time:Y
+
+######## usage: the module reference count
+$ insmod usage.ko
+$ cat /sys/module/usage/refcnt
+0
+$ cat /dev/kdt_usage
+refcnt=1
+$ exec 3</dev/kdt_usage    # keep the device open
+$ cat /sys/module/usage/refcnt
+1
+$ lsmod | grep usage
+usage                  12288  1
+$ rmmod usage
+rmmod: ERROR: Module usage is in use
+(exit status 1)
+$ exec 3<&-
+$ cat /sys/module/usage/refcnt
+0
+$ /bin/echo 1 > /sys/module/usage/parameters/pin
+$ cat /sys/module/usage/refcnt
+1
+$ rmmod usage
+rmmod: ERROR: Module usage is in use
+(exit status 1)
+$ /bin/echo 0 > /sys/module/usage/parameters/pin
+$ rmmod usage
+$ dmesg -t   (new lines)
+usage: loaded, refcnt=1
+usage: pin=1 refcnt=1
+usage: pin=0 refcnt=0
+usage: unloaded
+
+######## export: symbols, namespaces, dependencies
+$ insmod consumer/kdt_consumer.ko
+insmod: ERROR: could not insert module consumer/kdt_consumer.ko: Unknown symbol in module
+(exit status 1)
+$ dmesg -t   (new lines)
+kdt_consumer: Unknown symbol kdt_calls (err -2)
+kdt_consumer: Unknown symbol kdt_add (err -2)
+kdt_consumer: Unknown symbol kdt_hello (err -2)
+$ insmod provider/kdt_provider.ko
+$ insmod consumer/kdt_consumer.ko
+$ dmesg -t   (new lines)
+kdt_provider: loaded
+kdt_provider: Hello, the number is 10
+kdt_consumer: kdt_add(2, 3) = 5, provider calls = 1
+$ lsmod | grep kdt_
+kdt_consumer           12288  0
+kdt_provider           12288  1 kdt_consumer
+$ ls /sys/module/kdt_provider/holders
+kdt_consumer
+$ cat /sys/module/kdt_provider/refcnt
+1
+$ grep -w -E 'kdt_(hello|add|calls)' /proc/kallsyms
+<addr> T kdt_calls	[kdt_provider]
+<addr> T kdt_add	[kdt_provider]
+<addr> T kdt_hello	[kdt_provider]
+$ grep -E '__ksymtab_kdt|__kstrtab_kdt|__kstrtabns_kdt' /proc/kallsyms | wc -l
+6
+$ rmmod kdt_provider
+rmmod: ERROR: Module kdt_provider is in use by: kdt_consumer
+(exit status 1)
+$ rmmod kdt_consumer
+$ rmmod kdt_provider
+$ dmesg -t   (new lines)
+kdt_provider: Hello, the number is 20
+kdt_provider: unloaded after 3 calls
+
+######## depmod and modprobe
+$ mkdir -p /lib/modules/7.3.8/extra
+$ cp provider/kdt_provider.ko consumer/kdt_consumer.ko ../params/params.ko ../hello/hello.ko ../platform/kdt_sensor_drv.ko ../platform/kdt_sensor_dev.ko /lib/modules/7.3.8/extra/
+$ depmod -a
+$ grep -E '^extra/' /lib/modules/7.3.8/modules.dep
+extra/kdt_sensor_dev.ko:
+extra/hello.ko:
+extra/kdt_sensor_drv.ko:
+extra/kdt_consumer.ko: extra/kdt_provider.ko
+extra/kdt_provider.ko:
+extra/params.ko:
+$ grep kdt /lib/modules/7.3.8/modules.alias
+alias platform:kdt-sensor kdt_sensor_drv
+alias of:N*T*Ckdt,sensorC* kdt_sensor_drv
+alias of:N*T*Ckdt,sensor kdt_sensor_drv
+alias acpi*:KDTS0001:* kdt_sensor_drv
+$ grep -E 'kdt_(hello|add|calls)' /lib/modules/7.3.8/modules.symbols
+alias symbol:kdt_calls kdt_provider
+alias symbol:kdt_add kdt_provider
+alias symbol:kdt_hello kdt_provider
+$ ls /lib/modules/7.3.8/ | grep modules
+modules.alias
+modules.alias.bin
+modules.builtin
+modules.builtin.alias.bin
+modules.builtin.bin
+modules.builtin.modinfo
+modules.dep
+modules.dep.bin
+modules.devname
+modules.order
+modules.softdep
+modules.symbols
+modules.symbols.bin
+modules.weakdep
+$ modprobe --show-depends kdt_consumer
+insmod /lib/modules/7.3.8/extra/kdt_provider.ko 
+insmod /lib/modules/7.3.8/extra/kdt_consumer.ko 
+$ modprobe -v kdt_consumer
+insmod /lib/modules/7.3.8/extra/kdt_provider.ko 
+insmod /lib/modules/7.3.8/extra/kdt_consumer.ko 
+$ lsmod | grep kdt_
+kdt_consumer           12288  0
+kdt_provider           12288  1 kdt_consumer
+$ modprobe -r -v kdt_consumer
+rmmod kdt_consumer
+rmmod kdt_provider
+$ lsmod | grep -c kdt_
+0
+$ sh /work/examples/50-modules/scripts/moddeps.sh kdt_provider
+== dependency tree of kdt_provider (modinfo depends, recursive)
+kdt_provider
+== modules.dep line (every module modprobe loads first)
+extra/kdt_provider.ko:
+== modules that depend on kdt_provider
+    kdt_consumer
+$ sh /work/examples/50-modules/scripts/moddeps.sh nft_masq
+== dependency tree of nft_masq (modinfo depends, recursive)
+nft_masq
+    nf_tables
+    nf_conntrack
+        nf_defrag_ipv6
+        nf_defrag_ipv4
+    nf_nat
+        nf_conntrack
+            nf_defrag_ipv6
+            nf_defrag_ipv4
+== modules.dep line (every module modprobe loads first)
+kernel/net/netfilter/nft_masq.ko:
+    kernel/net/netfilter/nf_nat.ko
+    kernel/net/netfilter/nf_tables.ko
+    kernel/net/netfilter/nf_conntrack.ko
+    kernel/net/ipv6/netfilter/nf_defrag_ipv6.ko
+    kernel/net/ipv4/netfilter/nf_defrag_ipv4.ko
+== modules that depend on nft_masq
+$ sh /work/examples/50-modules/scripts/moddeps.sh -d nft_masq
+digraph deps {
+  rankdir=LR; node [shape=box, fontname="DejaVu Sans"];
+  "nft_masq" -> "nf_tables";
+  "nft_masq" -> "nf_conntrack";
+  "nft_masq" -> "nf_nat";
+  "nf_conntrack" -> "nf_defrag_ipv6";
+  "nf_conntrack" -> "nf_defrag_ipv4";
+  "nf_nat" -> "nf_conntrack";
+}
+$ dmesg -t   (new lines)
+kdt_provider: loaded
+kdt_provider: Hello, the number is 10
+kdt_consumer: kdt_add(2, 3) = 5, provider calls = 1
+kdt_provider: Hello, the number is 20
+kdt_provider: unloaded after 3 calls
+
+######## modprobe.d: options, alias, softdep, blacklist
+$ cat /etc/modprobe.d/kdt.conf
+# /etc/modprobe.d/kdt.conf - read by modprobe (kmod), never by insmod
+options params whom=modprobe.d howmany=2
+alias kdt-greeter params
+softdep kdt_consumer pre: params
+blacklist hello
+$ modprobe -c | grep -E 'kdt|params|hello'
+blacklist hello
+alias kdt_greeter params
+options params whom=modprobe.d howmany=2
+softdep kdt_consumer pre: params
+alias acpi*:KDTS0001:* kdt_sensor_drv
+alias of:N*T*Ckdt,sensor kdt_sensor_drv
+alias of:N*T*Ckdt,sensorC* kdt_sensor_drv
+alias platform:kdt_sensor kdt_sensor_drv
+alias symbol:_snd_pcm_hw_params_any snd_pcm
+alias symbol:drm_dsc_set_const_params drm_display_helper
+alias symbol:drm_dsc_setup_rc_params drm_display_helper
+alias symbol:fsg_config_from_params usb_f_mass_storage
+alias symbol:kdt_add kdt_provider
+alias symbol:kdt_calls kdt_provider
+alias symbol:kdt_hello kdt_provider
+alias symbol:kunit_array_gen_params kunit
+alias symbol:snd_hdac_stream_set_params snd_hda_core
+alias symbol:snd_pcm_hw_params_bits snd_pcm
+$ modprobe -n -v kdt_consumer
+insmod /lib/modules/7.3.8/extra/kdt_provider.ko 
+insmod /lib/modules/7.3.8/extra/params.ko whom=modprobe.d howmany=2 
+insmod /lib/modules/7.3.8/extra/kdt_consumer.ko 
+$ modprobe kdt-greeter
+$ dmesg -t   (new lines)
+params: (0) Hello, modprobe.d
+params: (1) Hello, modprobe.d
+params: byte=127 short=-2 ushort=2 uint=4 long=-5 ulong=6
+params: ullong=1099511627776 hex=0xcafe bool=1 invbool=0 bint=1 tag=none
+params: nums[0]=10
+params: nums[1]=20
+params: debug_level=0 secret=42 rate=100
+$ modprobe -r params
+$ modprobe -n -v hello
+insmod /lib/modules/7.3.8/extra/hello.ko 
+$ modprobe -b -v hello
+$ lsmod | grep -c '^hello '
+0
+$ modprobe -v hello
+insmod /lib/modules/7.3.8/extra/hello.ko 
+$ modprobe -r hello
+$ dmesg -t   (new lines)
+params: Goodbye, modprobe.d (rate 100)
+hello: Hello, world (module hello, 1 refs)
+hello: Goodbye
+
+######## platform driver + platform devices, uevents and autoloading
+$ insmod /lib/modules/7.3.8/extra/kdt_sensor_dev.ko
+$ udevadm settle
+$ lsmod | grep kdt_sensor
+kdt_sensor_drv         12288  0
+kdt_sensor_dev         12288  0
+$ dmesg -t   (new lines)
+kdt_sensor kdt-sensor.0: register window [mem 0x7f000000-0x7f0000ff] (not mapped: no hardware)
+kdt_sensor kdt-sensor.0: probed: label=boiler period=250 ms
+kdt_sensor kdt-sensor.1: probed: label=garage period=1000 ms
+$ cat /sys/bus/platform/devices/kdt-sensor.0/modalias
+platform:kdt-sensor
+$ ls /sys/bus/platform/drivers/kdt_sensor
+bind
+kdt-sensor.0
+kdt-sensor.1
+module
+uevent
+unbind
+$ sh /work/examples/50-modules/scripts/sysfs-walk.sh /sys/bus/platform/devices/kdt-sensor.0
+kobject path : /sys/devices/platform/kdt-sensor.0
+subsystem    : platform
+driver       : /sys/bus/platform/drivers/kdt_sensor
+module       : kdt_sensor_drv
+modalias     : platform:kdt-sensor
+uevent       :
+    DRIVER=kdt_sensor
+    MODALIAS=platform:kdt-sensor
+attributes   :
+    label        -r--r--r--  boiler
+    period_ms    -r--r--r--  250
+    threshold    -rw-r--r--  80
+    value        -r--r--r--  0
+links to it  :
+    /sys/bus/platform/devices/kdt-sensor.0
+    /sys/bus/platform/drivers/kdt_sensor/kdt-sensor.0
+$ sh /work/examples/50-modules/scripts/sysfs-walk.sh /sys/bus/platform/devices/kdt-sensor.1
+kobject path : /sys/devices/platform/kdt-sensor.1
+subsystem    : platform
+driver       : /sys/bus/platform/drivers/kdt_sensor
+module       : kdt_sensor_drv
+modalias     : platform:kdt-sensor
+uevent       :
+    DRIVER=kdt_sensor
+    MODALIAS=platform:kdt-sensor
+attributes   :
+    label        -r--r--r--  garage
+    period_ms    -r--r--r--  1000
+    threshold    -rw-r--r--  80
+    value        -r--r--r--  0
+links to it  :
+    /sys/bus/platform/devices/kdt-sensor.1
+    /sys/bus/platform/drivers/kdt_sensor/kdt-sensor.1
+$ for i in $(seq 13); do printf '%s / ' "$(cat $D/value)"; done   # D=/sys/bus/platform/devices/kdt-sensor.0
+7 / 14 / 21 / 28 / 35 / 42 / 49 / 56 / 63 / 70 / 77 / 84 ALARM / 91 ALARM / 
+$ /bin/echo 150 > /sys/bus/platform/devices/kdt-sensor.0/threshold
+echo: write error: Numerical result out of range
+(exit status 1)
+$ /bin/echo 30 > /sys/bus/platform/devices/kdt-sensor.0/threshold
+$ for i in $(seq 5); do printf '%s / ' "$(cat $D/value)"; done
+98 ALARM / 5 / 12 / 19 / 26 / 
+$ /bin/echo 1 > /sys/bus/platform/devices/kdt-sensor.0/value
+sh: 1: cannot create /sys/bus/platform/devices/kdt-sensor.0/value: Permission denied
+(exit status 2)
+$ grep kdt /proc/iomem
+  7f000000-7f0000ff : kdt-regs
+$ ls -l /sys/devices/platform/kdt-sensor.0/ | awk '{ print $1, $9, $10, $11 }'
+total   
+lrwxrwxrwx driver -> ../../../bus/platform/drivers/kdt_sensor
+-rw-r--r-- driver_override  
+-r--r--r-- label  
+-r--r--r-- modalias  
+-r--r--r-- period_ms  
+drwxr-xr-x power  
+lrwxrwxrwx software_node -> ../../../kernel/software_nodes/node0
+lrwxrwxrwx subsystem -> ../../../bus/platform
+-rw-r--r-- threshold  
+-rw-r--r-- uevent  
+-r--r--r-- value  
+$ /bin/echo kdt-sensor.1 > /sys/bus/platform/drivers/kdt_sensor/unbind
+$ ls /sys/bus/platform/drivers/kdt_sensor
+bind
+kdt-sensor.0
+module
+uevent
+unbind
+$ /bin/echo kdt-sensor.1 > /sys/bus/platform/drivers/kdt_sensor/bind
+$ cat /sys/bus/platform/devices/kdt-sensor.1/label
+garage
+$ dmesg -t   (new lines)
+kdt_sensor kdt-sensor.1: remove: 1 samples read
+kdt_sensor kdt-sensor.1: devres: powering sensor down
+kdt_sensor kdt-sensor.1: probed: label=garage period=1000 ms
+$ rmmod kdt_sensor_dev
+$ rmmod kdt_sensor_drv
+$ dmesg -t   (new lines)
+kdt_sensor kdt-sensor.1: remove: 0 samples read
+kdt_sensor kdt-sensor.1: devres: powering sensor down
+kdt_sensor kdt-sensor.0: remove: 19 samples read
+kdt_sensor kdt-sensor.0: devres: powering sensor down
+$ cat /proc/sys/kernel/tainted
+4096
+
+######## endianness and portability
+$ insmod kdt_endian.ko dyndbg=+p
+$ rmmod kdt_endian
+$ dmesg -t   (new lines)
+kdt_endian: sizeof: long=8 ptr=8 u64=8 size_t=8 hdr=12
+kdt_endian: byte order: little (x=0x11223344 stored as 44 33 22 11)
+kdt_endian: cpu_to_be32=0x44332211 cpu_to_le32=0x11223344 swab32=0x44332211
+kdt_endian: wire: 4b 44 01 80 00 00 05 dc 07 00 00 00
+kdt_endian: parsed: magic=0x4b44 len=1500 seq=7 (be32 at +4 read 1500)
+kdt_endian: corrupted frame: -74 (-EBADMSG)
+kdt_endian: exit (pr_debug is compiled in: ccflags-y has -DDEBUG)
+$ /work/examples/50-modules/user/endian_user
+host order: little-endian, 0x11223344 in memory: 44 33 22 11
+htonl/htobe32: 11 22 33 44 (network order)
+htole32(x)=0x11223344 be32toh(htobe32(x))=0x11223344
+sizeof: __u8=1 __u16=2 __u32=4 __u64=8 long=8 ptr=8
+
+######## scope-based cleanup vs goto
+$ insmod cleanup_demo.ko
+$ rmmod cleanup_demo
+$ dmesg -t   (new lines)
+cleanup_demo: goto, failure at step 0:
+cleanup_demo:   get A
+cleanup_demo:   get B
+cleanup_demo:   get C
+cleanup_demo:   -> 0, releasing the context
+cleanup_demo:   put C
+cleanup_demo:   put B
+cleanup_demo:   put A
+cleanup_demo: goto, failure at step 1:
+cleanup_demo:   -> -28 (-ENOSPC)
+cleanup_demo: goto, failure at step 2:
+cleanup_demo:   get A
+cleanup_demo:   put A
+cleanup_demo:   -> -28 (-ENOSPC)
+cleanup_demo: goto, failure at step 3:
+cleanup_demo:   get A
+cleanup_demo:   get B
+cleanup_demo:   put B
+cleanup_demo:   put A
+cleanup_demo:   -> -28 (-ENOSPC)
+cleanup_demo: scoped, failure at step 0:
+cleanup_demo:   get A
+cleanup_demo:   get B
+cleanup_demo:   get C
+cleanup_demo:   -> 0, releasing the context
+cleanup_demo:   put C
+cleanup_demo:   put B
+cleanup_demo:   put A
+cleanup_demo: scoped, failure at step 1:
+cleanup_demo:   -> -28 (-ENOSPC)
+cleanup_demo: scoped, failure at step 2:
+cleanup_demo:   get A
+cleanup_demo:   put A
+cleanup_demo:   -> -28 (-ENOSPC)
+cleanup_demo: scoped, failure at step 3:
+cleanup_demo:   get A
+cleanup_demo:   get B
+cleanup_demo:   put B
+cleanup_demo:   put A
+cleanup_demo:   -> -28 (-ENOSPC)
+cleanup_demo: successful scoped setups: 1
+cleanup_demo: make_named returned R
+
+######## the same misc driver in C and in Rust
+$ insmod /work/examples/50-modules/cmisc/kdt_cmisc.ko
+$ insmod /work/examples/50-modules/rust_misc/kdt_rust_misc.ko
+$ ls -l /dev/kdt-*
+crw------- 10, 259 /dev/kdt-c-misc
+crw------- 10, 260 /dev/kdt-rust-misc
+$ /work/examples/50-modules/user/misc_test
+TAP version 13
+1..10
+# Starting 10 tests from 2 test cases.
+#  RUN           misc.c.hello ...
+#            OK  misc.c.hello
+ok 1 misc.c.hello
+#  RUN           misc.c.value_roundtrip ...
+#            OK  misc.c.value_roundtrip
+ok 2 misc.c.value_roundtrip
+#  RUN           misc.c.write_then_read ...
+#            OK  misc.c.write_then_read
+ok 3 misc.c.write_then_read
+#  RUN           misc.c.bad_ioctl ...
+#            OK  misc.c.bad_ioctl
+ok 4 misc.c.bad_ioctl
+#  RUN           misc.c.too_big ...
+#            OK  misc.c.too_big
+ok 5 misc.c.too_big
+#  RUN           misc.rust.hello ...
+#            OK  misc.rust.hello
+ok 6 misc.rust.hello
+#  RUN           misc.rust.value_roundtrip ...
+#            OK  misc.rust.value_roundtrip
+ok 7 misc.rust.value_roundtrip
+#  RUN           misc.rust.write_then_read ...
+#            OK  misc.rust.write_then_read
+ok 8 misc.rust.write_then_read
+#  RUN           misc.rust.bad_ioctl ...
+#            OK  misc.rust.bad_ioctl
+ok 9 misc.rust.bad_ioctl
+#  RUN           misc.rust.too_big ...
+#            OK  misc.rust.too_big
+ok 10 misc.rust.too_big
+# PASSED: 10 / 10 tests passed.
+# Totals: pass:10 fail:0 xfail:0 xpass:0 skip:0 error:0
+$ dmesg -t   (new lines)
+kdt_cmisc: registering /dev/kdt-c-misc
+kdt_rust_misc: registering /dev/kdt-rust-misc
+misc kdt-c-misc: open
+misc kdt-c-misc: hello from C
+misc kdt-c-misc: release
+misc kdt-c-misc: open
+misc kdt-c-misc: release
+misc kdt-c-misc: open
+misc kdt-c-misc: release
+misc kdt-c-misc: open
+misc kdt-c-misc: release
+misc kdt-c-misc: open
+misc kdt-c-misc: release
+misc kdt-rust-misc: open
+misc kdt-rust-misc: hello from Rust
+misc kdt-rust-misc: release
+misc kdt-rust-misc: open
+misc kdt-rust-misc: release
+misc kdt-rust-misc: open
+misc kdt-rust-misc: release
+misc kdt-rust-misc: open
+misc kdt-rust-misc: release
+misc kdt-rust-misc: open
+misc kdt-rust-misc: release
+$ lsmod | grep -E 'kdt_(cmisc|rust_misc)'
+kdt_rust_misc          16384  0
+kdt_cmisc              16384  0
+$ rmmod kdt_cmisc kdt_rust_misc
+
+######## Rust hello with parameters
+$ modinfo kdt_rust_hello.ko
+filename:       /work/examples/50-modules/rust_hello/kdt_rust_hello.ko
+author:         Thierry GAYET
+description:    Hello world with parameters, in Rust
+license:        GPL
+srcversion:     F69A8C44025F771E4FC3D70
+depends:        
+name:           kdt_rust_hello
+retpoline:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+parm:           loud:Shout the greeting (bool)
+parm:           howmany:How many greetings (u32)
+$ insmod kdt_rust_hello.ko howmany=3 loud=1
+$ ls /sys/module/kdt_rust_hello
+coresize
+holders
+initsize
+initstate
+notes
+refcnt
+sections
+srcversion
+taint
+uevent
+$ ls /sys/module/kdt_rust_hello/parameters
+ls: cannot access '/sys/module/kdt_rust_hello/parameters': No such file or directory
+(exit status 2)
+$ rmmod kdt_rust_hello
+$ insmod kdt_rust_hello.ko howmany=100
+insmod: ERROR: could not insert module kdt_rust_hello.ko: Invalid parameters
+(exit status 1)
+$ dmesg -t   (new lines)
+kdt_rust_hello: (0) HELLO, WORLD
+kdt_rust_hello: (1) HELLO, WORLD
+kdt_rust_hello: (2) HELLO, WORLD
+kdt_rust_hello: built in: false
+kdt_rust_hello: Goodbye after 3 greetings
+kdt_rust_hello: howmany=100 is too large
+
+######## errno values
+$ /work/examples/50-modules/user/errno_table
+EPERM            1  Operation not permitted
+ENOENT           2  No such file or directory
+EINTR            4  Interrupted system call
+EIO              5  Input/output error
+ENXIO            6  No such device or address
+E2BIG            7  Argument list too long
+EBADF            9  Bad file descriptor
+EAGAIN          11  Resource temporarily unavailable
+EWOULDBLOCK     11  Resource temporarily unavailable
+ENOMEM          12  Cannot allocate memory
+EACCES          13  Permission denied
+EFAULT          14  Bad address
+EBUSY           16  Device or resource busy
+EEXIST          17  File exists
+ENODEV          19  No such device
+EINVAL          22  Invalid argument
+ENOSPC          28  No space left on device
+ENOTTY          25  Inappropriate ioctl for device
+EFBIG           27  File too large
+ERANGE          34  Numerical result out of range
+ENOSYS          38  Function not implemented
+EBADMSG         74  Bad message
+EMSGSIZE        90  Message too long
+EOPNOTSUPP      95  Operation not supported
+EAFNOSUPPORT    97  Address family not supported by protocol
+EADDRINUSE      98  Address already in use
+EADDRNOTAVAIL   99  Cannot assign requested address
+EALREADY       114  Operation already in progress
+ETIMEDOUT      110  Connection timed out
+write("x") to /proc/sys/kernel/tainted: -1, errno=22 (Invalid argument)
+
+######## taint, and a forced unload (CONFIG_MODULE_FORCE_UNLOAD=y)
+$ insmod /work/examples/50-modules/hello/hello.ko
+$ sh /work/examples/50-modules/scripts/taint.sh
+tainted = 4096
+  bit 12  O out-of-tree module loaded
+per-module taint (/sys/module/*/taint):
+  hello                O
+$ insmod usage.ko pin=1
+$ cat /sys/module/usage/refcnt
+1
+$ rmmod usage
+rmmod: ERROR: Module usage is in use
+(exit status 1)
+$ rmmod -f usage
+$ dmesg -t   (new lines)
+hello: Hello, world (module hello, 1 refs)
+usage: pin=1 refcnt=2
+usage: loaded, refcnt=2
+Disabling lock debugging due to kernel taint
+usage: unloaded
+$ sh /work/examples/50-modules/scripts/taint.sh
+tainted = 4104
+  bit  3  R module force-unloaded
+  bit 12  O out-of-tree module loaded
+per-module taint (/sys/module/*/taint):
+  hello                O
+$ rmmod hello
+
+######## kernel log check
+$ dmesg | grep -E 'WARNING:|BUG:|circular locking|UBSAN:|KFENCE:|Oops' | wc -l
+0
+
+######## Clean
+done

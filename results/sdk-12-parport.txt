@@ -1,0 +1,59 @@
+### 12-parport: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/12-parport KDIR=/opt/linux
+built: 12-parport/sdkpp.ko (402080 bytes)
+
+### 12-parport: test in the VM (default)
+$ lab/vm.sh -q "-chardev file,id=lp0,path=/work/sdk-lp0.out -device isa-parallel,chardev=lp0,iobase=0x378,irq=7" -a "" sh 12-parport/test.sh
+### sdkpp: test on 7.3.8, 2 CPU(s)
+
+======== the port: parport_pc probes the legacy I/O range ========
+$ modprobe parport_pc
+$ ls /sys/bus/parport/devices/
+parport0
+$ cat /proc/sys/dev/parport/parport0/base-addr /proc/sys/dev/parport/parport0/modes
+888	0
+PCSPP,TRISTATE
+$ grep parport /proc/ioports | sed 's/^ *//'
+0378-037a : parport0
+
+======== the client driver ========
+$ insmod ./12-parport/sdkpp.ko
+$ ls /sys/bus/parport/devices/ /sys/bus/parport/drivers/
+/sys/bus/parport/devices/:
+parport0
+sdkpp.0
+
+/sys/bus/parport/drivers/:
+daisy_drv
+ppdev
+sdkpp
+$ cat /sys/class/misc/sdkpp/status
+0xd8 ready ack select
+$ printf 'hello, parallel port\n' > /dev/sdkpp
+$ cat /sys/class/misc/sdkpp/bytes
+21
+$ cat /work/sdk-lp0.out
+hello, parallel port
+check: the bytes reached the QEMU port: ok
+
+======== user space through ppdev (shares the port with sdkpp) ========
+$ modprobe ppdev
+$ ./12-parport/user/ppdev_test /dev/parport0 'from ppdev'
+mode: 0x100 (compat)
+status: 0x58 (BUSY line high: busy)
+control: 0x0c, sent 11 bytes
+$ printf 'sdkpp again\n' > /dev/sdkpp
+$ cat /work/sdk-lp0.out
+hello, parallel port
+from ppdev
+sdkpp again
+check: ppdev output: ok
+
+======== unload ========
+$ rmmod sdkpp ppdev parport_pc
+
+======== kernel log (dmesg | grep -E 'sdkpp|parport|ppdev') ========
+[   15.539194] sdkpp: loading out-of-tree module taints kernel.
+[   15.565988] sdkpp: attached to parport0 (base 0x378, modes 0x43)
+[   16.486387] sdkpp: detached from parport0
+SDK-RESULT: PASS sdkpp

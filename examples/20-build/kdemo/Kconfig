@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# kdemo: a small in-tree driver that exercises the Kconfig language.
+# The quilt demo (quilt-demo.sh) copies this directory to drivers/misc/kdemo/.
+#
+menuconfig KDEMO
+	tristate "Kconfig/Kbuild demonstration driver"
+	depends on PROC_FS
+	select CRC32
+	imply KDEMO_STATS
+	help
+	  A tiny driver that prints a greeting at init time and exposes
+	  /proc/kdemo. It exists to show how Kconfig symbols become
+	  CONFIG_ macros, Makefile variables and C code.
+
+	  If unsure, say N.
+
+if KDEMO
+
+config KDEMO_STATS
+	bool "Keep read statistics"
+	help
+	  Count the reads of /proc/kdemo. Implied (soft-selected) by
+	  KDEMO: enabled by default, but you may still turn it off.
+
+choice
+	prompt "Greeting language"
+	default KDEMO_LANG_EN
+
+config KDEMO_LANG_EN
+	bool "English"
+
+config KDEMO_LANG_FR
+	bool "French"
+
+endchoice
+
+config KDEMO_REPEAT
+	int "Number of greetings printed at init"
+	range 1 5
+	default 2
+
+config KDEMO_TAG
+	string "Tag printed with each greeting"
+	default "kdt"
+
+config KDEMO_DEBUGFS
+	bool "Expose a debugfs file"
+	depends on DEBUG_FS
+	default y
+
+config KDEMO_SELECT_ABUSE
+	bool "Select NET_SCHED (demonstrates select ignoring dependencies)"
+	select NET_SCHED
+	help
+	  Wrong on purpose: select forces NET_SCHED=y even when its own
+	  dependency (NET) is not met. Kconfig only warns about it.
+
+endif # KDEMO

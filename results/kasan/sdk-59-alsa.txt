@@ -1,0 +1,97 @@
+### 59-alsa: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/59-alsa KDIR=/opt/linux-kasan
+built: 59-alsa/vsnd.ko (517768 bytes)
+
+### 59-alsa: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 59-alsa/test.sh
+### vsnd: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load: the module creates its own platform device (like snd-dummy) ========
+$ modprobe snd-pcm
+$ insmod ./59-alsa/vsnd.ko
+$ udevadm settle
+check: card registered: ok
+$ cat /proc/asound/cards /proc/asound/pcm
+ 0 [vsnd           ]: vsnd - SDK vsnd
+                      SDK virtual sound card at vsnd
+00-00: vsnd PCM : vsnd PCM : playback 1 : capture 1
+$ ls /dev/snd
+by-path
+controlC0
+pcmC0D0c
+pcmC0D0p
+timer
+$ readlink /sys/class/sound/controlC0/device
+../../card0
+$ cat /proc/asound/card0/pcm0p/info
+card: 0
+device: 0
+subdevice: 0
+stream: PLAYBACK
+id: vsnd PCM
+name: vsnd PCM
+subname: subdevice #0
+class: 0
+subclass: 0
+subdevices_count: 1
+subdevices_avail: 1
+
+======== control, playback and capture with raw ioctls (Capture Volume 50) ========
+$ ./59-alsa/user/pcmtest 0 50 | tee /tmp/pcm.out
+card 0: driver "vsnd" name "SDK vsnd" mixer "vsnd mixer"
+  control numid=1 iface=2 name="Capture Volume"
+  "Capture Volume" = 50
+/dev/snd/pcmC0D0p: id "vsnd PCM" name "vsnd PCM" subdevices 1
+  hw_params: rate 48000 channels 2 period 1024 buffer 4096 frames
+  played 8 periods (8192 frames)
+/dev/snd/pcmC0D0c: id "vsnd PCM" name "vsnd PCM" subdevices 1
+  hw_params: rate 48000 channels 2 period 1024 buffer 4096 frames
+  captured 1024 frames: min -16384 max 16256, first frames: -16384 -16256 -16128 -16000 -15872 -15744
+HW_PARAMS 96000 Hz: Invalid argument (refused, as expected)
+$ cat /proc/asound/card0/vsnd
+playback_frames 8192
+playback_periods 8
+playback_last_peak 12345
+capture_frames 1024
+capture_periods 1
+capture_volume 50
+check: playback peak seen by the hardware: ok
+check: 8 playback periods: ok
+check: capture sawtooth at 50 %: ok
+check: 96 kHz refused: ok
+$ cat /proc/asound/card0/pcm0c/sub0/status
+closed
+
+======== the same card with alsa-utils (when installed) ========
+$ aplay -l
+**** List of PLAYBACK Hardware Devices ****
+card 0: vsnd [SDK vsnd], device 0: vsnd PCM [vsnd PCM]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+$ amixer -c 0 cset name='Capture Volume' 25
+numid=1,iface=MIXER,name='Capture Volume'
+  ; type=INTEGER,access=rw------,values=1,min=0,max=100,step=1
+  : values=25
+$ aplay -D hw:0,0 -f S16_LE -r 48000 -c 2 -d 1 /dev/zero
+Playing raw data '/dev/zero' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+$ arecord -D hw:0,0 -f S16_LE -r 8000 -c 1 -d 1 -t raw /tmp/cap.raw
+Recording raw data '/tmp/cap.raw' : Signed 16 bit Little Endian, Rate 8000 Hz, Mono
+$ od -An -td2 -N16 /tmp/cap.raw
+  -8192  -8128  -8064  -8000  -7936  -7872  -7808  -7744
+$ cat /proc/asound/card0/vsnd
+playback_frames 56192
+playback_periods 16
+playback_last_peak 0
+capture_frames 9024
+capture_periods 9
+capture_volume 25
+check: arecord got 1 s at 8 kHz mono: ok
+
+======== unload ========
+$ rmmod vsnd
+check: card gone: ok
+
+======== kernel log (dmesg | grep -E 'vsnd') ========
+[    5.194026] vsnd: loading out-of-tree module taints kernel.
+[    5.206380] vsnd vsnd: card 0 registered: SDK virtual sound card at vsnd
+SDK-RESULT: PASS vsnd

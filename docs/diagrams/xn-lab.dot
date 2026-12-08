@@ -1,0 +1,17 @@
+// xn-lab.dot - the lab topologies of Part X (inside one QEMU/KVM guest)
+digraph lab {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.25; ranksep=0.5;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8, dir=none];
+  subgraph cluster_a { label="topo2: most chapters"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5"; style=dashed;
+    srv [label="netns srv\nveth0 10.0.0.1/24\nfd00::1/64\n(servers, sinks)"];
+    cli [label="netns cli\nveth1 10.0.0.2/24\nfd00::2/64\n(clients, loadgen)"];
+    srv -> cli [label="veth pair\n(optional netem)"];
+  }
+  subgraph cluster_b { label="topo_lan: UDP chapter"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5"; style=dashed;
+    br [label="br0 (root netns)\nbridge", fillcolor="#dfe9d8", color="#4f7a3a"];
+    h1 [label="h1 10.0.1.1\n(senders)"]; h2 [label="h2 10.0.1.2\nC"]; h3 [label="h3 10.0.1.3\nC++"];
+    h4 [label="h4 10.0.1.4\nGo"]; h5 [label="h5 10.0.1.5\nRust"]; h6 [label="h6 10.0.1.6\nPython"];
+    br -> h1; br -> h2; br -> h3; br -> h4; br -> h5; br -> h6;
+  }
+}

@@ -1,0 +1,24 @@
+// iii-init-path.dot - x86-64 kernel boot call path in 7.3 (function names from /opt/linux)
+digraph path {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.2; ranksep=0.25;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans Mono", fontsize=8];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  subgraph cluster_legacy { label="BIOS / boot-protocol path"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    hs  [label="_start, start_of_setup\narch/x86/boot/header.S (real mode)"];
+    mn  [label="main() arch/x86/boot/main.c\ncopy_boot_params, detect_memory,\nset_video, go_to_protected_mode()"];
+    s32 [label="startup_32 -> startup_64\narch/x86/boot/compressed/head_64.S"];
+    ek  [label="extract_kernel()\narch/x86/boot/compressed/misc.c"];
+    hs -> mn -> s32 -> ek;
+  }
+  subgraph cluster_efi { label="UEFI path (EFI stub)"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    pe  [label="efi_pe_entry() -> efi_stub_entry()\ndrivers/firmware/efi/libstub/x86-stub.c"];
+    ed  [label="efi_decompress_kernel(), efi_load_initrd(),\nexit_boot() -> enter_kernel()"];
+    pe -> ed;
+  }
+  k64 [label="startup_64 arch/x86/kernel/head_64.S\n-> x86_64_start_kernel() -> x86_64_start_reservations()"];
+  sk  [label="start_kernel() init/main.c\nsetup_arch(), setup_boot_config(), parse_early_param(),\nparse_args(), mm_core_init(), sched_init(), init_IRQ(),\ntime_init(), console_init(), calibrate_delay(), ..."];
+  ri  [label="rest_init(): kernel_clone(kernel_init) = PID 1,\nkernel_thread(kthreadd) = PID 2, idle loop"];
+  ki  [label="kernel_init() -> kernel_init_freeable():\nsmp_init(), do_basic_setup() -> do_initcalls(),\nwait_for_initramfs(), console_on_rootfs(),\nprepare_namespace() if no /init"];
+  fr  [label="free_initmem(), mark_readonly(),\nrun_init_process(\"/init\" | init= | /sbin/init ...)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  ek -> k64; ed -> k64; k64 -> sk -> ri -> ki -> fr;
+}

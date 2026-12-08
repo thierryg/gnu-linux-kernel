@@ -1,0 +1,25 @@
+// vi-block-stack.dot - KDT2010 slides 207-209 redrawn for 7.3 (blk-mq only)
+digraph blockstack {
+  rankdir=TB;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  app  [label="applications: read/write, O_DIRECT, mmap, io_uring", fillcolor="#ffffff"];
+  vfs  [label="VFS"];
+  fs   [label="file systems\n(ext4, xfs, btrfs, iso9660...)"];
+  pc   [label="page cache (folios)\niomap / buffer_head"];
+  bio  [label="submit_bio(): struct bio\n(sector, bio_vec segments, op, flags)"];
+  bb   [label="bio-based drivers\n(.submit_bio): brd, dm, md,\nzram, pmem, nvme multipath", fillcolor="#dfe9d8", color="#4f7a3a"];
+  mq   [label="blk-mq: plug, merge, split\nper-CPU software queues\nI/O scheduler (none, mq-deadline, bfq, kyber)\ntags, hardware dispatch queues"];
+  rq   [label="request-based drivers\n(blk_mq_ops.queue_rq)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  nvme [label="NVMe"]; virt [label="virtio-blk"]; mmc [label="MMC/SD"];
+  ublk [label="ublk / null_blk\nloop / kramdisk"];
+  scsi [label="SCSI mid-layer (sd, sr, sg)"];
+  ata  [label="libata (SATA/PATA)"]; usb [label="usb-storage / UAS"]; hba [label="SCSI HBAs\nvirtio-scsi"];
+  hw   [label="hardware / host controllers", fillcolor="#ffffff"];
+  app -> vfs; vfs -> fs; vfs -> pc [label=" block device\n file (bdev)"]; fs -> pc; fs -> bio [label=" O_DIRECT,\n metadata"];
+  pc -> bio; bio -> bb; bio -> mq; mq -> rq;
+  rq -> nvme; rq -> virt; rq -> mmc; rq -> ublk; rq -> scsi;
+  scsi -> ata; scsi -> usb; scsi -> hba;
+  nvme -> hw; virt -> hw; mmc -> hw; ata -> hw; usb -> hw; hba -> hw;
+}

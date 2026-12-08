@@ -1,0 +1,13 @@
+// viii-kgdb.dot - three ways to put gdb on a kernel
+digraph kgdb {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  host [label="development host\ngdb vmlinux (+ scripts/gdb lx-*)\nsources, unstripped vmlinux and .ko", fillcolor="#dfe9d8", color="#4f7a3a"];
+  t1 [label="target kernel\nkgdb stub + kgdboc\n(serial console, kbd)"];
+  t2 [label="target kernel\nkgdb stub + kdb\n(local console)"];
+  q [label="QEMU/KVM guest\nno stub needed:\nQEMU gdbstub (-s / -gdb tcp::1234)"];
+  host -> t1 [label="serial line (null modem)\nor agent-proxy/ser2net"];
+  t1 -> t2 [label="'kgdb' / '$3#33'\nswitch protocol", style=dashed];
+  host -> q [label="TCP :1234\n(nokaslr or offset)"];
+}

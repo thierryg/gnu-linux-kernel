@@ -1,0 +1,52 @@
+
+======== III.5 the boot path in the 7.3.8 sources ========
+$ sh /work/examples/30-boot/boot-functions.sh /opt/linux
+  start_of_setup                 arch/x86/boot/header.S:547
+  main                           arch/x86/boot/main.c:133
+  go_to_protected_mode           arch/x86/boot/pm.c:103
+  protected_mode_jump            arch/x86/boot/pmjump.S:24
+  startup_32                     arch/x86/boot/compressed/head_64.S:82
+  extract_kernel                 arch/x86/boot/compressed/misc.c:407
+  efi_pe_entry                   drivers/firmware/efi/libstub/x86-stub.c:1047
+  efi_stub_entry                 drivers/firmware/efi/libstub/x86-stub.c:912
+  exit_boot                      drivers/firmware/efi/libstub/x86-stub.c:757
+  startup_64                     arch/x86/kernel/head_64.S:38
+  x86_64_start_kernel            arch/x86/kernel/head64.c:222
+  x86_64_start_reservations      arch/x86/kernel/head64.c:294
+  start_kernel                   init/main.c:987
+  setup_arch                     arch/x86/kernel/setup.c:884
+  parse_early_param              init/main.c:758
+  unknown_bootoption             init/main.c:513
+  rest_init                      init/main.c:681
+  kernel_init                    init/main.c:1554
+  kernel_init_freeable           init/main.c:1646
+  do_initcalls                   init/main.c:1427
+  populate_rootfs                init/initramfs.c:789
+  prepare_namespace              init/do_mounts.c:457
+  run_init_process               init/main.c:1472
+
+initcall levels (include/linux/init.h):
+  284:#define early_initcall(fn)		__define_initcall(fn, early)
+  293:#define pure_initcall(fn)		__define_initcall(fn, 0)
+  295:#define core_initcall(fn)		__define_initcall(fn, 1)
+  297:#define postcore_initcall(fn)		__define_initcall(fn, 2)
+  299:#define arch_initcall(fn)		__define_initcall(fn, 3)
+  301:#define subsys_initcall(fn)		__define_initcall(fn, 4)
+  303:#define fs_initcall(fn)			__define_initcall(fn, 5)
+  305:#define rootfs_initcall(fn)		__define_initcall(fn, rootfs)
+  306:#define device_initcall(fn)		__define_initcall(fn, 6)
+  308:#define late_initcall(fn)		__define_initcall(fn, 7)
+
+======== III.7 PID 1 (lab VM) ========
+$ vng --run /opt/linux --exec sh examples/30-boot/pid1-info.sh
+# PID 1 and PID 2 of this boot
+  pid 1: comm=virtme-ng-init ppid=0
+  pid 2: comm=kthreadd ppid=0
+# cat /proc/1/cmdline | tr '\0' ' '
+/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init 
+# the kernel refuses SIGKILL for init: kill -9 1
+  exit status 0, PID 1 still there: virtme-ng-init
+# an orphan is re-parented to init (or to a subreaper)
+  orphan pid 101: ppid=1 (virtme-ng-init)
+# cat /proc/sys/kernel/ctrl-alt-del   # 0: SIGINT to init, else immediate reboot
+1

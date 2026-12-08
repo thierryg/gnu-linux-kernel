@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0
+# Kbuild: one module, kdt_endian.ko, linked from two objects.
+# The module name must differ from every object name.
+obj-m := kdt_endian.o
+kdt_endian-y := kdt_endian_main.o kdt_wire.o
+ccflags-y := -DDEBUG

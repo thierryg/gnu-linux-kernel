@@ -1,0 +1,108 @@
+### 22-vfio: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/22-vfio KDIR=/opt/linux-kasan
+
+### 22-vfio: test in the VM (iommu)
+$ lab/vm.sh -q "-machine q35,kernel-irqchip=split -device intel-iommu,intremap=on -device edu" -a "intel_iommu=on" sh 22-vfio/test.sh
+### vfio-iommu: test on 7.3.8-kasan, 2 CPU(s)
+edu device at 0000:00:0a.0
+
+======== IOMMU state ========
+$ ls /sys/kernel/iommu_groups | wc -l
+12
+$ readlink /sys/bus/pci/devices/0000:00:0a.0/iommu_group
+../../../kernel/iommu_groups/10
+$ ls /sys/class/iommu/ && cat /proc/cmdline | grep -o 'intel_iommu=[a-z]*' || echo 'no IOMMU'
+dmar0
+intel_iommu=on
+
+======== bind the device to vfio-pci (driver_override) ========
+$ modprobe vfio-pci
+$ echo vfio-pci > /sys/bus/pci/devices/0000:00:0a.0/driver_override
+$ echo 0000:00:0a.0 > /sys/bus/pci/drivers_probe
+$ readlink /sys/bus/pci/devices/0000:00:0a.0/driver
+../../../bus/pci/drivers/vfio-pci
+$ ls -l /dev/vfio/
+total 0
+crw------- 1 root root 238,   0 Dec  8 12:12 10
+crw-rw-rw- 1 root root  10, 196 Dec  8 12:12 vfio
+
+======== the user-space driver ========
+$ ./22-vfio/user/vfio_edu 0000:00:0a.0
+device 0000:00:0a.0, IOMMU group 10, /dev/vfio/10
+VFIO API version 0, type1v2 yes, no-IOMMU no
+mapped 64 KiB of user memory at IOVA 0x100000 (pages pinned)
+device: 9 regions, 5 irq types, flags PCI
+BAR0: size 0x100000, offset 0x0, flags read write mmap
+edu ID 0x010000ed
+MSI: 1 vector(s)
+6! = 720 (eventfd count 1)
+12! = 479001600 (eventfd count 1)
+DMA user memory -> device -> user memory (IOVA 0x100000 -> 0x108000): ok
+qemu-system-x86_64: vtd_iova_to_slpte: detected slpte permission error (iova=0x7000000, level=0x2, slpte=0x0, write=1, pasid=0xffffffff)
+qemu-system-x86_64: vtd_iommu_translate: detected translation failure (dev=00:0a:00, iova=0x7000000)
+qemu-system-x86_64: New fault is not recorded due to compression of faults
+DMA to unmapped IOVA 0x7000000: blocked by the IOMMU (see dmesg)
+PASS
+
+======== give the device back ========
+$ echo 0000:00:0a.0 > /sys/bus/pci/drivers/vfio-pci/unbind
+$ echo > /sys/bus/pci/devices/0000:00:0a.0/driver_override
+$ cat /proc/sys/kernel/tainted
+0
+
+======== kernel log (dmesg | grep -E 'vfio|DMAR|edu') ========
+[    7.903495] DMAR: DRHD: handling fault status reg 2
+[    7.903560] DMAR: [DMA Write NO_PASID] Request device [0000:00:0a.0] fault addr 0x7000000 [fault reason 0x05] PTE Write access is not set
+SDK-RESULT: PASS vfio-iommu
+
+### 22-vfio: test in the VM (noiommu)
+$ lab/vm.sh -q "-device edu" -a "vfio.enable_unsafe_noiommu_mode=1" sh 22-vfio/test.sh
+### vfio-noiommu: test on 7.3.8-kasan, 2 CPU(s)
+edu device at 0000:00:0b.0
+
+======== IOMMU state ========
+$ ls /sys/kernel/iommu_groups | wc -l
+0
+$ readlink /sys/bus/pci/devices/0000:00:0b.0/iommu_group
+[exit status 1]
+$ ls /sys/class/iommu/ && cat /proc/cmdline | grep -o 'intel_iommu=[a-z]*' || echo 'no IOMMU'
+no IOMMU
+
+======== bind the device to vfio-pci (driver_override) ========
+$ modprobe vfio-pci
+$ cat /sys/module/vfio/parameters/enable_unsafe_noiommu_mode
+Y
+$ echo vfio-pci > /sys/bus/pci/devices/0000:00:0b.0/driver_override
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers_probe
+$ readlink /sys/bus/pci/devices/0000:00:0b.0/driver
+../../../bus/pci/drivers/vfio-pci
+$ ls -l /dev/vfio/
+total 0
+crw------- 1 root root 238,   0 Dec  8 12:12 noiommu-0
+crw-rw-rw- 1 root root  10, 196 Dec  8 12:12 vfio
+
+======== the user-space driver ========
+$ ./22-vfio/user/vfio_edu 0000:00:0b.0
+device 0000:00:0b.0, IOMMU group 0, /dev/vfio/noiommu-0
+VFIO API version 0, type1v2 yes, no-IOMMU yes
+device: 9 regions, 5 irq types, flags PCI
+BAR0: size 0x100000, offset 0x0, flags read write mmap
+edu ID 0x010000ed
+MSI: 1 vector(s)
+6! = 720 (eventfd count 1)
+12! = 479001600 (eventfd count 1)
+no-IOMMU mode: DMA skipped (no isolation, physical addresses needed)
+PASS
+
+======== give the device back ========
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers/vfio-pci/unbind
+$ echo > /sys/bus/pci/devices/0000:00:0b.0/driver_override
+$ cat /proc/sys/kernel/tainted
+64
+
+======== kernel log (dmesg | grep -E 'vfio|DMAR|edu') ========
+[    7.046116] vfio-pci 0000:00:0b.0: Adding to iommu group 0
+[    7.047292] vfio-pci 0000:00:0b.0: Adding kernel taint for vfio-noiommu group on device
+[    7.190821] vfio-pci 0000:00:0b.0: vfio-noiommu device opened by user (vfio_edu:111)
+[    7.273718] vfio-pci 0000:00:0b.0: Removing from iommu group 0
+SDK-RESULT: PASS vfio-noiommu

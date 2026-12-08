@@ -1,0 +1,23 @@
+// i-dev-hierarchy.dot - how a patch reaches a release in 2026 (KDT2010 slide 11 updated)
+digraph flow {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.4;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  dev   [label="developers (about 3,000 per release)\ngit format-patch / b4 send\nSigned-off-by (DCO), Assisted-by", fillcolor="#ffffff"];
+  list  [label="subsystem mailing lists + LKML\narchived on lore.kernel.org\n(reviews: Reviewed-by, Acked-by)"];
+  bots  [label="bots: 0-day/LKP, syzbot, KernelCI,\nSashiko (LLM review), checkpatch", fillcolor="#ffffff"];
+  dmnt  [label="driver / file maintainers\n(MAINTAINERS: M:, R:, S:)"];
+  smnt  [label="subsystem maintainers\nN git trees (T:), -next branches\n(net-next, tip, mm, drm, ...)"];
+  next  [label="linux-next (Mark Brown)\nmerged every working day"];
+  linus [label="Linus Torvalds: mainline\ntorvalds/linux.git\npull requests with signed tags", fillcolor="#dfe9d8", color="#4f7a3a"];
+  stab  [label="stable / longterm teams\n(Greg Kroah-Hartman, Sasha Levin)\nX.Y.Z, CVE assignment"];
+  dist  [label="distributions, Android GKI,\nCIP SLTS (10 years)", fillcolor="#ffffff"];
+  dev -> list [label="e-mail"];
+  bots -> list [style=dashed, label="reports"];
+  list -> dmnt; dmnt -> smnt [label="pull or\napply"]; list -> smnt [label="git am / b4 am"];
+  smnt -> next [label="daily"];
+  smnt -> linus [label="merge window\n(pull request)"];
+  next -> linus [style=dashed, label="tested\ntogether"];
+  linus -> stab [label="fixes with\nCc: stable"];
+  stab -> dist;
+}

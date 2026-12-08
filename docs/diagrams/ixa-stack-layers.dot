@@ -1,0 +1,23 @@
+// ixa-stack-layers.dot - architecture of the network stack (OSP005 slides 6/9/23, KDT2010 slide 140, 7.3 names)
+digraph stacklayers {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.35; ranksep=0.32; compound=true;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  app  [label="application\nsocket API, io_uring, AF_XDP", fillcolor="#ffffff"];
+  subgraph cluster_k {
+    label="kernel"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="dashed";
+    sci  [label="system call interface\n__sys_sendto(), __sys_recvmsg() (net/socket.c)"];
+    sock [label="protocol-independent socket layer\nstruct socket + struct proto_ops (inet_stream_ops...)"];
+    l4   [label="transport: struct sock + struct proto\ntcp_prot, udp_prot, raw_prot (net/ipv4/)"];
+    l3   [label="network: IPv4 / IPv6, routing (FIB),\nnetfilter hooks, neighbour (ARP/NDP)"];
+    devl [label="device-independent interface (net/core/dev.c)\ndev_queue_xmit(), qdisc, NAPI, GRO, taps"];
+    drv  [label="network device drivers\nstruct net_device + net_device_ops"];
+    vfs  [label="VFS\nsockfs: fd -> file -> socket", fillcolor="#ffffff"];
+    sch  [label="process scheduler\nsk_wait_data(), wake-ups", fillcolor="#ffffff"];
+  }
+  hw   [label="NIC: rings, DMA, interrupts", fillcolor="#dfe9d8", color="#4f7a3a"];
+  app -> sci [label=" syscalls"];
+  sci -> sock -> l4 -> l3 -> devl -> drv -> hw [dir=both];
+  vfs -> sci [dir=both, style=dashed];
+  sch -> l4 [dir=both, style=dashed];
+}

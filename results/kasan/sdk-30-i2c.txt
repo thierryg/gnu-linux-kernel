@@ -1,0 +1,107 @@
+### 30-i2c: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/30-i2c KDIR=/opt/linux-kasan
+built: 30-i2c/sdki2c.ko (463352 bytes)
+
+### 30-i2c: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 30-i2c/test.sh
+### sdki2c: test on 7.3.8-kasan, 2 CPU(s)
+
+======== the bus: i2c-stub answers at 0x48 (our sensor) and 0x49 (a wrong chip) ========
+$ modprobe i2c-dev
+$ modprobe i2c-stub chip_addr=0x48,0x49
+stub adapter: i2c-0
+$ i2cdetect -l | grep stub
+i2c-0	smbus     	SMBus stub driver               	SMBus adapter
+$ i2cset -y 0 0x48 0x00 0x17; i2cset -y 0 0x48 0x01 0x80; i2cset -y 0 0x48 0x03 0x50; i2cset -y 0 0x48 0x0f 0x5a
+$ i2cdump -y -r 0x00-0x0f 0 0x48 b
+     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f    0123456789abcdef
+00: 17 80 00 50 00 00 00 00 00 00 00 00 00 00 00 5a    ??.P...........Z
+
+======== instantiate from user space (new_device), probe, hwmon ========
+$ insmod ./30-i2c/sdki2c.ko
+$ echo sdki2c 0x48 > /sys/bus/i2c/devices/i2c-0/new_device
+$ ls /sys/bus/i2c/devices/0-0048; ls /sys/bus/i2c/devices/0-0048/hwmon/hwmon0
+driver
+hwmon
+modalias
+name
+power
+subsystem
+uevent
+device
+name
+power
+subsystem
+temp1_input
+temp1_max
+uevent
+$ cat /sys/bus/i2c/devices/0-0048/hwmon/hwmon0/name /sys/bus/i2c/devices/0-0048/hwmon/hwmon0/temp1_input /sys/bus/i2c/devices/0-0048/hwmon/hwmon0/temp1_max
+sdki2c
+23500
+80000
+check: 23.5 C: ok
+$ echo 70000 > /sys/bus/i2c/devices/0-0048/hwmon/hwmon0/temp1_max; cat /sys/bus/i2c/devices/0-0048/hwmon/hwmon0/temp1_max
+70000
+$ cat /sys/kernel/debug/regmap/0-0048/registers
+0: 17
+1: 80
+2: 00
+3: 46
+4: 00
+5: 00
+6: 00
+7: 00
+8: 00
+9: 00
+a: 00
+b: 00
+c: 00
+d: 00
+e: 00
+f: 5a
+
+======== runtime PM: SHUTDOWN after 1 s idle, restored on access ========
+$ cat /sys/bus/i2c/devices/0-0048/power/runtime_status
+suspended
+$ i2cget -f -y 0 0x48 0x02
+0x01
+check: chip in shutdown: ok
+$ i2cset -f -y 0 0x48 0x00 0x19; cat /sys/bus/i2c/devices/0-0048/hwmon/hwmon0/temp1_input
+25500
+$ i2cget -f -y 0 0x48 0x02; i2cget -f -y 0 0x48 0x03
+0x00
+0x46
+$ cat /sys/bus/i2c/devices/0-0048/power/runtime_status
+active
+
+======== user space next to the driver: i2c-dev ========
+$ ./30-i2c/user/i2c_smbus /dev/i2c-0 0x48
+adapter functionality: 0x0c7f0000 (I2C no, SMBus byte data yes, word data yes)
+I2C_SLAVE 0x48: Device or resource busy -> using I2C_SLAVE_FORCE
+reg 0x00 = 0x19
+reg 0x01 = 0x80
+reg 0x02 = 0x00
+reg 0x03 = 0x46
+reg 0x0f = 0x5a (WHO_AM_I)
+
+======== a chip that does not identify: probe fails cleanly ========
+$ echo sdki2c 0x49 > /sys/bus/i2c/devices/i2c-0/new_device
+check: 0x49 not bound: ok
+$ echo 0x49 > /sys/bus/i2c/devices/i2c-0/delete_device
+
+======== remove ========
+$ echo 0x48 > /sys/bus/i2c/devices/i2c-0/delete_device
+$ rmmod sdki2c i2c-stub
+
+======== kernel log (dmesg | grep -E 'sdki2c|i2c') ========
+[    7.921186] i2c_dev: i2c /dev entries driver
+[    8.018912] i2c-stub: Virtual chip at 0x48
+[    8.018919] i2c-stub: Virtual chip at 0x49
+[    8.340863] sdki2c: loading out-of-tree module taints kernel.
+[    8.363930] sdki2c 0-0048: sensor at 0x48 on SMBus stub driver, hwmon0
+[    8.364483] i2c i2c-0: new_device: Instantiated device sdki2c at 0x48
+[   10.352946] sdki2c 0-0049: error -ENODEV: WHO_AM_I 0x00, expected 0x5a
+[   10.354244] i2c i2c-0: new_device: Instantiated device sdki2c at 0x49
+[   10.572554] i2c i2c-0: delete_device: Deleting device sdki2c at 0x49
+[   10.573444] i2c i2c-0: delete_device: Deleting device sdki2c at 0x48
+SDK-RESULT: PASS sdki2c

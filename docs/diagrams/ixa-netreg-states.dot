@@ -1,0 +1,19 @@
+// ixa-netreg-states.dot - net_device registration states (OSP005 slide 12, updated to 7.3)
+digraph netreg {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.5; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  alloc [label="alloc_netdev_mqs() / alloc_etherdev()\nsetup callback (ether_setup)", fillcolor="#ffffff"];
+  un    [label="NETREG_UNINITIALIZED"];
+  reg   [label="NETREG_REGISTERED", fillcolor="#dfe9d8", color="#4f7a3a"];
+  unreg [label="NETREG_UNREGISTERING"];
+  unrd  [label="NETREG_UNREGISTERED"];
+  rel   [label="NETREG_RELEASED"];
+  gone  [label="memory freed\n(last put_device of dev->dev)", fillcolor="#ffffff"];
+  alloc -> un;
+  un -> reg [label=" register_netdevice(): ndo_init(), name, ifindex,\n sysfs, NETDEV_REGISTER, RTM_NEWLINK\n (synchronous: no REGISTERING state any more)"];
+  reg -> unreg [label=" unregister_netdevice_queue(): dev_close_many()\n -> ndo_stop(); NETDEV_UNREGISTER; ndo_uninit();\n device added to net_todo_list"];
+  unreg -> unrd [label=" rtnl_unlock() -> netdev_run_todo():\n netdev_wait_allrefs() (\"waiting for vnic0 to become free\")"];
+  unrd -> rel [label=" free_netdev() (or needs_free_netdev)"];
+  rel -> gone;
+}

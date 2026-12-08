@@ -1,0 +1,127 @@
+### 53-hwmon: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/53-hwmon KDIR=/opt/linux
+built: 53-hwmon/vhwmon.ko (442952 bytes)
+
+### 53-hwmon: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 53-hwmon/test.sh
+### vhwmon: test on 7.3.8, 2 CPU(s)
+
+======== load and list the attributes created by the hwmon core ========
+$ insmod ./53-hwmon/vhwmon.ko
+$ ls /sys/class/hwmon/hwmon0
+device
+fan1_input
+fan1_min
+fan1_min_alarm
+name
+power
+pwm1
+pwm1_enable
+subsystem
+temp1_crit
+temp1_input
+temp1_label
+temp1_max
+temp1_max_alarm
+temp1_max_hyst
+temp2_crit
+temp2_input
+temp2_label
+temp2_max
+temp2_max_alarm
+temp2_max_hyst
+uevent
+update_interval
+$ ./53-hwmon/user/hwmon_dump vhwmon
+vhwmon (/sys/class/hwmon/hwmon0)
+  fan1_input           1505
+  fan1_min             600
+  fan1_min_alarm       0
+  pwm1                 128
+  pwm1_enable          1
+  temp1_crit           90000
+  temp1_input          35000
+  temp1_label          cpu
+  temp1_max            70000
+  temp1_max_alarm      0
+  temp1_max_hyst       65000
+  temp2_crit           90000
+  temp2_input          40000
+  temp2_label          board
+  temp2_max            70000
+  temp2_max_alarm      0
+  temp2_max_hyst       65000
+  update_interval      1000
+
+======== runtime PM: suspended 200 ms after the last access ========
+$ cat /sys/bus/platform/devices/vhwmon/power/runtime_status
+suspended
+$ cat /sys/class/hwmon/hwmon0/temp1_input
+35000
+$ cat /sys/bus/platform/devices/vhwmon/power/runtime_status
+active
+check: resumed by the read: ok
+
+======== temperature alarm with hysteresis, notified through poll() ========
+$ echo 75000 > /sys/kernel/debug/vhwmon/temp1
+$ wait 104
+$ ./53-hwmon/user/hwmon_dump vhwmon -w temp1_max_alarm 5
+temp1_max_alarm = 0, waiting...
+notified (revents 0xa): temp1_max_alarm = 1
+$ echo 68000 > /sys/kernel/debug/vhwmon/temp1
+$ cat /sys/class/hwmon/hwmon0/temp1_input /sys/class/hwmon/hwmon0/temp1_max_alarm
+68000
+1
+check: alarm stays set above max_hyst: ok
+$ echo 60000 > /sys/kernel/debug/vhwmon/temp1
+$ cat /sys/class/hwmon/hwmon0/temp1_input /sys/class/hwmon/hwmon0/temp1_max_alarm
+60000
+0
+check: alarm clears below max_hyst: ok
+
+======== limits are clamped to the register range ========
+$ echo 500000 > /sys/class/hwmon/hwmon0/temp2_max
+$ cat /sys/class/hwmon/hwmon0/temp2_max
+150000
+$ echo abc > /sys/class/hwmon/hwmon0/temp2_max
+53-hwmon/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+
+======== pwm: manual mode, then automatic (follows temp1) ========
+$ echo 51 > /sys/class/hwmon/hwmon0/pwm1
+$ cat /sys/class/hwmon/hwmon0/pwm1 /sys/class/hwmon/hwmon0/fan1_input /sys/class/hwmon/hwmon0/fan1_min /sys/class/hwmon/hwmon0/fan1_min_alarm
+51
+600
+600
+0
+$ echo 700 > /sys/class/hwmon/hwmon0/fan1_min
+$ cat /sys/class/hwmon/hwmon0/fan1_min_alarm
+1
+check: fan below its minimum: ok
+$ echo 2 > /sys/class/hwmon/hwmon0/pwm1_enable
+$ echo 55000 > /sys/kernel/debug/vhwmon/temp1
+$ cat /sys/class/hwmon/hwmon0/pwm1 /sys/class/hwmon/hwmon0/fan1_input
+127
+1494
+$ echo 100 > /sys/class/hwmon/hwmon0/pwm1
+53-hwmon/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+$ echo 3 > /sys/class/hwmon/hwmon0/pwm1_enable
+53-hwmon/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+$ echo 256 > /sys/class/hwmon/hwmon0/pwm1
+53-hwmon/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+$ echo 1 > /sys/class/hwmon/hwmon0/pwm1_enable
+$ echo 2500 > /sys/class/hwmon/hwmon0/update_interval
+$ cat /sys/class/hwmon/hwmon0/update_interval
+2500
+
+======== unload ========
+$ rmmod vhwmon
+check: hwmon device gone: ok
+
+======== kernel log (dmesg | grep -E 'vhwmon') ========
+[    3.691679] vhwmon: loading out-of-tree module taints kernel.
+[    3.697049] vhwmon vhwmon: registered hwmon0
+SDK-RESULT: PASS vhwmon

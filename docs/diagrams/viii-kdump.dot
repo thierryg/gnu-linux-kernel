@@ -1,0 +1,14 @@
+// viii-kdump.dot - kdump: a second kernel saves the memory of the first
+digraph kdump {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  boot [label="boot with crashkernel=256M\n(RAM reserved, unused)"];
+  load [label="kexec -p bzImage --append=...\ncapture kernel + initrd\nloaded in the reserved area"];
+  panic [label="panic / oops+panic_on_oops /\nSysRq-c"];
+  jump [label="__crash_kexec():\nsave registers, ELF core\nheaders (elfcorehdr=)"];
+  cap [label="capture kernel boots\nfrom reserved RAM\n/proc/vmcore = old memory"];
+  save [label="makedumpfile -d 31 -c\n/proc/vmcore -> vmcore\n(or cp)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  ana [label="crash vmlinux vmcore\ndrgn -c vmcore\nvmcore-dmesg", fillcolor="#dfe9d8", color="#4f7a3a"];
+  boot -> load -> panic -> jump -> cap -> save -> ana;
+}

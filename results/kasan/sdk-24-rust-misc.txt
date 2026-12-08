@@ -1,0 +1,1 @@
+SKIP: Rust driver, the KASAN kernel has no Rust support

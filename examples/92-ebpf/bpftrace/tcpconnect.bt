@@ -1,0 +1,17 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// tcpconnect.bt - active TCP connections (connect()) with addresses and ports.
+// sock:inet_sock_set_state (4.16) gives addresses in network order; ntop() prints them.
+// TCP_SYN_SENT = 2 in include/net/tcp_states.h.
+BEGIN
+{
+	printf("%-8s %-7s %-16s %-26s %s\n", "TIME", "PID", "COMM", "SADDR:SPORT",
+	       "DADDR:DPORT");
+}
+
+tracepoint:sock:inet_sock_set_state
+/args.newstate == 2 && args.protocol == IPPROTO_TCP/
+{
+	printf("%-8s %-7d %-16s %-26s %s:%d\n", strftime("%H:%M:%S", nsecs), pid, comm,
+	       ntop(args.saddr), ntop(args.daddr), args.dport);
+}

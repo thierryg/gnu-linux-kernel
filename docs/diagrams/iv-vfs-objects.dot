@@ -1,0 +1,25 @@
+// iv-vfs-objects.dot - the VFS objects behind an open file descriptor (7.3)
+digraph vfs {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.25; ranksep=0.4;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  task  [label="task_struct\n->files", fillcolor="#ffffff"];
+  files [label="files_struct\nfdtable: fd -> struct file *", fillcolor="#ffffff"];
+  file  [label="struct file\nf_mode, f_flags, f_pos, f_ref\nf_op, f_path, f_inode, f_mapping,\nprivate_data"];
+  fops  [label="file_operations\nread/write, read_iter/write_iter,\nmmap / mmap_prepare, poll,\nunlocked_ioctl, uring_cmd...", fillcolor="#dfe9d8", color="#4f7a3a"];
+  mnt   [label="vfsmount\nmnt_root, mnt_sb, mnt_flags"];
+  den   [label="dentry (dcache)\nd_name, d_parent, d_inode,\nd_op; RCU path walk"];
+  ino   [label="inode (icache)\ni_ino, i_mode, i_size,\ni_op, i_fop, i_sb, i_mapping"];
+  sb    [label="super_block\ns_type, s_op, s_root,\ns_fs_info, s_magic"];
+  as    [label="address_space (page cache)\ni_pages: XArray of folios\na_ops: read_folio, writepages..."];
+  fst   [label="file_system_type\ninit_fs_context, kill_sb,\nparameters (fs_context API)", fillcolor="#ffffff"];
+  task -> files -> file;
+  file -> fops [label="f_op"];
+  file -> mnt [label="f_path.mnt"];
+  file -> den [label="f_path.dentry"];
+  den -> ino [label="d_inode"];
+  ino -> sb [label="i_sb"];
+  mnt -> sb [label="mnt_sb"];
+  ino -> as [label="i_mapping"];
+  sb -> fst [label="s_type"];
+}

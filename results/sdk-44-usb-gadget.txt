@@ -1,0 +1,125 @@
+### 44-usb-gadget: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/44-usb-gadget KDIR=/opt/linux
+built: 44-usb-gadget/sdkgadget.ko (497304 bytes)
+
+### 44-usb-gadget: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 44-usb-gadget/test.sh
+### sdkgadget: test on 7.3.8, 2 CPU(s)
+
+======== configfs: a composite gadget with a kernel function and a FunctionFS one ========
+$ usb_bench_start
+$ insmod ./44-usb-gadget/sdkgadget.ko
+$ gadget_create comp 0x1209 0x0004 "SDK composite gadget"
+$ gadget_function comp sdkgadget.0
+$ cat /sys/kernel/config/usb_gadget/comp/functions/sdkgadget.0/buflen /sys/kernel/config/usb_gadget/comp/functions/sdkgadget.0/qlen
+4096
+8
+$ echo 1024 > /sys/kernel/config/usb_gadget/comp/functions/sdkgadget.0/buflen
+$ gadget_function comp ffs.sdk
+$ gadget_link comp sdkgadget.0
+$ gadget_link comp ffs.sdk
+$ mkdir -p /dev/ffs-sdk
+$ mount -t functionfs sdk /dev/ffs-sdk
+$ gadget_bind comp
+44-usb-gadget/test.sh: 66: echo: echo: I/O error
+[exit status 1, as expected]
+check: ffs endpoints created: ok
+$ ls /dev/ffs-sdk
+ep0
+ep1
+ep2
+$ gadget_bind comp
+check: device enumerated: ok
+$ find /sys/kernel/config/usb_gadget/comp -maxdepth 3 -type l -o -maxdepth 3 -name UDC | sort
+/sys/kernel/config/usb_gadget/comp/UDC
+/sys/kernel/config/usb_gadget/comp/configs/c.1/ffs.sdk
+/sys/kernel/config/usb_gadget/comp/configs/c.1/sdkgadget.0
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    1209:0004  480 Mb/s  SDK composite gadget       pm=on/active
+  1-1:1.0      class ff/00/00  ep_02 ep_81 ep_85  driver=-
+  1-1:1.1      class ff/00/00  ep_07 ep_86  driver=-
+usb1   1d6b:0002  480 Mb/s  Dummy host controller      pm=auto/active
+$ lsusb -d 1209:0004 -v | grep -E 'bNumInterfaces|bInterfaceNumber|iInterface|bEndpointAddress|Transfer Type'
+    bNumInterfaces          2
+      bInterfaceNumber        0
+      iInterface              5 SDK gadget function
+        bEndpointAddress     0x02  EP 2 OUT
+          Transfer Type            Bulk
+        bEndpointAddress     0x81  EP 1 IN
+          Transfer Type            Bulk
+        bEndpointAddress     0x85  EP 5 IN
+          Transfer Type            Interrupt
+      bInterfaceNumber        1
+      iInterface              6 SDK FunctionFS function
+        bEndpointAddress     0x07  EP 7 OUT
+          Transfer Type            Bulk
+        bEndpointAddress     0x86  EP 6 IN
+          Transfer Type            Bulk
+
+======== host side, interface 0: the kernel function (bulk, interrupt, vendor requests) ========
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 info
+device 1209:0004 is /dev/bus/usb/001/002
+interface 0: ep 0x02 out bulk/512 ep 0x81 in bulk/512 ep 0x85 in int/8
+interface 1: ep 0x07 out bulk/512 ep 0x86 in bulk/512
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 claim 0 write "hello gadget" read 64 status
+device 1209:0004 is /dev/bus/usb/001/002
+claim interface 0: ok
+bulk OUT ep 0x02: 12 bytes "hello gadget"
+bulk IN ep 0x81: 12 bytes "hello gadget"
+interrupt IN ep 0x85: seq 1, 12 bytes processed
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 claim 0 vout 2 1 write "hello gadget" read 64 status
+device 1209:0004 is /dev/bus/usb/001/002
+claim interface 0: ok
+vendor OUT req 0x02 value 1: ok
+bulk OUT ep 0x02: 12 bytes "hello gadget"
+bulk IN ep 0x81: 12 bytes "HELLO GADGET"
+interrupt IN ep 0x85: seq 2, 12 bytes processed
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 claim 0 vin 1 16
+device 1209:0004 is /dev/bus/usb/001/002
+claim interface 0: ok
+vendor IN req 0x01: 16 bytes: 18 00 00 00 18 00 00 00 02 00 00 00 01 00 00 00
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 claim 0 vout 2 7 | grep -q 'value 7: ok'
+[exit status 1, as expected]
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 claim 0 vout 2 0 writex 600 read 1024 status
+device 1209:0004 is /dev/bus/usb/001/002
+claim interface 0: ok
+vendor OUT req 0x02 value 0: ok
+bulk OUT ep 0x02: 600 bytes of 'x'
+bulk IN ep 0x81: 600 bytes "xxxxxxxx...xxxxxxxx"
+interrupt IN ep 0x85: seq 3, 600 bytes processed
+
+======== host side, interface 1: the FunctionFS function ========
+$ ./44-usb-gadget/user/sdkgadget_host 1209:0004 claim 1 write "FunctionFS" read 64 vin 1 6 vin 9 4
+device 1209:0004 is /dev/bus/usb/001/002
+claim interface 1: ok
+bulk OUT ep 0x07: 10 bytes "FunctionFS"
+bulk IN ep 0x86: 10 bytes "SFnoitcnuF"
+vendor IN req 0x01: 6 bytes: 66 66 73 2d 6f 6b
+vendor IN req 0x09: Broken pipe
+$ cat /tmp/ffs.log
+ffs: descriptors (66 bytes) and strings written, ep1/ep2 created
+ffs: event BIND
+ffs: event ENABLE
+ffs: ep1 got 10 bytes, sending them reversed on ep2
+ffs: SETUP bRequestType 0xc1 bRequest 0x01 wLength 6
+ffs: SETUP bRequestType 0xc1 bRequest 0x09 wLength 4
+
+======== teardown ========
+$ gadget_unbind comp
+$ kill $FFS
+$ tail -3 /tmp/ffs.log
+ffs: SETUP bRequestType 0xc1 bRequest 0x09 wLength 4
+ffs: event SUSPEND
+ffs: event UNBIND
+$ umount /dev/ffs-sdk
+$ gadget_remove comp
+$ rmmod sdkgadget
+
+======== kernel log (dmesg | grep -E 'sdkgadget|functionfs|ffs|usb 1-1') ========
+[   10.551873] sdkgadget: loading out-of-tree module taints kernel.
+[   11.350446] configfs-gadget.comp gadget.0: sdkgadget: interface 0, OUT ep2out-bulk, IN ep1in-bulk, status ep5in-int
+[   11.575262] configfs-gadget.comp gadget.0: sdkgadget: interface 0, OUT ep2out-bulk, IN ep1in-bulk, status ep5in-int
+[   11.796626] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[   14.209019] usb 1-1: USB disconnect, device number 2
+[   14.655831] ffs_data_put(): freeing
+SDK-RESULT: PASS sdkgadget

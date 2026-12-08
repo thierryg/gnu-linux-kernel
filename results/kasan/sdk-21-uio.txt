@@ -1,0 +1,63 @@
+### 21-uio: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/21-uio KDIR=/opt/linux-kasan
+built: 21-uio/sdkuio.ko (401656 bytes)
+
+### 21-uio: test in the VM (default)
+$ lab/vm.sh -q "-device edu" -a "" sh 21-uio/test.sh
+### sdkuio: test on 7.3.8-kasan, 2 CPU(s)
+
+======== A. a UIO kernel stub of our own (faux device, two maps, custom IRQ) ========
+$ modinfo -F depends ./21-uio/sdkuio.ko
+uio
+$ modprobe uio
+$ insmod ./21-uio/sdkuio.ko period_ms=20
+$ ls /sys/devices/faux/sdkuio/uio/
+uio0
+$ cat /sys/class/uio/uio0/name /sys/class/uio/uio0/version
+sdkuio
+1.0
+$ grep . /sys/class/uio/uio0/maps/map*/name /sys/class/uio/uio0/maps/map*/size
+/sys/class/uio/uio0/maps/map0/name:registers
+/sys/class/uio/uio0/maps/map1/name:buffer
+/sys/class/uio/uio0/maps/map0/size:0x0000000000001000
+/sys/class/uio/uio0/maps/map1/size:0x0000000000010000
+$ ./21-uio/user/uio_sdk_test
+/dev/uio0: map0 4096 bytes, map1 65536 bytes
+event 1: seq=9 irq_enabled=0 buf[0]=9 buf[65535]=9
+event 2: seq=10 irq_enabled=0 buf[0]=10 buf[65535]=10
+event 3: seq=11 irq_enabled=0 buf[0]=11 buf[65535]=11
+event 4: seq=12 irq_enabled=0 buf[0]=12 buf[65535]=12
+event 5: seq=13 irq_enabled=0 buf[0]=13 buf[65535]=13
+masked: poll() returns 0 after 200 ms
+PASS
+$ rmmod sdkuio
+
+======== B. uio_pci_generic on the edu device (new_id, then a user-space driver) ========
+edu device at 0000:00:0b.0
+$ modprobe uio_pci_generic
+$ echo '1234 11e8' > /sys/bus/pci/drivers/uio_pci_generic/new_id
+$ readlink /sys/bus/pci/devices/0000:00:0b.0/driver; ls /sys/bus/pci/devices/0000:00:0b.0/uio
+../../../bus/pci/drivers/uio_pci_generic
+uio0
+$ lspci -v -s 0000:00:0b.0 | grep -E 'Kernel driver|IRQ'
+	Flags: fast devsel, IRQ 11
+	Kernel driver in use: uio_pci_generic
+$ ./21-uio/user/uio_edu 0000:00:0b.0 /dev/uio0
+edu ID register: 0x010000ed
+liveness: wrote 0xcafe0000, read 0x3501ffff
+write(/dev/uioN, 1): Function not implemented
+5! = 120 (interrupt #5)
+10! = 3628800 (interrupt #10)
+PASS
+$ grep uio_pci_generic /proc/interrupts | sed 's/  */ /g'
+ 11: 10 0 IO-APIC 11-fasteoi uio_pci_generic
+$ setpci -s 0000:00:0b.0 COMMAND
+0503
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers/uio_pci_generic/unbind
+$ echo '1234 11e8' > /sys/bus/pci/drivers/uio_pci_generic/remove_id
+$ rmmod uio_pci_generic
+
+======== kernel log (dmesg | grep -E 'sdkuio|uio') ========
+[    6.356526] sdkuio: loading out-of-tree module taints kernel.
+[    6.363420] faux_driver sdkuio: uio device ready, event every 20 ms
+SDK-RESULT: PASS sdkuio

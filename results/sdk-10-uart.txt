@@ -1,0 +1,75 @@
+### 10-uart: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/10-uart KDIR=/opt/linux
+built: 10-uart/sdkuart.ko (510248 bytes)
+
+### 10-uart: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 10-uart/test.sh
+### sdkuart: test on 7.3.8, 2 CPU(s)
+
+======== load: two ports, one null-modem cable ========
+$ insmod ./10-uart/sdkuart.ko nports=2
+$ ls -l /dev/ttySDK*
+crw-rw---- 1 root dialout 238, 0 Dec  8 12:07 /dev/ttySDK0
+crw-rw---- 1 root dialout 238, 1 Dec  8 12:07 /dev/ttySDK1
+$ grep sdkuart /proc/tty/drivers
+sdkuart              /dev/ttySDK   238 0-7 serial
+$ cat /proc/tty/driver/sdkuart
+serinfo:1.0 driver revision:
+0: uart:SDKUART irq:0 tx:0 rx:0
+1: uart:SDKUART irq:0 tx:0 rx:0
+$ ls /sys/class/tty/ttySDK0/ | paste -sd' '
+close_delay closing_wait console custom_divisor dev device flags io_type iomem_base iomem_reg_shift irq line port power subsystem type uartclk uevent xmit_fifo_size
+$ cat /sys/class/tty/ttySDK0/type /sys/class/tty/ttySDK0/uartclk /sys/devices/platform/sdkuart.0/peer
+124
+64000000
+ttySDK1
+$ stty -F /dev/ttySDK0 -a | head -2
+speed 115200 baud; rows 0; columns 0; line = 0;
+intr = ^C; quit = ^\; erase = ^?; kill = ^U; eof = ^D; eol = <undef>;
+
+======== shell: stty + cat on one end, echo on the other ========
+$ stty -F /dev/ttySDK1 raw -echo 115200; stty -F /dev/ttySDK0 raw -echo 115200
+$ (timeout 1 cat /dev/ttySDK1 > /tmp/rx.txt &) ; sleep 0.2; echo 'hello over the cable' > /dev/ttySDK0; sleep 1; cat /tmp/rx.txt
+hello over the cable
+check: received: ok
+
+======== termios C program ========
+$ timeout 60 ./10-uart/user/sdkuart_test /dev/ttySDK0 /dev/ttySDK1
+TIOCGSERIAL: type 124 line 0 baud_base 4000000 xmit_fifo_size 64
+A->B: ping
+B->A: pong
+  9600 baud: 2000 bytes in 2.10 s = 954 bytes/s (theory 960)
+115200 baud: 2000 bytes in 0.18 s = 11374 bytes/s (theory 11520)
+A: RTS DTR CTS DSR DCD
+B: RTS DTR CTS DSR DCD
+B after A drops RTS: RTS DTR cts DSR DCD
+B woken by TIOCMIWAIT: RTS DTR CTS DSR DCD
+CRTSCTS, peer RTS low: 0 bytes received
+CRTSCTS, peer RTS high: 4 bytes received: held
+break: 1 byte(s) read, icount.brk=1
+115200 -> 9600: 7 byte(s) read, icount.frame=7 rx=4037
+A counters: tx=4037 rx=5 frame=0 brk=0 cts=3 dsr=1 dcd=1
+PASS
+$ cat /proc/tty/driver/sdkuart
+serinfo:1.0 driver revision:
+0: uart:SDKUART irq:0 tx:4037 rx:5
+1: uart:SDKUART irq:0 tx:5 rx:4037 fe:7 brk:1
+
+======== loopback mode ========
+$ rmmod sdkuart
+$ insmod ./10-uart/sdkuart.ko nports=1 loopback=1
+$ stty -F /dev/ttySDK0 raw -echo 115200
+$ (timeout 1 cat /dev/ttySDK0 > /tmp/lb.txt &) ; sleep 0.2; echo loop > /dev/ttySDK0; sleep 1; cat /tmp/lb.txt
+loop
+check: looped back: ok
+$ rmmod sdkuart
+
+======== kernel log (dmesg | grep -E 'sdkuart|ttySDK') ========
+[    3.738067] sdkuart: loading out-of-tree module taints kernel.
+[    3.744923] sdkuart.0: ttySDK0 (irq = 0, base_baud = 4000000) is a SDKUART
+[    3.746263] sdkuart sdkuart.0: ttySDK0, null-modem pair
+[    3.747477] sdkuart.1: ttySDK1 (irq = 0, base_baud = 4000000) is a SDKUART
+[    3.749974] sdkuart sdkuart.1: ttySDK1, null-modem pair
+[    9.526892] sdkuart.0: ttySDK0 (irq = 0, base_baud = 4000000) is a SDKUART
+[    9.529355] sdkuart sdkuart.0: ttySDK0, loopback
+SDK-RESULT: PASS sdkuart

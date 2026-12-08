@@ -1,0 +1,25 @@
+// ixb-netfilter-hooks.dot - IPv4 netfilter hooks and the functions that call them (7.3)
+digraph nfhooks {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.4; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  nic   [label="NIC driver / NAPI poll\n(XDP runs here, before any sk_buff)", fillcolor="#ffffff"];
+  ing   [label="netdev INGRESS hook\n(nft table netdev, tc ingress / tcx)", fillcolor="#ffffff"];
+  pre   [label="NF_INET_PRE_ROUTING\nip_rcv() -> ip_rcv_finish()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  rt1   [label="routing decision\nip_route_input_noref()", shape=diamond, fillcolor="#ffffff"];
+  lin   [label="NF_INET_LOCAL_IN\nip_local_deliver()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  fwd   [label="NF_INET_FORWARD\nip_forward()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  sock  [label="socket layer\n(local process)", fillcolor="#ffffff"];
+  rt2   [label="routing decision\nip_route_output_key()", shape=diamond, fillcolor="#ffffff"];
+  lout  [label="NF_INET_LOCAL_OUT\n__ip_local_out()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  post  [label="NF_INET_POST_ROUTING\nip_output()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  egr   [label="netdev EGRESS hook (5.16)\ntc egress / tcx, qdisc\ndev_queue_xmit()", fillcolor="#ffffff"];
+  out   [label="NIC driver ndo_start_xmit()", fillcolor="#ffffff"];
+  nic -> ing -> pre -> rt1;
+  rt1 -> lin [label="for this host"];
+  rt1 -> fwd [label="for another host"];
+  lin -> sock;
+  sock -> rt2 -> lout -> post;
+  fwd -> post;
+  post -> egr -> out;
+}

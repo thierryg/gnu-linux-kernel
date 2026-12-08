@@ -1,0 +1,21 @@
+// i-unix-family.dot - the Unix family tree (KDT2010 slide 7, redrawn and extended to 2026)
+digraph unix {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.15; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  unix  [label="UNIX (Bell Labs)\n1969 Thompson, Ritchie\nV7 1978", fillcolor="#ffffff"];
+  bsd   [label="BSD (Berkeley)\n1977-1995\n4.2 (1983), 4.3 (1986)"];
+  sysv  [label="System III / System V\nAT&T, 1983-\nSVR4 1990"];
+  free  [label="FreeBSD / NetBSD /\nOpenBSD (1993-)"];
+  sun   [label="SunOS -> Solaris\n(illumos)"];
+  next  [label="NeXTSTEP -> Darwin\n-> macOS / iOS"];
+  xenix [label="Xenix (Microsoft/SCO)"];
+  com   [label="HP-UX, AIX, IRIX,\nUnixWare (SVR4 family)"];
+  minix [label="MINIX (Tanenbaum)\n1987; MINIX 3 2005"];
+  gnu   [label="GNU project (Stallman)\n1983: tools, libc;\nHurd kernel", fillcolor="#ffffff"];
+  linux [label="Linux kernel (Torvalds)\n1991 -> 7.4 (2026)\nGNU/Linux, Android,\nembedded, cloud", fillcolor="#dfe9d8", color="#4f7a3a"];
+  unix -> bsd; unix -> sysv; unix -> xenix;
+  bsd -> free; bsd -> sun; bsd -> next; sysv -> sun [style=dashed, label="SVR4"]; sysv -> com;
+  minix -> linux [style=dashed, label="inspiration\n(no code)"];
+  gnu -> linux [style=dashed, label="user space,\ntoolchain, GPL"];
+}

@@ -1,0 +1,14 @@
+Source: kdemo-dkms
+Section: kernel
+Priority: optional
+Maintainer: Lab User <maintainer@example.invalid>
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: kdemo-dkms
+Architecture: all
+Depends: ${misc:Depends}
+Description: kdemo_dkms kernel module (DKMS source package)
+ Installs the kdemo_dkms sources in /usr/src/kdemo_dkms-1.0 and lets DKMS
+ build and install the module for every installed kernel.

@@ -1,0 +1,24 @@
+// xii-input-stack.dot - the input subsystem in 7.3: drivers, core, handlers, user space
+digraph input {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_drv { label="drivers (struct input_dev)"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5";
+    kp  [label="keypad (IRQ)\ninput_report_key()"];
+    js  [label="joystick (polled)\ninput_setup_polling()"];
+    ui  [label="uinput\nwrite() from a process"];
+    hid [label="HID / USB / I2C\nhid-input"];
+  }
+  core [label="input core (drivers/input/input.c)\ninput_event() -> input_handle_event() [event_lock]\ninput_get_disposition(): capability, fuzz, duplicate filter\nbuffer until SYN_REPORT -> input_pass_values()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  evdev [label="evdev\n/dev/input/eventN"];
+  kbd   [label="kbd\nVT console"];
+  leds  [label="input-leds\nLED class"];
+  joyd  [label="joydev / mousedev\n(legacy nodes)"];
+  us    [label="libinput, compositors, games, evtest", fillcolor="#ffffff"];
+  kp -> core; js -> core; ui -> core; hid -> core;
+  core -> evdev; core -> kbd; core -> leds; core -> joyd;
+  evdev -> us [label="read(struct input_event)"];
+  us -> evdev [label="EV_LED write, EVIOC*", style=dashed];
+  evdev -> core [style=dashed, label="input_inject_event()"];
+  core -> kp [style=dashed, label="->event() (LED, REP)"];
+}

@@ -1,0 +1,136 @@
+### 52-iio: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/52-iio KDIR=/opt/linux-kasan
+built: 52-iio/viio.ko (471032 bytes)
+
+### 52-iio: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 52-iio/test.sh
+### viio: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load and look at the IIO sysfs ABI ========
+$ modprobe industrialio
+$ modprobe industrialio-triggered-buffer
+$ insmod ./52-iio/viio.ko
+$ ls /sys/bus/iio/devices/iio:device0 /sys/bus/iio/devices/iio:device0/scan_elements
+/sys/bus/iio/devices/iio:device0:
+buffer
+buffer0
+current_timestamp_clock
+dev
+in_accel_scale
+in_accel_x_raw
+in_accel_y_raw
+in_accel_z_raw
+in_temp_offset
+in_temp_raw
+in_temp_scale
+name
+power
+sampling_frequency
+sampling_frequency_available
+scan_elements
+subsystem
+trigger
+uevent
+
+/sys/bus/iio/devices/iio:device0/scan_elements:
+in_accel_x_en
+in_accel_x_index
+in_accel_x_type
+in_accel_y_en
+in_accel_y_index
+in_accel_y_type
+in_accel_z_en
+in_accel_z_index
+in_accel_z_type
+in_temp_en
+in_temp_index
+in_temp_type
+in_timestamp_en
+in_timestamp_index
+in_timestamp_type
+$ (cd /sys/bus/iio/devices/iio:device0 && grep . name in_accel_x_raw in_accel_y_raw in_accel_z_raw in_accel_scale)
+name:viio-accel
+in_accel_x_raw:-256
+in_accel_y_raw:249
+in_accel_z_raw:1000
+in_accel_scale:0.009806650
+$ (cd /sys/bus/iio/devices/iio:device0 && grep . in_temp_raw in_temp_offset in_temp_scale)
+in_temp_raw:1500
+in_temp_offset:1000
+in_temp_scale:10
+$ (cd /sys/bus/iio/devices/iio:device0 && grep . sampling_frequency sampling_frequency_available)
+sampling_frequency:100
+sampling_frequency_available:10 50 100 400
+$ echo 50 > /sys/bus/iio/devices/iio:device0/sampling_frequency
+$ cat /sys/bus/iio/devices/iio:device0/sampling_frequency
+50
+$ echo 33 > /sys/bus/iio/devices/iio:device0/sampling_frequency
+52-iio/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+
+======== runtime PM around a raw read (autosuspend 200 ms) ========
+$ cat /sys/bus/platform/devices/viio/power/runtime_status
+suspended
+$ cat /sys/bus/iio/devices/iio:device0/in_accel_x_raw /sys/bus/platform/devices/viio/power/runtime_status
+-228
+active
+
+======== an hrtimer trigger, created through configfs ========
+$ modprobe iio-trig-hrtimer
+$ mkdir /sys/kernel/config/iio/triggers/hrtimer/viio-t0
+$ ls /sys/bus/iio/devices/trigger0
+name
+power
+sampling_frequency
+subsystem
+uevent
+$ echo 100 > /sys/bus/iio/devices/trigger0/sampling_frequency
+$ echo viio-t0 > /sys/bus/iio/devices/iio:device0/trigger/current_trigger
+$ cat /sys/bus/iio/devices/iio:device0/trigger/current_trigger
+viio-t0
+
+======== triggered buffer: x, y, temp and timestamp ========
+$ echo 1 > /sys/bus/iio/devices/iio:device0/scan_elements/in_accel_x_en
+$ echo 1 > /sys/bus/iio/devices/iio:device0/scan_elements/in_accel_y_en
+$ echo 1 > /sys/bus/iio/devices/iio:device0/scan_elements/in_temp_en
+$ echo 1 > /sys/bus/iio/devices/iio:device0/scan_elements/in_timestamp_en
+$ echo 64 > /sys/bus/iio/devices/iio:device0/buffer0/length
+$ echo 1 > /sys/bus/iio/devices/iio:device0/buffer0/enable
+$ cat /sys/bus/platform/devices/viio/power/runtime_status
+active
+check: powered while buffering: ok
+$ cat /sys/bus/iio/devices/iio:device0/in_accel_x_raw
+cat: '/sys/bus/iio/devices/iio:device0/in_accel_x_raw': Device or resource busy
+[exit status 1, as expected]
+$ echo 10 > /sys/bus/iio/devices/iio:device0/sampling_frequency
+52-iio/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+$ ./52-iio/user/iio_read /sys/bus/iio/devices/iio:device0 5
+in_accel_x     index 0 s16/16>>0
+in_accel_y     index 1 s16/16>>0
+in_temp        index 3 s12/16>>0
+in_timestamp   index 4 s64/64>>0
+scan: 4 channels, 16 bytes
+scan 0: accel_x=-221(-2.167) accel_y=221(2.167) temp=1500(25000.000) ts=1796732473366641467
+scan 1: accel_x=-214(-2.099) accel_y=214(2.099) temp=1500(25000.000) ts=1796732473376642113
+scan 2: accel_x=-207(-2.030) accel_y=207(2.030) temp=1500(25000.000) ts=1796732473386642501
+scan 3: accel_x=-200(-1.961) accel_y=200(1.961) temp=1500(25000.000) ts=1796732473396647383
+scan 4: accel_x=-193(-1.893) accel_y=193(1.893) temp=1500(25000.000) ts=1796732473406650271
+$ cat /sys/bus/iio/devices/iio:device0/buffer0/data_available
+3
+$ echo 0 > /sys/bus/iio/devices/iio:device0/buffer0/enable
+$ cat /sys/bus/platform/devices/viio/power/runtime_status
+suspended
+check: suspended after the buffer is off: ok
+
+======== unload ========
+$ echo > /sys/bus/iio/devices/iio:device0/trigger/current_trigger
+$ ls /sys/kernel/config/iio/triggers/hrtimer
+viio-t0
+$ rmmod viio
+check: device gone: ok
+
+======== kernel log (dmesg | grep -E 'viio|iio') ========
+[    5.257688] viio: loading out-of-tree module taints kernel.
+[    5.266240] viio viio: registered iio:device0
+SDK-RESULT: PASS viio

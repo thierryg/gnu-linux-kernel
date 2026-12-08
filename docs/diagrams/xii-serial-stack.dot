@@ -1,0 +1,14 @@
+// xii-serial-stack.dot - tty, serial_core and serdev around sdkuart
+digraph serialstack {
+  rankdir=TB; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  app   [label="user space\n/dev/ttySDK0 (termios, TIOCM*)", fillcolor="#ffffff"];
+  tty   [label="tty core + N_TTY line discipline"];
+  sdev  [label="serdev controller (ttyport)\nsdkserdev client driver"];
+  core  [label="serial_core\nuart_port, xmit kfifo, uart_ops"];
+  drv   [label="sdkuart: uart_driver + platform_driver\nstart_tx, set_termios, set_mctrl..."];
+  wire  [label="hrtimer \"shift register\"\nnull-modem pair ttySDK0 <-> ttySDK1", fillcolor="#dfe9d8", color="#4f7a3a"];
+  app -> tty -> core; sdev -> core [label="port claimed by\na serdev child: no tty node"];
+  core -> drv -> wire;
+}

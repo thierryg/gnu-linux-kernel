@@ -1,0 +1,16 @@
+// ixa-kmod.dot - how a network driver gets loaded on demand (OSP005 slide 11, 2026 version)
+digraph kmod {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.4; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  ioctl [label="ioctl(SIOCGIFFLAGS, \"vnic0\")\n-> dev_ioctl() -> dev_load()", fillcolor="#ffffff"];
+  bus   [label="bus driver finds a device (PCI, USB...)\n-> device_add() -> kobject_uevent(KOBJ_ADD)", fillcolor="#ffffff"];
+  rm    [label="request_module(\"netdev-%s\")\n(kernel/module/kmod.c)"];
+  ue    [label="uevent: ACTION=add MODALIAS=pci:v...\nsent on a netlink socket"];
+  umh   [label="call_usermodehelper_exec()\nruns /proc/sys/kernel/modprobe"];
+  udev  [label="systemd-udevd\n(kmod library: modalias lookup)"];
+  mp    [label="modprobe netdev-vnic0\nmodules.alias -> vnic.ko"];
+  load  [label="finit_module(2) -> module_init()\n-> pci_register_driver() / register_netdev()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  ioctl -> rm -> umh -> mp -> load;
+  bus -> ue -> udev -> load [label=" kmod_module_probe_insert_module()"];
+}

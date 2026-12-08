@@ -1,0 +1,813 @@
+######## container: builds ########
+$ gcc --version | head -1
+gcc (Debian 14.2.0-19) 14.2.0
+$ make -s -C /opt/linux kernelversion
+7.3.8
+$ make -C /opt/linux W=1 modules  # waitq
+  LD [M]  waitq.ko
+$ make -C /opt/linux W=1 modules  # memalloc
+  LD [M]  memalloc.ko
+$ make -C /opt/linux W=1 modules  # iomap
+  LD [M]  iomap.ko
+$ make -C /opt/linux W=1 modules  # mmapdrv
+  LD [M]  mmapdrv.ko
+$ make -C /opt/linux W=1 modules  # hellofs
+  LD [M]  hellofs.ko
+$ make -C /opt/linux W=1 modules  # sckprobe
+  LD [M]  sckprobe.ko
+$ make  # nohook: the 2.6-era sys_call_table recipe, expected to FAIL
+ERROR: modpost: nohook.ko: symbol 'kallsyms_lookup_name' undefined!
+ERROR: modpost: nohook.ko: symbol 'sys_call_table' undefined!
+$ gcc -O2 -Wall -Wextra -o /work/examples/40-arch/bin/wq_test /work/examples/40-arch/user/wq_test.c
+$ gcc -O2 -Wall -Wextra -o /work/examples/40-arch/bin/mmap_test /work/examples/40-arch/user/mmap_test.c
+$ gcc -O2 -Wall -Wextra -o /work/examples/40-arch/bin/newmount /work/examples/40-arch/user/newmount.c
+$ gcc -O2 -Wall -Wextra -o /work/examples/40-arch/bin/syscall_cost /work/examples/40-arch/user/syscall_cost.c
+$ gcc -O2 -Wall -Wextra -o /work/examples/40-arch/bin/sched_demo /work/examples/40-arch/user/sched_demo.c
+$ gcc -O2 -Wall -Wextra -o /work/examples/40-arch/bin/kmode /work/examples/40-arch/user/kmode.c
+$ make -C /opt/linux/tools/sched_ext scx_simple   # BPF scheduler sample
+1248808 /opt/linux/tools/sched_ext/build/bin/scx_simple
+
+######## container: source tree ########
+$ sh /work/examples/40-arch/scripts/src-stats.sh /opt/linux
+Linux 7.3.8 source tree: 96006 files, 43902764 lines (all text files)
+
+== top-level directories (files, lines, % of lines) ==
+drivers/           37991   26728481  60.9%
+arch/              18683    4863914  11.1%
+tools/              9628    2508739   5.7%
+sound/              2996    1701977   3.9%
+Documentation/     11439    1700310   3.9%
+fs/                 2354    1675988   3.8%
+include/            6730    1478201   3.4%
+net/                1907    1320649   3.0%
+kernel/              746     583879   1.3%
+lib/                 914     352148   0.8%
+mm/                  206     232858   0.5%
+rust/                596     168340   0.4%
+security/            314     132093   0.3%
+scripts/             707     126090   0.3%
+crypto/              184     107232   0.2%
+block/               103      74373   0.2%
+samples/             293      43279   0.1%
+MAINTAINERS            1      30222   0.1%
+io_uring/             89      28477   0.1%
+virt/                 21      11218   0.0%
+ipc/                  13       9895   0.0%
+init/                 17       7222   0.0%
+CREDITS                1       4651   0.0%
+LICENSES/             23       4537   0.0%
+Makefile               1       2405   0.0%
+
+== the slide-87 grouping (core, drivers, arch, net, fs, misc) ==
+drivers    55.9% of files   73.4% of lines
+misc       18.4% of files    7.9% of lines
+arch       15.6% of files    6.6% of lines
+core        4.2% of files    4.3% of lines
+fs          3.3% of files    4.3% of lines
+net         2.6% of files    3.4% of lines
+(code files only: .c .h .S .rs; core = kernel mm ipc init block lib security
+ crypto virt io_uring rust certs; drivers includes sound; misc = the rest)
+
+== languages ==
+  37743470 lines   64555 files  86.0%  C (.c .h)
+   2154071 lines    6462 files   4.9%  device tree (.dts .dtsi)
+   1276577 lines    6836 files   2.9%  YAML/JSON (bindings, specs)
+    834586 lines    4064 files   1.9%  reST documentation
+    606277 lines    5220 files   1.4%  other
+    389805 lines    1641 files   0.9%  scripts (sh py pl)
+    371532 lines    1339 files   0.8%  assembly (.S .s)
+    234899 lines    1945 files   0.5%  Kconfig
+    191815 lines     496 files   0.4%  Rust (.rs)
+     99732 lines    3448 files   0.2%  Makefile/Kbuild
+C vs assembly: 99.0% C, 1.0% assembly (of C + asm lines)
+
+== architectures (arch/*: lines of .c .h .S .rs) ==
+x86             472074   powerpc         438101   mips            290219
+arm             284508   arm64           183006   m68k            152197
+sparc           123035   s390            118556   sh               83078
+riscv            68984   parisc           63319   alpha            53491
+loongarch        49295   xtensa           32492   um               30664
+arc              26638   csky             13902   microblaze       13577
+openrisc         11300   hexagon          10022   nios2             9014
+21 architectures (arch/*/Kconfig)
+$ sh /work/examples/40-arch/scripts/subsys-size.sh /opt/linux
+subsystem (directories)                lines  sysc.
+syscall entry (x86, kernel/entry)       7161      0
+process mgmt (kernel/ w/o sched)      294116    155
+scheduler (kernel/sched)               78032     15
+memory management (mm)                230583     38
+VFS core (fs/*.c)                      88812    172
+file systems (fs/*/)                 1574183      8
+block layer (block)                    73746      2
+io_uring                               28428      3
+network stack (net)                  1309507     22
+IPC (ipc)                               9883     25
+security (security, kernel/bpf)       225950     10
+tracing (kernel/trace)                108638      0
+x86 architecture (arch/x86)           472074     24
+drivers (drivers, sound)            28126420      3
+(distinct SYSCALL_DEFINEn names; COMPAT_SYSCALL_DEFINE variants not counted)
+
+$ sh /work/examples/40-arch/scripts/page-sizes.sh /opt/linux | sed -n '1,24p'
+== supported base page sizes per architecture (/opt/linux) ==
+ARCH         PAGE_SIZE choices (PAGE_SHIFT)
+alpha        8K(13) 
+arc          4K(12) 8K(13) 16K(14) 
+arm          4K(12) 
+arm64        4K(12) 16K(14) 64K(16) 
+csky         4K(12) 
+hexagon      4K(12) 16K(14) 64K(16) 256K(18) 
+loongarch    4K(12) 16K(14) 64K(16) 
+m68k         4K(12) 8K(13) 
+microblaze   4K(12) 
+mips         4K(12) 8K(13) 16K(14) 32K(15) 64K(16) 
+nios2        4K(12) 
+openrisc     8K(13) 
+parisc       4K(12) 16K(14) 64K(16) 
+powerpc      4K(12) 16K(14) 64K(16) 256K(18) 
+riscv        4K(12) 
+s390         4K(12) 
+sh           4K(12) 8K(13) 16K(14) 64K(16) 
+sparc        4K(12) 8K(13) 
+um           4K(12) 
+x86          4K(12) 
+xtensa       4K(12) 
+
+
+######## VM 1: 7.3.8, 2 CPUs, 1 GiB ########
+======== IV.2 user mode and kernel mode ========
+$ sh /work/examples/40-arch/scripts/kmode-info.sh
+== CPU features (/proc/cpuinfo flags) ==
+  smep       yes
+  smap       yes
+  umip       yes
+  pti        no
+  pcid       yes
+  la57       no
+  ibt        no
+  user_shstk no
+  fred       no
+
+== vulnerabilities that drive the entry code ==
+  meltdown    Not affected
+  spectre_v1  Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+  spectre_v2  Mitigation: Enhanced / Automatic IBRS; IBPB: conditional; PBRSB-eIBRS: SW sequence; BHI: BHI_DIS_S
+
+== kernel configuration (/proc/config.gz) ==
+  CONFIG_X86_FRED=y
+  CONFIG_X86_KERNEL_IBT=y
+  CONFIG_RANDOMIZE_BASE=y
+  CONFIG_RANDOMIZE_MEMORY=y
+  CONFIG_MITIGATION_PAGE_TABLE_ISOLATION=y
+  CONFIG_SECCOMP_FILTER=y
+  CONFIG_RANDOMIZE_KSTACK_OFFSET=y
+  CONFIG_STRICT_KERNEL_RWX=y
+
+== the entry symbols (root view of /proc/kallsyms) ==
+  ffffffffaca00080 T entry_SYSCALL_64
+  ffffffffaca000b9 T entry_SYSCALL_64_after_hwframe
+  ffffffffaca01280 T asm_exc_page_fault
+  ffffffffacce1c00 t x64_sys_call
+  fffffffface8a270 T __x64_sys_getppid
+  ffffffffadf490b0 T do_syscall_64
+  ffffffffae000000 D __start_rodata
+  ffffffffae000220 D sys_call_table
+  ffffffffaef83000 T __end_rodata
+  (T/t = text, D = data; sys_call_table sits between __start_rodata and
+   __end_rodata: mapped read-only by CONFIG_STRICT_KERNEL_RWX after boot)
+
+== the same file read by an unprivileged user (kptr_restrict=0) ==
+  0000000000000000 T do_syscall_64
+  0000000000000000 D sys_call_table
+$ /work/examples/40-arch/bin/kmode
+  load from 0xffffffff81000000 (kernel text area)
+    -> SEGV, si_code=1 (SEGV_MAPERR), si_addr=0xffffffff81000000
+  cli  (clear interrupt flag, needs IOPL 3)
+    -> SEGV, si_code=128 (SI_KERNEL: #GP), si_addr=(nil)
+  hlt  (halt, ring 0 only)
+    -> SEGV, si_code=128 (SI_KERNEL: #GP), si_addr=(nil)
+  rdmsr 0x1b (ring 0 only)
+    -> SEGV, si_code=128 (SI_KERNEL: #GP), si_addr=(nil)
+  inb 0x80 without ioperm
+    -> SEGV, si_code=128 (SI_KERNEL: #GP), si_addr=(nil)
+  inb 0x80 with ioperm (root)
+    after ioperm(0x80): inb(0x80) = 0xff
+    -> no fault
+$ /work/examples/40-arch/bin/syscall_cost
+vDSO mapped at 0x7fa4af8e5000 (AT_SYSINFO_EHDR)
+function call                          2.3 ns/call
+syscall(SYS_getppid)                 778.3 ns/call
+clock_gettime() via vDSO              58.1 ns/call
+syscall(SYS_clock_gettime)          1056.1 ns/call
+
+======== IV.6 scheduler ========
+$ sh /work/examples/40-arch/scripts/sched-info.sh
+== kernel and preemption model ==
+uname -v: #1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026
+/sys/kernel/debug/sched/preempt: full (lazy)    (current mode in parentheses)
+/sys/kernel/realtime: absent (an -rt patch file, not in mainline)
+CONFIG_NO_HZ_COMMON=y CONFIG_NO_HZ_IDLE=y CONFIG_NO_HZ=y CONFIG_PREEMPT_BUILD=y CONFIG_PREEMPT_LAZY=y CONFIG_PREEMPT_COUNT=y CONFIG_PREEMPTION=y CONFIG_PREEMPT_DYNAMIC=y CONFIG_SCHED_CLASS_EXT=y CONFIG_PREEMPT_RCU=y CONFIG_HZ=1000 CONFIG_PREEMPT_NOTIFIERS=y CONFIG_PREEMPTIRQ_TRACEPOINTS=y 
+
+== scheduling classes, in priority order (linker order of vmlinux) ==
+  stop_sched_class
+  dl_sched_class
+  rt_sched_class
+  fair_sched_class
+  ext_sched_class
+  idle_sched_class
+
+== EEVDF / fair class knobs (/sys/kernel/debug/sched) ==
+  base_slice_ns      1400000
+  migration_cost_ns  500000
+  nr_migrate         32
+  tunable_scaling    1
+  features: PLACE_LAG PLACE_DEADLINE_INITIAL PLACE_REL_DEADLINE RUN_TO_PARITY PREEMPT_SHORT NO_NEXT_BUDDY PICK_BUDDY CACHE_HOT_BUDDY DELAY_DEQUEUE DELAY_ZERO NO_PARANOID_AVG WAKEUP_PREEMPTION HRTICK HRTICK_DL NONTASK_CAPACITY TTWU_QUEUE SIS_UTIL NO_WARN_DOUBLE_CLOCK NO_RT_PUSH_IPI NO_RT_RUNTIME_SHARE NO_LB_MIN ATTACH_AGE_LOAD WA_IDLE WA_WEIGHT WA_BIAS UTIL_EST NO_LATENCY_WARN NI_RANDOM NI_RATE 
+
+== nice -> weight table (sched_prio_to_weight[], /opt/linux/kernel/sched/core.c) ==
+  nice -20:  88761  nice -19:  71755  nice -18:  56483  nice -17:  46273  nice -16:  36291
+  nice -15:  29154  nice -14:  23254  nice -13:  18705  nice -12:  14949  nice -11:  11916
+  nice -10:   9548  nice  -9:   7620  nice  -8:   6100  nice  -7:   4904  nice  -6:   3906
+  nice  -5:   3121  nice  -4:   2501  nice  -3:   1991  nice  -2:   1586  nice  -1:   1277
+  nice   0:   1024  nice   1:    820  nice   2:    655  nice   3:    526  nice   4:    423
+  nice   5:    335  nice   6:    272  nice   7:    215  nice   8:    172  nice   9:    137
+  nice  10:    110  nice  11:     87  nice  12:     70  nice  13:     56  nice  14:     45
+  nice  15:     36  nice  16:     29  nice  17:     23  nice  18:     18  nice  19:     15
+
+== sched_ext (/sys/kernel/sched_ext) ==
+  state        disabled
+  switch_all   0
+  nr_rejected  0
+  enable_seq   0
+
+== policies of the tasks (ps cls: TS=other B=batch IDL=idle FF=fifo RR DLN EXT) ==
+  FF   4 threads
+  TS   68 threads
+  PID CLS RTPRIO  NI PRI COMMAND
+   20  FF     99   - 139 migration/0
+   24  FF     99   - 139 migration/1
+   42  FF     50   -  90 irq/9-acpi
+   46  FF     50   -  90 watchdogd
+
+== /proc/PID/sched of a CPU hog at nice 5 ==
+se.exec_start                                :         14679.773312
+se.vruntime                                  :          8867.801967
+se.sum_exec_runtime                          :          1133.384017
+se.nr_migrations                             :                    1
+nr_switches                                  :                  111
+nr_voluntary_switches                        :                   79
+nr_involuntary_switches                      :                   32
+se.load.weight                               :               343040
+policy                                       :                    0
+prio                                         :                  125
+se.slice                                     :              1400000
+$ /work/examples/40-arch/bin/sched_demo
+1. priority ranges (sched_get_priority_min/max)
+  SCHED_OTHER     0.. 0
+  SCHED_BATCH     0.. 0
+  SCHED_IDLE      0.. 0
+  SCHED_FIFO      1..99
+  SCHED_RR        1..99
+  SCHED_DEADLINE  0.. 0
+  SCHED_EXT       0.. 0
+2. nice values and CPU shares (EEVDF weights)
+  nice   0 vs nice   0 on CPU0 for 3 s: 1.49 s vs 1.49 s (ratio 1.00)
+  nice   0 vs nice   5 on CPU0 for 3 s: 2.25 s vs 0.73 s (ratio 3.08)
+  nice   0 vs nice  19 on CPU0 for 3 s: 2.94 s vs 0.04 s (ratio 73.50)
+  nice  -5 vs nice   0 on CPU0 for 3 s: 2.25 s vs 0.73 s (ratio 3.08)
+3. policy switches
+  now SCHED_BATCH    rt_priority  0
+  now SCHED_IDLE     rt_priority  0
+  now SCHED_FIFO     rt_priority 10
+  now SCHED_RR       rt_priority 50, RR timeslice 100 ms
+  SCHED_FIFO     prio 100: Invalid argument
+  now SCHED_OTHER    rt_priority  0
+4. SCHED_DEADLINE (2 ms every 10 ms)
+  SCHED_DEADLINE runtime 2000 us, deadline 10000 us, period 10000 us
+  DL_DYNAMIC: remaining runtime 1743 us, absolute deadline in 9699 us
+  busy loop for 2 s wall time used 0.39 s of CPU
+$ sh /work/examples/40-arch/scripts/scx-demo.sh /opt/linux/tools/sched_ext/build/bin/scx_simple
+before:
+  state=disabled switch_all=0 enable_seq=0
+while scx_simple runs:
+  state=enabled switch_all=1 enable_seq=1 root/ops=simple
+  a new CPU hog: policy 0, ext.enabled 1 (ps cls: TS)
+  init (pid 1): ext.enabled 1
+scx_simple output:
+  local=1 global=4
+  local=763 global=42
+  local=776 global=46
+  local=869 global=93
+  EXIT: unregistered from user space
+after:
+  state=disabled switch_all=0 enable_seq=1
+  dmesg: sched_ext: BPF scheduler "simple" enabled
+  dmesg: sched_ext: BPF scheduler "simple" disabled (unregistered from user space)
+$ sh /work/examples/40-arch/scripts/cyclictest.sh 5000
+available: full (lazy) 
+echo none > /sys/kernel/debug/sched/preempt: rejected (only full/lazy on x86 since 7.0)
+echo voluntary > /sys/kernel/debug/sched/preempt: rejected (only full/lazy on x86 since 7.0)
+== preempt=lazy (full (lazy) ), stress-ng --cpu 2 --vm 1 in background ==
+  Min Latencies: 00001
+  Avg Latencies: 00079
+  Max Latencies: 19017
+  Histogram Overflows: 00042
+== preempt=full ((full) lazy ), stress-ng --cpu 2 --vm 1 in background ==
+  Min Latencies: 00005
+  Avg Latencies: 00161
+  Max Latencies: 26065
+  Histogram Overflows: 00089
+== preempt=lazy (full (lazy) ), stress-ng --cpu 2 --vm 1 in background ==
+  Min Latencies: 00002
+  Avg Latencies: 00195
+  Max Latencies: 12308
+  Histogram Overflows: 00180
+== preempt=full ((full) lazy ), stress-ng --cpu 2 --vm 1 in background ==
+  Min Latencies: 00001
+  Avg Latencies: 00152
+  Max Latencies: 09101
+  Histogram Overflows: 00108
+
+======== IV.7 wait queues ========
+$ insmod /work/examples/40-arch/waitq/waitq.ko
+$ ls -l /dev/waitq /dev/waitq_manual
+crw-rw-rw- 1 root root 10, 259 Dec  8 07:47 /dev/waitq
+crw-rw-rw- 1 root root 10, 260 Dec  8 07:47 /dev/waitq_manual
+$ /work/examples/40-arch/bin/wq_test
+[/dev/waitq] blocking read, writer after 300 ms
+  parent: reader 244 is in state 'S', wchan=waitq_read.cold
+  parent: write("hello")
+  child : read() = 5 "hello" after 301 ms
+[/dev/waitq_manual] blocking read, writer after 300 ms
+  parent: reader 248 is in state 'S', wchan=waitq_manual_read
+  parent: write("hello")
+  child : read() = 5 "hello" after 301 ms
+[/dev/waitq] SIGUSR1 after 200 ms, handler without SA_RESTART
+  child : read() = -1, errno=EINTR after 200 ms
+[/dev/waitq_manual] SIGUSR1 after 200 ms, handler with SA_RESTART
+  parent: reader 250 is in state 'S', wchan=waitq_manual_read
+  parent: write("again")
+  child : read() = 5 "again" after 302 ms
+[/dev/waitq] poll()
+  poll(timeout=100) = 0 after 100 ms (no data)
+  O_NONBLOCK read() = -1, errno=EAGAIN
+  poll(timeout=2000) = 1 revents=POLLIN after 151 ms
+  read() = 6 "polled"
+$ rmmod waitq
+waitq: loading out-of-tree module taints kernel.
+waitq: /dev/waitq and /dev/waitq_manual ready
+waitq: pid 244 (wq_test) goes to sleep
+waitq: pid 243 wrote 5 bytes, sleepers: yes
+waitq: pid 244 woken up, condition true
+waitq: pid 243 wrote 5 bytes, sleepers: yes
+waitq: pid 249 (wq_test) goes to sleep
+waitq: pid 243 wrote 5 bytes, sleepers: yes
+waitq: pid 251 wrote 6 bytes, sleepers: yes
+waitq: unloaded
+
+======== IV.8 memory ========
+$ sh /work/examples/40-arch/scripts/page-sizes.sh | sed -n '/running system/,$p'
+== running system ==
+getconf PAGESIZE: 4096
+HugePages_Total:       0
+Hugepagesize:       2048 kB
+huge page sizes: 1048576kB 2048kB 
+THP: not configured in this kernel (CONFIG_TRANSPARENT_HUGEPAGE=n)
+$ sh /work/examples/40-arch/scripts/meminfo-decode.sh
+== zones (/proc/zoneinfo), sizes in MiB ==
+zone       spanned   present   managed      free  watermarks min/low/high (pages)
+DMA           16.0      15.6      15.0      15.0  15/18/21
+DMA32       1007.9    1007.9     928.6     783.3  964/1205/1446
+Normal         0.0       0.0       0.0       0.0  0/0/0
+Movable        0.0       0.0       0.0       0.0  32/32/32
+Device         0.0       0.0       0.0       0.0  0/0/0
+
+== buddy allocator (/proc/buddyinfo): free blocks per order ==
+DMA     orders 0..10: 0 0 0 0 0 0 0 0 1 1 3
+        free 15.0 MiB, largest free block: order 10 = 4096 KiB
+DMA32   orders 0..10: 655 143 142 96 62 56 58 32 29 12 170
+        free 783.3 MiB, largest free block: order 10 = 4096 KiB
+
+== top 10 slab caches by memory (/proc/slabinfo) ==
+kmalloc-4k                      12488 objs x  4096 B =  49952.0 KiB
+inode_cache                      2220 objs x  1072 B =   2324.1 KiB
+dentry                           7163 objs x   312 B =   2182.5 KiB
+kernfs_node_cache               11684 objs x   176 B =   2008.2 KiB
+v9fs_inode_cache                 1464 objs x  1352 B =   1932.9 KiB
+ovl_inode                        1482 objs x  1256 B =   1817.8 KiB
+kmalloc-96                      18018 objs x    96 B =   1689.2 KiB
+shmem_inode_cache                 621 objs x  1376 B =    834.5 KiB
+kmalloc-2k                        400 objs x  2048 B =    800.0 KiB
+proc_inode_cache                  672 objs x  1144 B =    750.8 KiB
+
+== kmalloc size classes (name, object size, objects in use / allocated) ==
+kmalloc-8           8 B     1320 / 1536
+kmalloc-16         16 B     1380 / 1536
+kmalloc-32         32 B     3960 / 3968
+kmalloc-64         64 B     3071 / 4032
+kmalloc-96         96 B    18000 / 18018
+kmalloc-128       128 B      967 / 992
+kmalloc-192       192 B      839 / 840
+kmalloc-256       256 B     1472 / 1472
+kmalloc-512       512 B     1259 / 1264
+kmalloc-1k       1024 B      324 / 336
+kmalloc-2k       2048 B      396 / 400
+kmalloc-4k       4096 B    12484 / 12488
+kmalloc-8k       8192 B       16 / 16
+
+== /sys/kernel/slab: caches merged into a shared cache (aliases) ==
+129 real caches, 157 names that are aliases (slab merging)
+kmalloc-64   object_size    64 slab order 0 objs_per_slab 64
+kmalloc-1k   object_size  1024 slab order 2 objs_per_slab 16
+kmalloc-8k   object_size  8192 slab order 3 objs_per_slab 4
+
+== /proc/meminfo (kernel-side lines) ==
+MemTotal:         966236 kB
+MemFree:          818964 kB
+MemAvailable:     825300 kB
+Buffers:               0 kB
+Cached:            16048 kB
+AnonPages:          2688 kB
+Shmem:               324 kB
+Slab:              92352 kB
+SReclaimable:      10228 kB
+SUnreclaim:        82124 kB
+KernelStack:        1224 kB
+PageTables:          696 kB
+SecPageTables:         0 kB
+VmallocTotal:   34359738367 kB
+VmallocUsed:        3496 kB
+Percpu:              488 kB
+DirectMap4k:       28544 kB
+DirectMap2M:     1019904 kB
+DirectMap1G:           0 kB
+
+== vmalloc users (/proc/vmallocinfo), top 8 callers by size ==
+execmem_alloc                       1 areas    2052.0 KiB
+pcpu_get_vm_areas                   1 areas    2048.0 KiB
+kernel_clone                       79 areas    1580.0 KiB
+unpurged                           62 areas    1240.0 KiB
+vp_modern_map_capability           32 areas     256.0 KiB
+pcpu_create_chunk                   3 areas      88.0 KiB
+__pci_enable_msix_range             8 areas      64.0 KiB
+zisofs_init                         1 areas      48.0 KiB
+$ insmod /work/examples/40-arch/memalloc/memalloc.ko
+== x86-64 kernel virtual layout (this boot, KASLR) ==
+  paging levels          : 4 (la57 off: P4D folded)
+  PAGE_SIZE=4096 PAGE_SHIFT=12 PTRS_PER_PTE=512 PTRS_PER_PMD=512
+  PAGE_OFFSET  (direct map) = ffff8aef00000000
+  VMALLOC_START             = ffffd32480000000
+  VMEMMAP_START (struct page[]) = fffffab7c0000000
+  __START_KERNEL_map        = ffffffff80000000
+  MODULES_VADDR             = ffffffffc0000000
+  this function (module text)= ffffffffc0600010
+== kmalloc(): requested size -> ksize() (size class) ==
+  kmalloc(     1) -> ksize      8 at ffff8aef05b6f5c8
+  kmalloc(     8) -> ksize      8 at ffff8aef05b6f5c8
+  kmalloc(    24) -> ksize     32 at ffff8aef074e21e0
+  kmalloc(   100) -> ksize    128 at ffff8aef07380800
+  kmalloc(   192) -> ksize    192 at ffff8aef074ee180
+  kmalloc(   193) -> ksize    256 at ffff8aef0739f200
+  kmalloc(  1000) -> ksize   1024 at ffff8aef073d3400
+  kmalloc(  1024) -> ksize   1024 at ffff8aef073d3400
+  kmalloc(  1025) -> ksize   2048 at ffff8aef071b7000
+  kmalloc(  3000) -> ksize   4096 at ffff8aef07408000
+  kmalloc(  5000) -> ksize   8192 at ffff8aef07354000
+  kmalloc(  8192) -> ksize   8192 at ffff8aef07354000
+  kmalloc(  9000) -> ksize  16384 at ffff8aef084f4000 (page allocator)
+  kmalloc(100000) -> ksize 131072 at ffff8aef087e0000 (page allocator)
+  KMALLOC_MAX_CACHE_SIZE=8192 KMALLOC_MAX_SIZE=4194304
+  kmalloc(8388608, __GFP_NOWARN) -> 0000000000000000 (too big)
+== kzalloc_obj(), GFP_DMA, GFP_ATOMIC ==
+  kzalloc_obj(struct memalloc_obj): 48 bytes, ksize 64
+  kzalloc_obj            virt=ffff8aef075f4bc0 phys=0x00000000075f4bc0 pfn=0x75f4 zone=DMA32
+  kmalloc GFP_DMA        virt=ffff8aef00100ec0 phys=0x0000000000100ec0 pfn=0x100 zone=DMA
+  kmalloc GFP_ATOMIC     virt=ffff8aef07380800 phys=0x0000000007380800 pfn=0x7380 zone=DMA32
+== page allocator (buddy) ==
+  __get_free_pages(o=2)  virt=ffff8aef084f4000 phys=0x00000000084f4000 pfn=0x84f4 zone=DMA32
+  get_zeroed_page: first byte 0
+  alloc_pages(DMA32,o=3) virt=ffff8aef077e8000 phys=0x00000000077e8000 pfn=0x77e8 zone=DMA32
+  folio_alloc(o=2): order 2, 16384 bytes, 4 pages
+  folio_address          virt=ffff8aef0778c000 phys=0x000000000778c000 pfn=0x778c zone=DMA32
+== vmalloc / kvmalloc ==
+  vmalloc(1 MiB) = ffffd32480585000 is_vmalloc_addr=1
+    page 0 -> pfn 0x8600
+    page 1 -> pfn 0x8601
+    page 2 -> pfn 0x8602
+    page 3 -> pfn 0x8603
+  kvmalloc(4 KiB) = ffff8aef07408000 is_vmalloc_addr=0 (kmalloc)
+  kvmalloc(8 MiB) = ffffd32480800000 is_vmalloc_addr=1 (vmalloc fallback)
+== scoped API: memalloc_noio_save() ==
+  GFP_KERNEL outside scope: GFP_KERNEL
+  GFP_KERNEL inside  scope: GFP_NOIO
+== devm_kzalloc on faux device memalloc-demo: ffff8aef073d3438 (freed with the device) ==
+== kmem_cache "memalloc_obj": object 48 bytes ==
+  obj 0 at ffff8aef075f4bc0 (stride 0)
+  obj 1 at ffff8aef073b0200 (stride -2378176)
+  obj 2 at ffff8aef07522080 (stride 1515136)
+$ ls -l /sys/kernel/slab/memalloc_obj
+lrwxrwxrwx 1 root root 0 Dec  8 07:48 /sys/kernel/slab/memalloc_obj -> :0000064
+$ grep -E '^(# name|memalloc_obj|kmalloc-64 )' /proc/slabinfo || true
+# name            <active_objs> <num_objs> <objsize> <objperslab> <pagesperslab> : tunables <limit> <batchcount> <sharedfactor> : slabdata <active_slabs> <num_slabs> <sharedavail>
+kmalloc-64          3071   4032     64   64    1 : tunables    0    0    0 : slabdata     63     63      0
+$ rmmod memalloc
+memalloc: cache destroyed, unloaded
+$ grep -E 'HPET|IOAPIC|Kernel (code|data)' /proc/iomem
+  0ae00000-0c3696c7 : Kernel code
+  0d400000-0d7fdaff : Kernel data
+fec00000-fec003ff : IOAPIC 0
+fed00000-fed003ff : HPET 0
+$ insmod /work/examples/40-arch/iomap/iomap.ko
+iomap: request_mem_region(0xfed00000, 0x400) = granted
+iomap: ioremap(0xfed00000) = ffffd324801ad000
+iomap: CAP: rev 1, 3 timers, 64-bit counter, vendor 0x8086
+iomap: period 10000000 fs -> 100000000 Hz, CFG enable=1 legacy=1
+iomap: memcpy_fromio first 16 bytes: 01 a2 86 80 80 96 98 00 00 00 00 00 00 00 00 00
+iomap: counter 2846906648 -> 2847010442 (+103794 ticks in 1051642 ns, ~98697085 Hz)
+$ rmmod iomap
+$ insmod /work/examples/40-arch/mmapdrv/mmapdrv.ko
+$ /work/examples/40-arch/bin/mmap_test
+== /dev/mmap_remap ==
+  mmap() = 0x7feca53f5000 (4 pages)
+  maps   : 7feca53f5000-7feca53f9000 rw-s 00000000 00:09 266                        /dev/mmap_remap
+  smaps  : Rss:                   0 kB
+  smaps  : VmFlags: rd wr sh mr mw me ms pf io de dd 
+  page 0: "mmap_remap: page 0, pfn 0x7668"
+  page 1: "mmap_remap: page 1, pfn 0x7669"
+  page 2: "mmap_remap: page 2, pfn 0x766a"
+  page 3: "mmap_remap: page 3, pfn 0x766b"
+  read() at offset 4160: "user space wrote this through the mapping"
+  maps   : 7feca53f5000-7feca53f9000 rw-s 00000000 00:09 266                        /dev/mmap_remap
+  smaps  : Rss:                   0 kB
+  smaps  : VmFlags: rd wr sh mr mw me ms pf io de dd 
+  mmap(5 pages) = EINVAL
+== /dev/mmap_fault ==
+  mmap() = 0x7feca53f5000 (4 pages)
+  maps   : 7feca53f5000-7feca53f9000 rw-s 00000000 00:09 267                        /dev/mmap_fault
+  smaps  : Rss:                   0 kB
+  smaps  : VmFlags: rd wr sh mr mw me ms de dd 
+  page 0: "mmap_fault: page 0, pfn 0x75e0"
+  page 1: "mmap_fault: page 1, pfn 0x75e1"
+  page 2: "mmap_fault: page 2, pfn 0x75e2"
+  page 3: "mmap_fault: page 3, pfn 0x75e3"
+  read() at offset 4160: "user space wrote this through the mapping"
+  maps   : 7feca53f5000-7feca53f9000 rw-s 00000000 00:09 267                        /dev/mmap_fault
+  smaps  : Rss:                  16 kB
+  smaps  : VmFlags: rd wr sh mr mw me ms de dd 
+  mmap(5 pages) = EINVAL
+== /dev/mmap_prepare ==
+  mmap() = 0x7feca53f5000 (4 pages)
+  maps   : 7feca53f5000-7feca53f9000 rw-s 00000000 00:09 268                        /dev/mmap_prepare
+  smaps  : Rss:                  16 kB
+  smaps  : VmFlags: rd wr sh mr mw me ms mm 
+  page 0: "mmap_prepare: page 0, pfn 0x7508"
+  page 1: "mmap_prepare: page 1, pfn 0x7502"
+  page 2: "mmap_prepare: page 2, pfn 0x76dc"
+  page 3: "mmap_prepare: page 3, pfn 0x75b0"
+  read() at offset 4160: "user space wrote this through the mapping"
+  maps   : 7feca53f5000-7feca53f9000 rw-s 00000000 00:09 268                        /dev/mmap_prepare
+  smaps  : Rss:                  16 kB
+  smaps  : VmFlags: rd wr sh mr mw me ms mm 
+  mmap(5 pages) = EINVAL
+$ rmmod mmapdrv
+mmapdrv: 3 devices, 16384 bytes each
+mmapdrv: remap_pfn_range(0x7feca53f5000, pfn 0x7668, 16384 bytes)
+mmapdrv: fault-based mmap of 16384 bytes, nothing mapped yet
+mmapdrv: fault at 0x7feca53f5000 (pgoff 0) -> pfn 0x75e0
+mmapdrv: fault at 0x7feca53f6000 (pgoff 1) -> pfn 0x75e1
+mmapdrv: fault at 0x7feca53f7000 (pgoff 2) -> pfn 0x75e2
+mmapdrv: fault at 0x7feca53f8000 (pgoff 3) -> pfn 0x75e3
+mmapdrv: mmap_prepare [0x7feca53f5000-0x7feca53f9000), core will insert 4 pages
+mmapdrv: 4 faults served by /dev/mmap_fault
+$ cat /proc/self/maps
+55df8adea000-55df8adec000 r--p 00000000 00:2d 47247239                   /usr/bin/cat
+55df8adec000-55df8adf2000 r-xp 00002000 00:2d 47247239                   /usr/bin/cat
+55df8adf2000-55df8adf5000 r--p 00008000 00:2d 47247239                   /usr/bin/cat
+55df8adf5000-55df8adf6000 r--p 0000a000 00:2d 47247239                   /usr/bin/cat
+55df8adf6000-55df8adf7000 rw-p 0000b000 00:2d 47247239                   /usr/bin/cat
+55dfaf7b3000-55dfaf7d4000 rw-p 00000000 00:00 0                          [heap]
+7f5d82267000-7f5d822ac000 rw-p 00000000 00:00 0 
+7f5d822ac000-7f5d822d4000 r--p 00000000 00:2d 47248437                   /usr/lib/x86_64-linux-gnu/libc.so.6
+7f5d822d4000-7f5d82437000 r-xp 00028000 00:2d 47248437                   /usr/lib/x86_64-linux-gnu/libc.so.6
+7f5d82437000-7f5d8248d000 r--p 0018b000 00:2d 47248437                   /usr/lib/x86_64-linux-gnu/libc.so.6
+7f5d8248d000-7f5d82491000 r--p 001e0000 00:2d 47248437                   /usr/lib/x86_64-linux-gnu/libc.so.6
+7f5d82491000-7f5d82493000 rw-p 001e4000 00:2d 47248437                   /usr/lib/x86_64-linux-gnu/libc.so.6
+7f5d82493000-7f5d824a0000 rw-p 00000000 00:00 0 
+7f5d824a5000-7f5d824a7000 rw-p 00000000 00:00 0 
+7f5d824a7000-7f5d824ab000 r--p 00000000 00:00 0                          [vvar]
+7f5d824ab000-7f5d824ad000 r--p 00000000 00:00 0                          [vvar_vclock]
+7f5d824ad000-7f5d824af000 r-xp 00000000 00:00 0                          [vdso]
+7f5d824af000-7f5d824b0000 r--p 00000000 00:2d 47248397                   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7f5d824b0000-7f5d824d8000 r-xp 00001000 00:2d 47248397                   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7f5d824d8000-7f5d824e3000 r--p 00029000 00:2d 47248397                   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7f5d824e3000-7f5d824e5000 r--p 00034000 00:2d 47248397                   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7f5d824e5000-7f5d824e6000 rw-p 00036000 00:2d 47248397                   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7f5d824e6000-7f5d824e7000 rw-p 00000000 00:00 0 
+7fff69a0c000-7fff69a2d000 rw-p 00000000 00:00 0                          [stack]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]
+$ grep -E '^(Rss|Pss|Shared_Clean|Private_Dirty|Anonymous):' /proc/self/smaps_rollup
+Rss:                1676 kB
+Pss:                 710 kB
+Shared_Clean:       1196 kB
+Private_Dirty:       164 kB
+Anonymous:           164 kB
+
+======== IV.5 VFS ========
+$ awk '{printf "%-6s %-15s", (NF == 2 ? $1 : ""), $NF}
+     NR % 4 == 0 {print ""} END {print ""}' /proc/filesystems
+nodev  sysfs          nodev  tmpfs          nodev  proc           nodev  cgroup         
+nodev  cgroup2        nodev  devtmpfs       nodev  binfmt_misc    nodev  configfs       
+nodev  debugfs        nodev  tracefs        nodev  sockfs         nodev  bpf            
+nodev  pipefs         nodev  ramfs          nodev  hugetlbfs      nodev  devpts         
+       squashfs              iso9660               fuseblk        nodev  fuse           
+nodev  fusectl        nodev  virtiofs       nodev  overlay        nodev  9p             
+nodev  mqueue         
+$ insmod /work/examples/40-arch/hellofs/hellofs.ko
+$ grep hellofs /proc/filesystems
+nodev	hellofs
+$ mkdir -p /tmp/h1 /tmp/h2
+$ mount -t hellofs -o greeting=Bonjour none /tmp/h1
+$ ls -lai /tmp/h1
+total 0
+1 drwxr-xr-x 2 root root   0 Dec  8 07:48 .
+2 drwxrwxrwt 1 root root 220 Dec  8 07:48 ..
+3 -rw-r--r-- 1 root root   0 Dec  8 07:48 counter
+2 -r--r--r-- 1 root root   0 Dec  8 07:48 hello
+4 -r--r--r-- 1 root root   0 Dec  8 07:48 vfs
+$ cat /tmp/h1/hello
+Bonjour from hellofs
+$ cat /tmp/h1/counter; cat /tmp/h1/counter
+1
+2
+$ echo 41 > /tmp/h1/counter; cat /tmp/h1/counter
+42
+$ cat /tmp/h1/vfs
+file  : f_mode=0x40a800d f_flags=0100000 f_count=1
+dentry: name=vfs parent=/ d_count=2
+inode : i_ino=4 i_mode=0100444 i_nlink=1 i_size=0
+sb    : s_type=hellofs s_id=hellofs s_magic=0x48454c4f s_blocksize=4096
+mount : mnt_flags=0x20 mnt_root=/
+caller: pid=460 comm=cat
+$ stat -f -c 'type=%T (%t) bsize=%s' /tmp/h1
+type=UNKNOWN (0x48454c4f) (48454c4f) bsize=4096
+$ grep hellofs /proc/self/mountinfo
+75 58 0:63 / /tmp/h1 rw,relatime - hellofs none rw
+$ mount -t hellofs -o colour=blue none /tmp/h2 || echo exit status $?
+mount: /tmp/h2: fsconfig() failed: hellofs: Unknown parameter 'colour'.
+       dmesg(1) may have more information after failed mount system call.
+exit status 32
+$ /work/examples/40-arch/bin/newmount /tmp/h2
+fsopen("hellofs") = 6
+fsconfig(colour=blue) = -1 EINVAL
+  kernel log: "e hellofs: Unknown parameter 'colour'"
+fsconfig(greeting=Salut), fsconfig(CMD_CREATE): ok
+fsmount() = 7 (detached mount, not in any namespace yet)
+openat(mfd, "hello"): Salut from hellofs
+move_mount() -> attached on /tmp/h2
+$ cat /tmp/h2/hello
+Salut from hellofs
+$ findmnt -t hellofs
+TARGET  SOURCE FSTYPE  OPTIONS
+/tmp/h1 none   hellofs rw,relatime
+/tmp/h2 none   hellofs rw,nodev,noexec,relatime
+$ rmmod hellofs || echo 'rmmod refused: file system still mounted'
+rmmod: ERROR: Module hellofs is in use
+rmmod refused: file system still mounted
+$ umount /tmp/h1 /tmp/h2
+$ rmmod hellofs
+hellofs: registered
+hellofs: kill_sb hellofs, counter was 42
+hellofs: kill_sb hellofs, counter was 0
+hellofs: unregistered
+
+======== IV.9 system calls ========
+$ sh /work/examples/40-arch/scripts/syscall-trace.sh
+== 1. syscall_64.tbl: 422 entries, highest number 547 ==
+  0	common	read			sys_read
+  110	common	getppid			sys_getppid
+  257	common	openat			sys_openat
+  435	common	clone3			sys_clone3
+  437	common	openat2			sys_openat2
+  472	common	fchroot			sys_fchroot
+
+== 2. strace -f of 'su -s /bin/true nobody' (login-like sequence) ==
+  execve("/bin/su", ["su", "-s", "/bin/true", "nobody"], 0x7ffc0758f570 /* 7 vars */) = 0
+  openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 6
+  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f3f99feca90) = 484
+  setuid(0)                         = 0
+  execve("/usr/sbin/unix_chkpwd", ["/usr/sbin/unix_chkpwd", "nobody", "chkexpiry"], 0x7f3f99cdd018 /* 0 vars */) = 0
+  openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 3
+  openat(AT_FDCWD, "/etc/shadow", O_RDONLY|O_CLOEXEC) = 3
+  openat(AT_FDCWD, "/proc/sys/kernel/ngroups_max", O_RDONLY|O_CLOEXEC) = 6
+  openat(AT_FDCWD, "/etc/group", O_RDONLY|O_CLOEXEC) = 6
+  setgroups(1, [65534])             = 0
+  openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 6
+  openat(AT_FDCWD, "/etc/group", O_RDONLY|O_CLOEXEC) = 6
+  openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 6
+  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f3f99feca90) = 488
+  setgid(65534)                     = 0
+  setuid(65534)                     = 0
+  execve("/bin/true", ["true"], 0x563007a4b100 /* 11 vars */) = 0
+  openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 6
+  syscalls made by 'ls /' (strace -c, top 8):
+    mmap             23 calls
+    close            9 calls
+    fstat            8 calls
+    openat           7 calls
+    mprotect         6 calls
+    read             6 calls
+    prctl            4 calls
+    brk              3 calls
+
+== 3. tracepoint syscalls:sys_enter_openat, filter comm == "cat" ==
+  cat-505 sys_openat(dfd: 4294967196, filename: 139853255176882 "/etc/ld.so.cache", flags: O_RDONLY|O_CLOEXEC)
+  cat-505 sys_openat(dfd: 4294967196, filename: 139853254961104 "/lib/x86_64-linux-gnu/libc.so.6", flags: O_RDONLY|O_CLOEXEC)
+  cat-505 sys_openat(dfd: 18446744073709551516, filename: 140727741947698 "/proc/sys/kernel/ostype", flags: O_RDONLY)
+
+== 4. kprobe events: do_sys_openat2 entry (args) and return ==
+  cat-508 open: (do_sys_openat2+0x0/0xe0) dfd=-100 name="/etc/ld.so.cache"
+  cat-508 open_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) ret=6
+  cat-508 open: (do_sys_openat2+0x0/0xe0) dfd=-100 name="/lib/x86_64-linux-gnu/libc.so.6"
+  cat-508 open_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) ret=6
+  cat-508 open: (do_sys_openat2+0x0/0xe0) dfd=-100 name="/proc/sys/kernel/ostype"
+  cat-508 open_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) ret=6
+  cat-508 open: (do_sys_openat2+0x0/0xe0) dfd=-100 name="/nonexistent"
+  cat-508 open_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) ret=-2
+
+== 5. function_graph of __x64_sys_openat in 'cat' (depth 3) ==
+   0)               |  mutex_unlock() {
+   0)   0.805 us    |    __mutex_unlock_slowpath();
+   0)   2.803 us    |  }
+   0)               |  __x64_sys_openat() {
+   0)               |    do_sys_openat2() {
+   0)   1.896 us    |      getname_flags();
+   0)   0.716 us    |      get_unused_fd_flags();
+   0) + 11.570 us   |      do_file_open();
+   0)   0.527 us    |      fd_install();
+   0)   0.534 us    |      putname();
+   0) + 17.156 us   |    }
+   0) + 17.732 us   |  }
+   1)               |  __x64_sys_openat() {
+   1)               |    do_sys_openat2() {
+   1)   2.237 us    |      getname_flags();
+   1)   1.443 us    |      get_unused_fd_flags();
+   1) # 1022.631 us |      do_file_open();
+   1)   1.168 us    |      fd_install();
+   1)   1.080 us    |      putname();
+   1) # 1033.724 us |    }
+   1) # 1036.463 us |  }
+   1)               |  __x64_sys_openat() {
+   1)               |    do_sys_openat2() {
+   1)   2.535 us    |      getname_flags();
+
+== 6. bpftrace: openat() of 'cat' through the syscall tracepoint ==
+  cat openat(/etc/ld.so.cache)
+  cat openat(/lib/x86_64-linux-gnu/libc.so.6)
+  cat openat(/proc/sys/kernel/ostype)
+  syscalls per name for 'ls /' (raw_syscalls + ksym of the table):
+    9   mmap           23
+    3   close          9
+    5   fstat          8
+    257 openat         7
+    0   read           6
+    10  mprotect       6
+$ insmod /work/examples/40-arch/sckprobe/sckprobe.ko comm=cat
+$ cat /proc/sys/kernel/ostype /nonexistent || true
+Linux
+cat: /nonexistent: No such file or directory
+$ grep do_sys_openat2 /sys/kernel/debug/kprobes/list
+ffffffffad284400  r  do_sys_openat2+0x0    [FTRACE]
+ffffffffad284400  k  do_sys_openat2+0x0    [FTRACE]
+$ rmmod sckprobe
+sckprobe: kprobe at do_sys_openat2+0x0/0xe0 (ffffffffad284400), filtering comm=cat
+sckprobe: cat[583] open("/etc/ld.so.cache") dfd=-100
+sckprobe: cat[583] open returned 6
+sckprobe: cat[583] open("/lib/x86_64-linux-gnu/libc.so.6") dfd=-100
+sckprobe: cat[583] open returned 6
+sckprobe: cat[583] open("/proc/sys/kernel/ostype") dfd=-100
+sckprobe: cat[583] open returned 6
+sckprobe: cat[583] open("/nonexistent") dfd=-100
+sckprobe: cat[583] open returned -2
+sckprobe: 56 calls of do_sys_openat2 seen, 0 kretprobe misses
+
+======== kernel log check ========
+kernel log: no WARNING/BUG/lockdep/KFENCE/UBSAN report
+
+######## VM 2: same kernel with 6 GiB of RAM: the zones ########
+== zones (/proc/zoneinfo), sizes in MiB ==
+zone       spanned   present   managed      free  watermarks min/low/high (pages)
+DMA           16.0      15.6      15.0      15.0  6/9/12
+DMA32       4080.0    3055.9    2991.9    2991.6  1245/2010/2775
+Normal      3072.0    3072.0    2901.5    2754.3  1206/1947/2688
+Movable        0.0       0.0       0.0       0.0  32/32/32
+Device         0.0       0.0       0.0       0.0  0/0/0
+
+######## VM 3 and 4: preempt= on the kernel command line ########
+$ vng --run /opt/linux --append preempt=full ...
+preempt=full
+Dynamic Preempt: full
+(full) lazy 
+$ vng --run /opt/linux --append preempt=none ...
+preempt=none
+Dynamic Preempt: unsupported mode: none
+Dynamic Preempt: lazy
+full (lazy) 

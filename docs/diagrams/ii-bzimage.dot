@@ -1,0 +1,17 @@
+// ii-bzimage.dot - anatomy of an x86 bzImage in 7.3 (KDT2010 slide 58, updated)
+digraph bzimage {
+  rankdir=TB; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  vml  [label="vmlinux (ELF, with symbols)"];
+  smap [label="System.map", fillcolor="#ffffff"];
+  bin  [label="vmlinux.bin\nobjcopy -R .comment -S"];
+  z    [label="vmlinux.bin.zst / .gz / .xz ...\n(+ relocations for KASLR)"];
+  pig  [label="piggy.o (payload in .rodata..compressed)"];
+  cmp  [label="arch/x86/boot/compressed/vmlinux\nhead_64.S + misc.c (decompressor)\n+ EFI stub (libstub)"];
+  setup[label="setup.bin\nheader.S (boot protocol header,\nPE/COFF header) + real-mode setup code"];
+  bz   [label="bzImage = setup.bin + vmlinux.bin (of compressed/)\nbuilt by arch/x86/boot/tools/build", fillcolor="#dfe9d8", color="#4f7a3a"];
+  vml -> smap [label="nm (mksysmap)"];
+  vml -> bin -> z -> pig -> cmp -> bz;
+  setup -> bz;
+}

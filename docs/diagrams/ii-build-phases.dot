@@ -1,0 +1,16 @@
+// ii-build-phases.dot - the phases of producing a kernel (KDT2010 slide 31, updated)
+digraph phases {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  get  [label="Get sources\ntarball / git / distro"];
+  ver  [label="Verify\nsha256sums.asc + gpg\nsigned git tags"];
+  pat  [label="Patch\npatch, quilt, git am, b4"];
+  cfg  [label="Configure\nKconfig -> .config\n(defconfig, fragments)"];
+  bld  [label="Build\nKbuild: vmlinux, bzImage/Image,\nmodules, dtbs"];
+  ana  [label="Inspect outputs\nfile, readelf, System.map"];
+  ins  [label="Install / package\nmake install, modules_install,\nbindeb-pkg, rpm-pkg"];
+  run  [label="Boot and test\nQEMU, bisect, report", fillcolor="#dfe9d8", color="#4f7a3a"];
+  get -> ver -> pat -> cfg -> bld -> ana -> ins -> run;
+  run -> pat [style=dashed, label="fix / bisect"];
+}

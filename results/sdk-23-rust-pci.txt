@@ -1,0 +1,52 @@
+### 23-rust-pci: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/23-rust-pci KDIR=/opt/linux
+built: 23-rust-pci/sdk_rust_pci.ko (974552 bytes)
+
+### 23-rust-pci: test in the VM (default)
+$ lab/vm.sh -q "-device edu" -a "" sh 23-rust-pci/test.sh
+### sdk_rust_pci: test on 7.3.8, 2 CPU(s)
+edu device at 0000:00:0b.0
+
+======== the module: a Rust object file linked against the kernel crate ========
+$ modinfo ./23-rust-pci/sdk_rust_pci.ko | grep -E '^(name|alias|description|license|vermagic)'
+description:    SDK template: Rust PCI driver for the QEMU edu device
+license:        GPL
+alias:          pci:v*d*sv*sd*bc00scFFi00*
+name:           sdk_rust_pci
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+$ grep -c 'CONFIG_RUST=y' /proc/config.gz 2>/dev/null || zcat /proc/config.gz | grep '^CONFIG_RUST='
+0
+CONFIG_RUST=y
+
+======== load: probe, factorials and DMA round trip run in probe() ========
+$ insmod ./23-rust-pci/sdk_rust_pci.ko
+$ ls /sys/bus/pci/drivers/sdk_rust_pci/ | grep 0000
+0000:00:0b.0
+$ lspci -k -s 0000:00:0b.0 | grep -E 'driver|modules'
+	Kernel driver in use: sdk_rust_pci
+$ grep sdk_rust_pci /proc/iomem | sed 's/^ *//'
+fea00000-feafffff : sdk_rust_pci
+
+======== unbind, bind, unload ========
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers/sdk_rust_pci/unbind
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers/sdk_rust_pci/bind
+$ rmmod sdk_rust_pci
+check: BAR released: ok
+
+======== kernel log (dmesg | grep -E 'sdk_rust_pci') ========
+[    3.314992] sdk_rust_pci: loading out-of-tree module taints kernel.
+[    3.325428] sdk_rust_pci 0000:00:0b.0: edu v1.0 (rev 0x10), coherent buffer at 0x861f000
+[    3.325517] sdk_rust_pci 0000:00:0b.0: 5! = 120
+[    3.325585] sdk_rust_pci 0000:00:0b.0: 10! = 3628800
+[    3.325646] sdk_rust_pci 0000:00:0b.0: 12! = 479001600
+[    3.525419] sdk_rust_pci 0000:00:0b.0: DMA round trip of 2048 bytes: ok
+[    3.739688] sdk_rust_pci 0000:00:0b.0: unbind
+[    3.739695] sdk_rust_pci 0000:00:0b.0: driver data dropped
+[    3.740786] sdk_rust_pci 0000:00:0b.0: edu v1.0 (rev 0x10), coherent buffer at 0x8656000
+[    3.740832] sdk_rust_pci 0000:00:0b.0: 5! = 120
+[    3.740873] sdk_rust_pci 0000:00:0b.0: 10! = 3628800
+[    3.740955] sdk_rust_pci 0000:00:0b.0: 12! = 479001600
+[    3.940425] sdk_rust_pci 0000:00:0b.0: DMA round trip of 2048 bytes: ok
+[    3.973288] sdk_rust_pci 0000:00:0b.0: unbind
+[    3.973293] sdk_rust_pci 0000:00:0b.0: driver data dropped
+SDK-RESULT: PASS sdk_rust_pci

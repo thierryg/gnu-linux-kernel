@@ -1,0 +1,15 @@
+// ixb-socket-layers.dot - from the BSD socket API to the driver (OSP005 slides 60/63, 7.3 names)
+digraph socklayers {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  app  [label="application: socket(), connect(), sendmsg(), io_uring...", fillcolor="#ffffff"];
+  sys  [label="system calls: __sys_socket(), __sys_sendmsg() (net/socket.c)\nfile descriptor -> struct file -> struct socket"];
+  ops  [label="struct proto_ops (per family/type)\ninet_stream_ops, inet_dgram_ops, unix_stream_ops, packet_ops"];
+  prot [label="struct proto (per protocol), struct sock\ntcp_prot, udp_prot, raw_prot, ping_prot"];
+  ip   [label="IP layer: ip_queue_xmit() / ip_local_deliver()\nrouting (FIB), netfilter hooks, neighbour (ARP/NDP)"];
+  dev  [label="net_device: dev_queue_xmit(), qdisc, NAPI\n(see IX.4-IX.7)"];
+  hw   [label="driver and hardware", fillcolor="#dfe9d8", color="#4f7a3a"];
+  app -> sys [label="user / kernel boundary"];
+  sys -> ops -> prot -> ip -> dev -> hw;
+}

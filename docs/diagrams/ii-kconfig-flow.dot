@@ -1,0 +1,18 @@
+// ii-kconfig-flow.dot - from Kconfig files to C code and Makefiles
+digraph kconfig {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  kc   [label="Kconfig files\n(arch/*/Kconfig, drivers/*/Kconfig)", fillcolor="#ffffff"];
+  in   [label="inputs\ndefconfig, fragments,\nold .config, lsmod", fillcolor="#ffffff"];
+  conf [label="scripts/kconfig/conf\n(mconf, nconf, qconf, gconf)"];
+  dot  [label=".config"];
+  sync [label="syncconfig\n(at make time)"];
+  ac   [label="include/config/auto.conf\n(make syntax)"];
+  ah   [label="include/generated/autoconf.h\n(#define CONFIG_...)"];
+  ic   [label="include/config/<SYMBOL>\n(timestamps for fixdep)"];
+  mk   [label="Makefiles / Kbuild\nobj-$(CONFIG_X) += x.o", fillcolor="#dfe9d8", color="#4f7a3a"];
+  c    [label="C code\nIS_ENABLED(CONFIG_X)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  kc -> conf; in -> conf; conf -> dot -> sync;
+  sync -> ac -> mk; sync -> ah -> c; sync -> ic;
+}

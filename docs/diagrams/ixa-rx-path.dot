@@ -1,0 +1,25 @@
+// ixa-rx-path.dot - IPv4 receive path in Linux 7.3 (replaces OSP005 slides 25/29)
+digraph rxpath {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.22;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  nic  [label="NIC: DMA into RX ring buffers (page_pool pages)\nraises an MSI-X interrupt", fillcolor="#dfe9d8", color="#4f7a3a"];
+  irq  [label="driver IRQ handler: mask the queue IRQ\nnapi_schedule() -> ____napi_schedule()\nraise NET_RX_SOFTIRQ"];
+  nra  [label="net_rx_action()  (softirq, ksoftirqd, or threaded NAPI)\nbudget: netdev_budget=300 frames, netdev_budget_usecs=2 jiffies\n-> napi_poll() -> __napi_poll()"];
+  poll [label="driver napi->poll(napi, budget):\nbuild skb (napi_build_skb()), eth_type_trans(),\nnapi_gro_receive() -> gro_receive_skb() -> dev_gro_receive()"];
+  gro  [label="GRO: merge segments of a flow (inet_gro_receive -> tcp4_gro_receive)\nflush: gro_normal_one() -> gro_normal_list()\n-> netif_receive_skb_list_internal()  (RPS: get_rps_cpu())"];
+  core [label="__netif_receive_skb_core()\ningress taps (ptype_all: AF_PACKET), tc ingress / BPF,\nrx_handler (bridge, bond, macvlan), VLAN, deliver to ptype_base"];
+  iprcv[label="ip_rcv() / ip_list_rcv() -> ip_rcv_core() (checks)\nNF_INET_PRE_ROUTING -> ip_rcv_finish()\n-> ip_route_input_noref() (FIB lookup) -> dst_input()"];
+  ld   [label="ip_local_deliver()\n(defragment) NF_INET_LOCAL_IN\n-> ip_local_deliver_finish() -> ip_protocol_deliver_rcu()"];
+  fwd  [label="ip_forward(): TTL, MTU\nNF_INET_FORWARD -> ip_forward_finish()\n-> dst_output() -> ip_output() (TX path)", fillcolor="#ffffff"];
+  tcp  [label="tcp_v4_rcv() -> tcp_v4_do_rcv()\n-> tcp_rcv_established() (fast path)\n-> tcp_queue_rcv() / tcp_data_queue()\n(socket owned by user: backlog)"];
+  udp  [label="udp_rcv() -> udp_unicast_rcv_skb()\n-> udp_queue_rcv_skb()\n-> __udp_enqueue_schedule_skb()"];
+  wake [label="sk->sk_data_ready() = sock_def_readable()\nwakes up the reader"];
+  rcv  [label="recvmsg(): tcp_recvmsg() / udp_recvmsg()\ncopy: skb_copy_datagram_iter() -> _copy_to_iter()", fillcolor="#ffffff"];
+  nic -> irq -> nra -> poll -> gro -> core -> iprcv;
+  iprcv -> ld [label=" local"];
+  iprcv -> fwd [label=" forward"];
+  ld -> tcp [label=" TCP"];
+  ld -> udp [label=" UDP"];
+  tcp -> wake; udp -> wake; wake -> rcv;
+}

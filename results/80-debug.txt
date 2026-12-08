@@ -1,0 +1,3186 @@
+
+######## build: modules (W=1) for /opt/linux and the KASAN kernel
+
+$ make -C printk_demo
+$ make -C dyndbg_demo
+$ make -C oops_demo
+$ make -C kprobe_demo
+$ make -C tev_demo
+$ make -C ftrace_ops_demo
+$ make -C memdebug_demo
+$ make -C kasan_demo KDIR=/opt/linux-kasan
+./dyndbg_demo/dyndbg_demo.ko
+./ftrace_ops_demo/ftrace_ops_demo.ko
+./kasan_demo/kasan_demo.ko
+./kprobe_demo/kprobe_demo.ko
+./memdebug_demo/memdebug_demo.ko
+./oops_demo/oops_demo.ko
+./printk_demo/printk_demo.ko
+./tev_demo/tev_demo.ko
+
+######## build: gdb scripts, page_owner_sort, getdelays
+
+$ cc -o /work/page_owner_sort tools/mm/page_owner_sort.c
+$ cc -o /work/getdelays tools/accounting/getdelays.c
+
+######## VM 1: printk, dynamic debug, oopses, kprobes, /proc/kcore, drgn
+
+$ cat /proc/sys/kernel/printk
+1	4	1	7
+$ cat /proc/sys/kernel/printk_ratelimit /proc/sys/kernel/printk_ratelimit_burst
+5
+10
+$ cat /proc/sys/kernel/printk_devkmsg
+ratelimit
+$ dmesg --level=err,warn       # only levels 3 and 4
+[    2.065634] kmsg-demo: written at level 3 from user space
+[    2.065653] kmsg-demo: written at level 4 from user space
+$ dmesg -x | tail -4            # -x: facility and level decoded
+user  :warn  : [    2.065653] kmsg-demo: written at level 4 from user space
+user  :notice: [    2.065672] kmsg-demo: written at level 5 from user space
+user  :info  : [    2.065691] kmsg-demo: written at level 6 from user space
+user  :debug : [    2.065706] kmsg-demo: written at level 7 from user space
+$ dmesg -r | tail -2            # raw: <prio> = facility*8 + level
+<14>[    2.065691] kmsg-demo: written at level 6 from user space
+<15>[    2.065706] kmsg-demo: written at level 7 from user space
+$ dmesg | grep -E "printk_demo|misc printk_demo"
+[    2.103320] printk_demo: loading out-of-tree module taints kernel.
+[    2.105768] printk_demo: level 0 KERN_EMERG   (system is unusable)
+[    2.105771] printk_demo: level 1 KERN_ALERT   (action must be taken immediately)
+[    2.105771] printk_demo: level 2 KERN_CRIT    (critical conditions)
+[    2.105771] printk_demo: level 3 KERN_ERR     (error conditions)
+[    2.105772] printk_demo: level 4 KERN_WARNING (warning conditions)
+[    2.105772] printk_demo: level 5 KERN_NOTICE  (normal but significant)
+[    2.105772] printk_demo: level 6 KERN_INFO    (informational)
+[    2.105773] printk_demo: continuation: 0 1 2 3
+[    2.105776] printk_demo: pr_info_once: printed once although called 20 times
+[    2.105782] printk_demo: pr_warn_ratelimited: call 0
+[    2.105783] printk_demo: pr_warn_ratelimited: call 1
+[    2.105783] printk_demo: pr_warn_ratelimited: call 2
+[    2.105783] printk_demo: pr_warn_ratelimited: call 3
+[    2.105784] printk_demo: pr_warn_ratelimited: call 4
+[    2.105784] printk_demo: pr_warn_ratelimited: call 5
+[    2.105785] printk_demo: pr_warn_ratelimited: call 6
+[    2.105785] printk_demo: pr_warn_ratelimited: call 7
+[    2.105786] printk_demo: pr_warn_ratelimited: call 8
+[    2.105786] printk_demo: pr_warn_ratelimited: call 9
+[    2.105788] printk_demo: %pS  symbol+offset: printk_demo_init+0x0/0xff0 [printk_demo]
+[    2.105791] printk_demo: %ps  symbol only  : printk_demo_init [printk_demo]
+[    2.105793] printk_demo: %pe  error pointer: -ENOMEM
+[    2.105793] printk_demo: %*ph hex buffer   : 02 00 5e 10 20 30
+[    2.105794] printk_demo: %pM  MAC address  : 02:00:5e:10:20:30
+[    2.105795] printk_demo: %pI4 IPv4 address : 192.168.0.1
+[    2.105797] printk_demo: %pUb UUID         : 6ebb2afc-0de2-41ef-96c0-658782718854
+[    2.105798] printk_demo: %p   hashed pointer: 000000000718cf4d (%px would leak the real address)
+[    2.105799] printk_demo: hexdump: 00000000: 48 65 6c 6c 6f 2c 20 70 72 69 6e 74 6b 20 77 6f  Hello, printk wo
+[    2.105800] printk_demo: hexdump: 00000010: 72 6c 64 21                                      rld!
+[    2.106097] misc printk_demo: dev_info on a misc device (minor 259)
+[    2.106098] misc printk_demo: dev_warn_once
+[    2.106111] misc printk_demo: dev_err_probe returned -EPROBE_DEFER
+[    2.106112] misc printk_demo: error -EIO: real failure
+[    2.123531] printk_demo: unloaded
+$ dmesg --level=debug | grep printk_demo   # pr_debug is off: nothing
+(none)
+$ echo 8 > /proc/sys/kernel/printk
+$ cat /proc/sys/kernel/printk
+8	4	1	7
+$ echo "4 4 1 7" > /proc/sys/kernel/printk
+$ dmesg -n 1
+$ cat /proc/sys/kernel/printk
+1	4	1	7
+$ dmesg -T | tail -1
+[Tue Dec  8 13:19:26 2026] printk_demo: unloaded
+$ head -c 200 /dev/kmsg    (prio,seq,timestamp_us,flags;text)
+5,0,0,-;Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 11:40:08 UTC 2026
+
+$ grep -c . /proc/dynamic_debug/control           # call sites known to the kernel
+2711
+$ grep -E '^(fs/open|kernel/module/main)' /proc/dynamic_debug/control | head -3
+kernel/module/main.c:420 [main]find_symbol =_ "Failed to find symbol %s\n"
+kernel/module/main.c:677 [main]already_uses =_ "%s does not use %s!\n"
+kernel/module/main.c:692 [main]add_module_usage =_ "Allocating new usage for %s.\n"
+$ insmod /work/examples/80-debug/scripts/../dyndbg_demo/dyndbg_demo.ko dyndbg=+p
+$ grep dyndbg_demo /proc/dynamic_debug/control
+dyndbg_demo.c:21 [dyndbg_demo]dd_parse =p "dd_parse: '%s' -> %u (ret %d)\n"
+dyndbg_demo.c:28 [dyndbg_demo]dd_apply =p "dd_apply: counter is now %u\n"
+dyndbg_demo.c:54 [dyndbg_demo]dyndbg_demo_init =p "init: this line appears only with dyndbg=+p at load time\n"
+$ rmmod dyndbg_demo
+$ insmod /work/examples/80-debug/scripts/../dyndbg_demo/dyndbg_demo.ko
+$ echo 3 > /sys/module/dyndbg_demo/parameters/poke
+$ echo 'func dd_apply +pflmt' > /proc/dynamic_debug/control
+$ echo 4 > /sys/module/dyndbg_demo/parameters/poke
+$ echo 'module dyndbg_demo +p' > /proc/dynamic_debug/control
+$ echo 5 > /sys/module/dyndbg_demo/parameters/poke
+$ grep dyndbg_demo /proc/dynamic_debug/control
+dyndbg_demo.c:21 [dyndbg_demo]dd_parse =p "dd_parse: '%s' -> %u (ret %d)\n"
+dyndbg_demo.c:28 [dyndbg_demo]dd_apply =pmflt "dd_apply: counter is now %u\n"
+dyndbg_demo.c:54 [dyndbg_demo]dyndbg_demo_init =p "init: this line appears only with dyndbg=+p at load time\n"
+$ echo 'file dyndbg_demo.c line 1-25 -p' > /proc/dynamic_debug/control
+$ echo 6 > /sys/module/dyndbg_demo/parameters/poke
+$ echo 'module dyndbg_demo =_' > /proc/dynamic_debug/control
+$ rmmod dyndbg_demo
+$ dmesg
+[    2.335860] dyndbg_demo: init: this line appears only with dyndbg=+p at load time
+[    2.335864] dyndbg_demo: loaded
+[    2.356026] dyndbg_demo: unloaded, counter=0
+[    2.437351] dyndbg_demo: loaded
+[    2.455581] [129] dyndbg_demo:dd_apply:28: dyndbg_demo: dd_apply: counter is now 7
+[    2.464479] dyndbg_demo: dd_parse: '5' -> 5 (ret 0)
+[    2.464483] [131] dyndbg_demo:dd_apply:28: dyndbg_demo: dd_apply: counter is now 12
+[    2.480657] [134] dyndbg_demo:dd_apply:28: dyndbg_demo: dd_apply: counter is now 18
+[    2.496894] dyndbg_demo: unloaded, counter=18
+$ cat /proc/sys/kernel/panic_on_oops /proc/sys/kernel/panic_on_warn
+0
+0
+$ cat /proc/sys/kernel/tainted
+4096
+$ insmod /work/examples/80-debug/scripts/../oops_demo/oops_demo.ko
+$ echo warn > /sys/kernel/debug/oops_demo/trigger
+$ echo once > /sys/kernel/debug/oops_demo/trigger
+$ echo once > /sys/kernel/debug/oops_demo/trigger
+$ echo ubsan > /sys/kernel/debug/oops_demo/trigger
+$ echo kfence > /sys/kernel/debug/oops_demo/trigger
+$ echo null > /sys/kernel/debug/oops_demo/trigger
+Killed
+  -> writer died, exit status 137
+$ echo bug > /sys/kernel/debug/oops_demo/trigger
+Segmentation fault
+  -> writer died, exit status 139
+$ sh /work/examples/80-debug/scripts/../scripts/taint.sh
+tainted = 4768
+  bit  5  B bad page referenced
+  bit  7  D kernel died (oops or BUG)
+  bit  9  W kernel issued a warning
+  bit 12  O out-of-tree module loaded
+saved 259 lines of kernel log
+$ rmmod oops_demo
+$ cat /sys/kernel/tracing/tracing_on
+0
+$ echo 1 > /sys/kernel/tracing/tracing_on
+== 1. kprobe module
+$ grep -w do_sys_openat2 /proc/kallsyms
+ffffffff9c2f2060 t do_sys_openat2
+$ insmod /work/examples/80-debug/kprobe_demo/kprobe_demo.ko comm=cat
+$ cat /etc/hostname
+768309c7b686
+$ rmmod kprobe_demo
+$ dmesg
+[    4.485957] kprobe_demo: kprobe at do_sys_openat2+0x0/0xe0 (ffffffff9c2f2060), tracing comm=cat
+[    4.489525] kprobe_demo: pre : cat[171] do_sys_openat2(dfd=-100, "/etc/ld.so.cache") ip=do_sys_openat2+0x1/0xe0
+[    4.489800] kprobe_demo: ret : cat[171] returned 6
+[    4.489888] kprobe_demo: pre : cat[171] do_sys_openat2(dfd=-100, "/lib/x86_64-linux-gnu/libc.so.6") ip=do_sys_openat2+0x1/0xe0
+[    4.491893] kprobe_demo: ret : cat[171] returned 6
+[    4.492646] kprobe_demo: pre : cat[171] do_sys_openat2(dfd=-100, "/etc/hostname") ip=do_sys_openat2+0x1/0xe0
+[    4.493230] kprobe_demo: ret : cat[171] returned 6
+[    4.521408] kprobe_demo: removed: 26 hits, kprobe missed 0, kretprobe missed 0
+$ grep -c . /sys/kernel/debug/kprobes/blacklist
+616
+== 2. kprobe events in tracefs
+$ echo 'p:myopen do_sys_openat2 dfd=$arg1:s32 path=+0($arg2):ustring' >> /sys/kernel/tracing/kprobe_events
+$ echo 'r:myopen_ret do_sys_openat2 fd=$retval:s32' >> /sys/kernel/tracing/kprobe_events
+$ cat /sys/kernel/tracing/kprobe_events
+p:kprobes/myopen do_sys_openat2 dfd=$arg1:s32 path=+0($arg2):ustring
+r10:kprobes/myopen_ret do_sys_openat2 fd=$retval:s32
+$ cat /sys/kernel/tracing/events/kprobes/myopen/format
+name: myopen
+ID: 1841
+format:
+	field:unsigned short common_type;	offset:0;	size:2;	signed:0;
+	field:unsigned char common_flags;	offset:2;	size:1;	signed:0;
+	field:unsigned char common_preempt_count;	offset:3;	size:1;	signed:0;
+	field:int common_pid;	offset:4;	size:4;	signed:1;
+
+	field:unsigned long __probe_ip;	offset:8;	size:8;	signed:0;
+	field:s32 dfd;	offset:16;	size:4;	signed:1;
+	field:__data_loc char[] path;	offset:20;	size:4;	signed:1;
+
+print fmt: "(%lx) dfd=%d path=\"%s\"", REC->__probe_ip, REC->dfd, __get_str(path)
+$ echo 'comm == "cat"' > /sys/kernel/tracing/events/kprobes/filter
+$ echo 1 > /sys/kernel/tracing/events/kprobes/enable
+$ cat /etc/hostname /nonexistent
+768309c7b686
+cat: /nonexistent: No such file or directory
+$ echo 0 > /sys/kernel/tracing/events/kprobes/enable
+$ grep -v '^#' /sys/kernel/tracing/trace
+             cat-182     [000] .....     4.678492: myopen: (do_sys_openat2+0x0/0xe0) dfd=-100 path="/etc/ld.so.cache"
+             cat-182     [000] .....     4.678960: myopen_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) fd=6
+             cat-182     [000] .....     4.679107: myopen: (do_sys_openat2+0x0/0xe0) dfd=-100 path="/lib/x86_64-linux-gnu/libc.so.6"
+             cat-182     [000] .....     4.679850: myopen_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) fd=6
+             cat-182     [000] .....     4.680554: myopen: (do_sys_openat2+0x0/0xe0) dfd=-100 path="/etc/hostname"
+             cat-182     [000] .....     4.680875: myopen_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) fd=6
+             cat-182     [000] .....     4.681683: myopen: (do_sys_openat2+0x0/0xe0) dfd=-100 path="/nonexistent"
+             cat-182     [000] .....     4.681844: myopen_ret: (__x64_sys_openat+0x54/0xa0 <- do_sys_openat2) fd=-2
+$ cat /sys/kernel/tracing/kprobe_profile
+  myopen                                                     7               0
+  myopen_ret                                                 7               0
+$ echo 0 > /sys/kernel/tracing/events/kprobes/filter
+$ echo > /sys/kernel/tracing/kprobe_events
+== 3. BTF-typed arguments: $arg* expands to the real parameter names
+$ echo 'p:openbtf do_sys_openat2 $arg*' > /sys/kernel/tracing/kprobe_events
+$ cat /sys/kernel/tracing/kprobe_events
+p:kprobes/openbtf do_sys_openat2 dfd=dfd filename=filename how=how
+$ echo 'f:vfsret vfs_read%return $retval' >> /sys/kernel/tracing/dynamic_events
+$ cat /sys/kernel/tracing/dynamic_events
+p:kprobes/openbtf do_sys_openat2 dfd=dfd filename=filename how=how
+f:fprobes/vfsret vfs_read%return arg1=$retval
+$ echo 'comm == "cat"' > /sys/kernel/tracing/events/kprobes/openbtf/filter
+$ echo 1 > /sys/kernel/tracing/events/kprobes/openbtf/enable
+$ echo 'comm == "cat"' > /sys/kernel/tracing/events/fprobes/vfsret/filter
+$ echo 1 > /sys/kernel/tracing/events/fprobes/vfsret/enable
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/events/kprobes/openbtf/enable
+$ echo 0 > /sys/kernel/tracing/events/fprobes/vfsret/enable
+             cat-196     [001] .....     4.873052: openbtf: (do_sys_openat2+0x0/0xe0) dfd=-100 filename=0x7f355049a2b2 how=0xffffd228c0bd3ef0
+             cat-196     [001] .....     4.873727: openbtf: (do_sys_openat2+0x0/0xe0) dfd=-100 filename=0x7f35504657d0 how=0xffffd228c0bd3ef0
+             cat-196     [001] .l.1.     4.874617: vfsret: (ksys_read+0x71/0xf0 <- vfs_read) arg1=832
+             cat-196     [001] .l.1.     4.874732: vfsret: (__x64_sys_pread64+0x91/0xc0 <- vfs_read) arg1=840
+             cat-196     [001] .l.1.     4.875051: vfsret: (__x64_sys_pread64+0x91/0xc0 <- vfs_read) arg1=840
+             cat-196     [001] .....     4.875472: openbtf: (do_sys_openat2+0x0/0xe0) dfd=-100 filename=0x7fff6774ff36 how=0xffffd228c0bd3ef0
+$ echo '-:fprobes/vfsret' >> /sys/kernel/tracing/dynamic_events
+$ echo > /sys/kernel/tracing/kprobe_events
+== 4. uprobe on compute() in a user binary
+$ cc -O2 -g -o /work/uprobe_target /work/examples/80-debug/uprobe/uprobe_target.c
+$ echo 'p:compute /work/uprobe_target:0x00000000000011c0 x=%di:s64 tag=+0(%si):string' > /sys/kernel/tracing/uprobe_events
+$ echo 'r:compute_ret /work/uprobe_target:0x00000000000011c0 r=$retval:s64' >> /sys/kernel/tracing/uprobe_events
+$ cat /sys/kernel/tracing/uprobe_events
+p:uprobes/compute /work/uprobe_target:0x00000000000011c0 x=%di:s64 tag=+0(%si):string
+r:uprobes/compute_ret /work/uprobe_target:0x00000000000011c0 r=$retval:s64
+$ echo 1 > /sys/kernel/tracing/events/uprobes/enable
+$ /work/uprobe_target 3
+sum=17
+$ echo 0 > /sys/kernel/tracing/events/uprobes/enable
+   uprobe_target-215     [000] DBZff     6.225890: compute: (0x5576643e81c0) x=1 tag="loop"
+   uprobe_target-215     [000] DBZff     6.225906: compute_ret: (0x5576643e808c <- 0x5576643e81c0) r=2
+   uprobe_target-215     [000] DBZff     6.225907: compute: (0x5576643e81c0) x=2 tag="loop"
+   uprobe_target-215     [000] DBZff     6.225911: compute_ret: (0x5576643e808c <- 0x5576643e81c0) r=5
+   uprobe_target-215     [000] DBZff     6.225912: compute: (0x5576643e81c0) x=3 tag="loop"
+   uprobe_target-215     [000] DBZff     6.225915: compute_ret: (0x5576643e808c <- 0x5576643e81c0) r=10
+$ echo > /sys/kernel/tracing/uprobe_events
+$ grep -w _text /proc/kallsyms
+ffffffff9ba00000 T _text
+$ nm /opt/linux/vmlinux | grep -w _text
+ffffffff81000000 T _text
+KASLR offset = 0x1aa00000
+-- without the offset, gdb reads the wrong addresses:
+$1 = 4294667296
+-- with symbol-file -o OFFSET:
+$ gdb -q -batch -ex 'symbol-file -o 0x1aa00000 /opt/linux/vmlinux' -ex 'core-file /proc/kcore' ...
+$1 = 4294680958
+$2 = 2611200
+$3 = "7.3.8", '\000' <repeats 59 times>
+$4 = 0xffff8a607ffced00 "virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/"...
+$5 = 4294682022
+$6 = "swapper/0\000\000\000\000\000\000"
+$ /opt/venv/bin/drgn -k -s /opt/linux/vmlinux -s /work/examples/80-debug/memdebug_demo/memdebug_demo.ko /work/examples/80-debug/debug/drgn_demo.py 249
+release : 7.3.8
+jiffies : 4294683252
+modules : ['memdebug_demo']
+tasks   : 75
+  pid     2 S kthreadd
+  pid   249 S sleep
+stack of pid 249:
+#0  context_switch (kernel/sched/core.c:5547:2)
+#1  __schedule (kernel/sched/core.c:7321:8)
+#2  __schedule_loop (kernel/sched/core.c:7398:3)
+#3  schedule (kernel/sched/core.c:7413:2)
+#4  do_nanosleep (kernel/time/hrtimer.c:2440:4)
+#5  hrtimer_nanosleep (kernel/time/hrtimer.c:2486:8)
+#6  common_nsleep (kernel/time/posix-timers.c:1359:9)
+#7  __do_sys_clock_nanosleep (kernel/time/posix-timers.c:1405:9)
+#8  __se_sys_clock_nanosleep (kernel/time/posix-timers.c:1382:1)
+#9  __x64_sys_clock_nanosleep (kernel/time/posix-timers.c:1382:1)
+#10 do_syscall_x64 (arch/x86/entry/syscall_64.c:61:14)
+#11 do_syscall_64 (arch/x86/entry/syscall_64.c:89:7)
+#12 entry_SYSCALL_64+0xb0/0x14d (arch/x86/entry/entry_64.S:121)
+#13 0x7f245701a3a7
+memdebug_demo: 12 kept objects, seq of the first 5: [11, 10, 9, 8, 7]
+slab kmalloc-4k                  50160 KiB
+slab inode_cache                  2384 KiB
+slab kernfs_node_cache            2359 KiB
+
+######## container: decode the saved oops
+
+== the oops (44 lines), header and trace:
+[    3.753943] BUG: kernel NULL pointer dereference, address: 0000000000000000
+[    3.756506] #PF: supervisor read access in kernel mode
+[    3.757528] #PF: error_code(0x0000) - not-present page
+[    3.759150] Oops: Oops: 0000 [#1] SMP NOPTI
+[    3.764095] RIP: 0010:trigger_write+0xf5/0x1d0 [oops_demo]
+[    3.774375] Call Trace:
+[    3.774731]  vfs_write+0xd2/0x580
+[    3.774934]  ? find_held_lock+0x32/0x90
+[    3.775159]  ? kvm_sched_clock_read+0x11/0x20
+[    3.775406]  ? local_clock_noinstr+0xd/0xd0
+[    3.775671]  ? exc_page_fault+0x88/0x210
+[    3.775892]  ? local_clock+0x16/0x30
+[    3.776148]  ? lock_release+0x28f/0x3f0
+[    3.776371]  ksys_write+0x71/0xf0
+[    3.776602]  do_syscall_64+0x100/0x5e0
+[    3.776881]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+== scripts/decode_stacktrace.sh vmlinux /opt/linux /work/examples/80-debug
+[    3.764095] RIP: 0010:trigger_write (/work/examples/80-debug/oops_demo/oops_demo.c:88) oops_demo
+[    3.774731]  vfs_write (fs/read_write.c:687)
+[    3.774934]  ? find_held_lock (kernel/locking/lockdep.c:5401)
+[    3.775159]  ? kvm_sched_clock_read (arch/x86/kernel/kvmclock.c:113 (discriminator 1))
+[    3.775406]  ? local_clock_noinstr (kernel/sched/clock.c:307)
+[    3.775671]  ? exc_page_fault (arch/x86/mm/fault.c:1483 arch/x86/mm/fault.c:1536)
+[    3.775892]  ? local_clock (kernel/sched/clock.c:321)
+[    3.776148]  ? lock_release (kernel/locking/lockdep.c:254 kernel/locking/lockdep.c:353 kernel/locking/lockdep.c:5595 kernel/locking/lockdep.c:5964 kernel/locking/lockdep.c:5950)
+[    3.776371]  ksys_write (fs/read_write.c:741)
+[    3.776602]  do_syscall_64 (arch/x86/entry/syscall_64.c:61 arch/x86/entry/syscall_64.c:89)
+[    3.776881]  entry_SYSCALL_64_after_hwframe (arch/x86/entry/entry_64.S:121)
+
+== scripts/decodecode (the Code: line, <..> marks the faulting instruction)
+Code starting with the faulting instruction
+===========================================
+   0:	8b 38                	mov    (%rax),%edi
+   2:	e8 24 01 00 00       	call   0x12b
+   7:	48 c7 c7 17 90 12 c0 	mov    $0xffffffffc0129017,%rdi
+   e:	89 c6                	mov    %eax,%esi
+  10:	e8 e6 3f 62 db       	call   0xffffffffdb623ffb
+  15:	eb                   	.byte 0xeb
+
+== scripts/faddr2line /work/examples/80-debug/oops_demo/oops_demo.ko trigger_write+0xf5/0x1d0
+trigger_write+0xf5/0x1d0:
+trigger_write at /work/examples/80-debug/oops_demo/oops_demo.c:88
+
+== gdb -batch -ex 'list *(trigger_write+0xf5)' oops_demo.ko
+0x265 is in trigger_write (oops_demo.c:88).
+83		cmd[len] = '\0';
+84		strim(cmd);
+85	
+86		if (!strcmp(cmd, "null")) {
+87			pr_info("dereferencing a NULL struct pointer\n");
+88			pr_info("id=%d\n", demo_read_id(no_dev));
+89		} else if (!strcmp(cmd, "bug")) {
+90			BUG_ON(len > 0);
+91		} else if (!strcmp(cmd, "warn")) {
+92			WARN(1, "oops_demo: unexpected state %d\n", 42);
+
+== a vmlinux frame: scripts/faddr2line vmlinux vfs_write+0xde/0x5b0
+skipping vfs_write address at 0xffffffff818f638e due to size mismatch (0x5b0 != 0x580)
+no match for vfs_write+0xde/0x5b0
+-- the full first WARN and UBSAN reports, from the saved log
+[    2.618211] ------------[ cut here ]------------
+[    2.618213] oops_demo: unexpected state 42
+[    2.618214] WARNING: oops_demo.c:92 at trigger_write+0x11e/0x1d0 [oops_demo], CPU#0: sh/144
+[    2.618219] Modules linked in: oops_demo(O) [last unloaded: dyndbg_demo(O)]
+[    2.618224] CPU: 0 UID: 0 PID: 144 Comm: sh Tainted: G           O        7.3.8 #1 PREEMPT(lazy) 
+[    2.618226] Tainted: [O]=OOT_MODULE
+[    2.618227] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    2.618228] RIP: 0010:trigger_write+0x123/0x1d0 [oops_demo]
+[    2.618230] Code: 01 00 00 48 c7 c7 17 90 12 c0 89 c6 e8 e6 3f 62 db eb ae 80 7c 24 04 00 0f 85 6a ff ff ff 48 8d 3d e2 6d b2 ff be 2a 00 00 00 <67> 48 0f b9 3a eb 90 66 83 7c 24 04 6e 0f 85 65 ff ff ff 48 63 35
+[    2.618231] RSP: 0018:ffffd228c0b23e18 EFLAGS: 00010246
+[    2.618233] RAX: ffffd228c0b23e18 RBX: 0000000000000005 RCX: 0000000000000000
+[    2.618234] RDX: 000000000000006e RSI: 000000000000002a RDI: ffffffffc0127000
+$ grep -A6 'UBSAN:' /work/oops-dmesg.txt | head -8
+[    3.281323] UBSAN: array-index-out-of-bounds in oops_demo.c:96:8
+[    3.281329] index 4 is out of range for type 'int [4]'
+[    3.281334] CPU: 0 UID: 0 PID: 150 Comm: sh Tainted: G        W  O        7.3.8 #1 PREEMPT(lazy) 
+[    3.281340] Tainted: [W]=WARN, [O]=OOT_MODULE
+[    3.281342] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    3.281346] Call Trace:
+[    3.281351]  <TASK>
+$ grep -A3 KFENCE /work/oops-dmesg.txt | head -12
+[    3.525640] oops_demo: allocation #15 is KFENCE-guarded and right-aligned, reading p[32]
+[    3.525677] ==================================================================
+[    3.525680] BUG: KFENCE: out-of-bounds read in demo_kfence.cold+0x23/0x40 [oops_demo]
+
+[    3.525689] Out-of-bounds read at 0x00000000e75e9815 (32B right of kfence-#231):
+[    3.525695]  demo_kfence.cold+0x23/0x40 [oops_demo]
+--
+[    3.525791] oops_demo: read 0x00 (KFENCE reported it, execution goes on)
+[    3.753913] oops_demo: dereferencing a NULL struct pointer
+[    3.753943] BUG: kernel NULL pointer dereference, address: 0000000000000000
+[    3.756506] #PF: supervisor read access in kernel mode
+
+######## VM 2: KASAN kernel (/opt/linux-kasan)
+
+$ uname -r
+7.3.8-kasan
+$ grep -ow kasan_multi_shot /proc/cmdline
+kasan_multi_shot
+$ insmod /work/examples/80-debug/scripts/../kasan_demo/kasan_demo.ko
+$ echo oob > /sys/kernel/debug/kasan_demo/trigger
+$ echo uaf > /sys/kernel/debug/kasan_demo/trigger
+$ echo global > /sys/kernel/debug/kasan_demo/trigger
+$ rmmod kasan_demo
+$ dmesg
+[    4.963335] kasan_demo: loading out-of-tree module taints kernel.
+[    4.990639] kasan_demo: kmalloc(13) = ffff8880021f1c80, writing p[13]
+[    4.990646] ==================================================================
+[    4.990647] BUG: KASAN: slab-out-of-bounds in kasan_oob.cold+0x57/0x5f [kasan_demo]
+[    4.990652] Write of size 1 at addr ffff8880021f1c8d by task sh/96
+
+[    4.990657] CPU: 1 UID: 0 PID: 96 Comm: sh Tainted: G           O        7.3.8-kasan #1 PREEMPT(lazy) 
+[    4.990661] Tainted: [O]=OOT_MODULE
+[    4.990662] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    4.990664] Call Trace:
+[    4.990666]  <TASK>
+[    4.990667]  dump_stack_lvl+0x5d/0x80
+[    4.990673]  print_report+0x157/0x4c9
+[    4.990677]  ? __virt_addr_valid+0x20c/0x430
+[    4.990680]  ? kasan_oob.cold+0x57/0x5f [kasan_demo]
+[    4.990682]  kasan_report+0xf8/0x1c0
+[    4.990686]  ? kasan_oob.cold+0x57/0x5f [kasan_demo]
+[    4.990690]  kasan_oob.cold+0x57/0x5f [kasan_demo]
+[    4.990692]  trigger_write+0x131/0x171 [kasan_demo]
+[    4.990694]  ? __pfx_trigger_write+0x10/0x10 [kasan_demo]
+[    4.990698]  full_proxy_write+0x103/0x160
+[    4.990701]  vfs_write+0x1d5/0xf80
+[    4.990704]  ? __pfx___handle_mm_fault+0x10/0x10
+[    4.990708]  ? lock_vma_under_rcu+0x130/0x3f0
+[    4.990710]  ? __pfx_vfs_write+0x10/0x10
+[    4.990712]  ? lock_release+0x133/0x3f0
+[    4.990717]  ksys_write+0xf9/0x1d0
+[    4.990720]  ? __pfx_ksys_write+0x10/0x10
+[    4.990722]  ? irqentry_exit+0xde/0x880
+[    4.990726]  ? do_syscall_64+0xa0/0x5e0
+[    4.990729]  do_syscall_64+0x100/0x5e0
+[    4.990732]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[    4.990745] RIP: 0033:0x7fe748a0b3a7
+[    4.990748] Code: 48 89 fa 4c 89 df e8 78 b3 00 00 8b 93 08 03 00 00 59 5e 48 83 f8 fc 74 1a 5b c3 0f 1f 84 00 00 00 00 00 48 8b 44 24 10 0f 05 <5b> c3 0f 1f 80 00 00 00 00 83 e2 39 83 fa 08 75 de e8 23 ff ff ff
+[    4.990751] RSP: 002b:00007ffdada63460 EFLAGS: 00000202 ORIG_RAX: 0000000000000001
+[    4.990754] RAX: ffffffffffffffda RBX: 00007fe748979780 RCX: 00007fe748a0b3a7
+[    4.990756] RDX: 0000000000000004 RSI: 00005634a4b86530 RDI: 0000000000000001
+[    4.990757] RBP: 00005634a4b86530 R08: 0000000000000000 R09: 0000000000000000
+[    4.990758] R10: 0000000000000000 R11: 0000000000000202 R12: 0000000000000001
+[    4.990759] R13: 0000000000000004 R14: 0000000000000000 R15: 00005634a3de7900
+[    4.990763]  </TASK>
+
+[    4.990764] Allocated by task 96:
+[    4.990766]  kasan_save_stack+0x30/0x50
+[    4.990769]  kasan_save_track+0x14/0x40
+[    4.990771]  __kasan_kmalloc+0xaa/0xb0
+[    4.990773]  __kmalloc_cache_noprof+0x2ae/0x680
+[    4.990775]  kasan_oob+0x42/0x120 [kasan_demo]
+[    4.990777]  trigger_write+0x131/0x171 [kasan_demo]
+[    4.990778]  full_proxy_write+0x103/0x160
+[    4.990780]  vfs_write+0x1d5/0xf80
+[    4.990782]  ksys_write+0xf9/0x1d0
+[    4.990784]  do_syscall_64+0x100/0x5e0
+[    4.990786]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+[    4.990788] The buggy address belongs to the object at ffff8880021f1c80
+                which belongs to the cache kmalloc-16 of size 16
+[    4.990790] The buggy address is located 0 bytes to the right of
+                allocated 13-byte region [ffff8880021f1c80, ffff8880021f1c8d)
+
+[    4.990792] The buggy address belongs to the physical page:
+[    4.990794] page: refcount:0 mapcount:0 mapping:0000000000000000 index:0xffff8880021f1ea0 pfn:0x21f1
+[    4.990797] flags: 0x80000000000200(workingset|node=0|zone=1)
+[    4.990799] page_type: f5(slab)
+[    4.990802] raw: 0080000000000200 ffff888001041640 ffff888001040410 ffffea00004f2450
+[    4.990803] raw: ffff8880021f1ea0 0000000000800047 00000000f5000000 0000000000000000
+[    4.990804] page dumped because: kasan: bad access detected
+
+[    4.990806] Memory state around the buggy address:
+[    4.990807]  ffff8880021f1b80: fa fb fc fc fa fb fc fc fa fb fc fc fa fb fc fc
+[    4.990808]  ffff8880021f1c00: 00 04 fc fc 00 03 fc fc 00 03 fc fc 00 03 fc fc
+[    4.990809] >ffff8880021f1c80: 00 05 fc fc fa fb fc fc fa fb fc fc 00 04 fc fc
+[    4.990810]                       ^
+[    4.990811]  ffff8880021f1d00: 00 04 fc fc fa fb fc fc 00 04 fc fc fa fb fc fc
+[    4.990812]  ffff8880021f1d80: 00 00 fc fc 00 04 fc fc 00 00 fc fc fa fb fc fc
+[    4.990813] ==================================================================
+[    4.990814] Disabling lock debugging due to kernel taint
+[    4.997145] ==================================================================
+[    4.997148] BUG: KASAN: slab-use-after-free in kasan_uaf+0x144/0x1a0 [kasan_demo]
+[    4.997153] Read of size 4 at addr ffff888002601340 by task sh/97
+
+[    4.997157] CPU: 1 UID: 0 PID: 97 Comm: sh Tainted: G    B      O        7.3.8-kasan #1 PREEMPT(lazy) 
+[    4.997160] Tainted: [B]=BAD_PAGE, [O]=OOT_MODULE
+[    4.997161] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    4.997162] Call Trace:
+[    4.997163]  <TASK>
+[    4.997164]  dump_stack_lvl+0x5d/0x80
+[    4.997169]  print_report+0x157/0x4c9
+[    4.997171]  ? __virt_addr_valid+0x20c/0x430
+[    4.997174]  ? kasan_uaf+0x144/0x1a0 [kasan_demo]
+[    4.997176]  kasan_report+0xf8/0x1c0
+[    4.997179]  ? kasan_uaf+0x144/0x1a0 [kasan_demo]
+[    4.997182]  kasan_uaf+0x144/0x1a0 [kasan_demo]
+[    4.997184]  trigger_write+0xfa/0x171 [kasan_demo]
+[    4.997186]  ? __pfx_trigger_write+0x10/0x10 [kasan_demo]
+[    4.997187]  ? trace_preempt_on+0x108/0x140
+[    4.997191]  full_proxy_write+0x103/0x160
+[    4.997193]  vfs_write+0x1d5/0xf80
+[    4.997196]  ? __pfx___handle_mm_fault+0x10/0x10
+[    4.997199]  ? __pfx_vma_start_read+0x10/0x10
+[    4.997200]  ? __pfx_vfs_write+0x10/0x10
+[    4.997202]  ? lock_release+0x21b/0x3f0
+[    4.997206]  ksys_write+0xf9/0x1d0
+[    4.997208]  ? __pfx_ksys_write+0x10/0x10
+[    4.997210]  ? irqentry_exit+0xde/0x880
+[    4.997213]  ? do_syscall_64+0xa0/0x5e0
+[    4.997216]  do_syscall_64+0x100/0x5e0
+[    4.997218]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[    4.997220] RIP: 0033:0x7f194aab43a7
+[    4.997222] Code: 48 89 fa 4c 89 df e8 78 b3 00 00 8b 93 08 03 00 00 59 5e 48 83 f8 fc 74 1a 5b c3 0f 1f 84 00 00 00 00 00 48 8b 44 24 10 0f 05 <5b> c3 0f 1f 80 00 00 00 00 83 e2 39 83 fa 08 75 de e8 23 ff ff ff
+[    4.997224] RSP: 002b:00007fffc4d9daf0 EFLAGS: 00000202 ORIG_RAX: 0000000000000001
+[    4.997227] RAX: ffffffffffffffda RBX: 00007f194aa22780 RCX: 00007f194aab43a7
+[    4.997228] RDX: 0000000000000004 RSI: 0000559d25e8f530 RDI: 0000000000000001
+[    4.997229] RBP: 0000559d25e8f530 R08: 0000000000000000 R09: 0000000000000000
+[    4.997230] R10: 0000000000000000 R11: 0000000000000202 R12: 0000000000000001
+[    4.997231] R13: 0000000000000004 R14: 0000000000000000 R15: 0000559d062ea900
+[    4.997234]  </TASK>
+
+[    4.997235] Allocated by task 97:
+[    4.997236]  kasan_save_stack+0x30/0x50
+[    4.997239]  kasan_save_track+0x14/0x40
+[    4.997241]  __kasan_kmalloc+0xaa/0xb0
+[    4.997242]  __kmalloc_cache_noprof+0x2ae/0x680
+[    4.997245]  kasan_uaf+0x45/0x1a0 [kasan_demo]
+[    4.997246]  trigger_write+0xfa/0x171 [kasan_demo]
+[    4.997247]  full_proxy_write+0x103/0x160
+[    4.997249]  vfs_write+0x1d5/0xf80
+[    4.997250]  ksys_write+0xf9/0x1d0
+[    4.997252]  do_syscall_64+0x100/0x5e0
+[    4.997254]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+[    4.997255] Freed by task 97:
+[    4.997256]  kasan_save_stack+0x30/0x50
+[    4.997258]  kasan_save_track+0x14/0x40
+[    4.997259]  kasan_save_free_info+0x3b/0x60
+[    4.997261]  __kasan_slab_free+0x73/0x90
+[    4.997263]  kfree+0x21d/0x650
+[    4.997264]  kasan_uaf+0x80/0x1a0 [kasan_demo]
+[    4.997266]  trigger_write+0xfa/0x171 [kasan_demo]
+[    4.997267]  full_proxy_write+0x103/0x160
+[    4.997269]  vfs_write+0x1d5/0xf80
+[    4.997270]  ksys_write+0xf9/0x1d0
+[    4.997272]  do_syscall_64+0x100/0x5e0
+[    4.997273]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+[    4.997275] The buggy address belongs to the object at ffff888002601340
+                which belongs to the cache kmalloc-16 of size 16
+[    4.997277] The buggy address is located 0 bytes inside of
+                freed 16-byte region [ffff888002601340, ffff888002601350)
+
+[    4.997279] The buggy address belongs to the physical page:
+[    4.997280] page: refcount:0 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x2601
+[    4.997282] flags: 0x80000000000000(node=0|zone=1)
+[    4.997284] page_type: f5(slab)
+[    4.997286] raw: 0080000000000000 ffff888001041640 dead000000000100 dead000000000122
+[    4.997287] raw: 0000000000000000 0000000000800080 00000000f5000000 0000000000000000
+[    4.997288] page dumped because: kasan: bad access detected
+
+[    4.997289] Memory state around the buggy address:
+[    4.997290]  ffff888002601200: 00 00 fc fc 00 00 fc fc 00 00 fc fc 00 00 fc fc
+[    4.997291]  ffff888002601280: 00 00 fc fc 00 00 fc fc 00 02 fc fc fa fb fc fc
+[    4.997292] >ffff888002601300: 00 05 fc fc 00 00 fc fc fa fb fc fc fa fb fc fc
+[    4.997293]                                            ^
+[    4.997294]  ffff888002601380: fa fb fc fc 00 02 fc fc fa fb fc fc fa fb fc fc
+[    4.997295]  ffff888002601400: fa fb fc fc fa fb fc fc fa fb fc fc fa fb fc fc
+[    4.997295] ==================================================================
+[    4.997296] kasan_demo: freed, reading s->seq: 0
+[    5.002852] ==================================================================
+[    5.002855] BUG: KASAN: global-out-of-bounds in kasan_global+0x5f/0x80 [kasan_demo]
+[    5.002859] Read of size 1 at addr ffffffffc024046a by task sh/98
+
+[    5.002863] CPU: 0 UID: 0 PID: 98 Comm: sh Tainted: G    B      O        7.3.8-kasan #1 PREEMPT(lazy) 
+[    5.002866] Tainted: [B]=BAD_PAGE, [O]=OOT_MODULE
+[    5.002867] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    5.002868] Call Trace:
+[    5.002869]  <TASK>
+[    5.002870]  dump_stack_lvl+0x5d/0x80
+[    5.002875]  print_report+0x157/0x4c9
+[    5.002877]  ? lock_acquired+0x261/0x390
+[    5.002881]  ? kasan_global+0x5f/0x80 [kasan_demo]
+[    5.002883]  kasan_report+0xf8/0x1c0
+[    5.002886]  ? kasan_global+0x5f/0x80 [kasan_demo]
+[    5.002889]  kasan_global+0x5f/0x80 [kasan_demo]
+[    5.002891]  trigger_write+0x143/0x171 [kasan_demo]
+[    5.002893]  ? __pfx_trigger_write+0x10/0x10 [kasan_demo]
+[    5.002895]  ? trace_preempt_on+0x108/0x140
+[    5.002898]  full_proxy_write+0x103/0x160
+[    5.002900]  vfs_write+0x1d5/0xf80
+[    5.002903]  ? __pfx___handle_mm_fault+0x10/0x10
+[    5.002905]  ? __pfx_vma_start_read+0x10/0x10
+[    5.002907]  ? __pfx_vfs_write+0x10/0x10
+[    5.002909]  ? lock_release+0x21b/0x3f0
+[    5.002913]  ksys_write+0xf9/0x1d0
+[    5.002915]  ? __pfx_ksys_write+0x10/0x10
+[    5.002917]  ? irqentry_exit+0xde/0x880
+[    5.002920]  ? do_syscall_64+0xa0/0x5e0
+[    5.002922]  do_syscall_64+0x100/0x5e0
+[    5.002925]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[    5.002927] RIP: 0033:0x7f097c7dd3a7
+[    5.002931] Code: 48 89 fa 4c 89 df e8 78 b3 00 00 8b 93 08 03 00 00 59 5e 48 83 f8 fc 74 1a 5b c3 0f 1f 84 00 00 00 00 00 48 8b 44 24 10 0f 05 <5b> c3 0f 1f 80 00 00 00 00 83 e2 39 83 fa 08 75 de e8 23 ff ff ff
+[    5.002933] RSP: 002b:00007ffc3c4cf1d0 EFLAGS: 00000202 ORIG_RAX: 0000000000000001
+[    5.002936] RAX: ffffffffffffffda RBX: 00007f097c74b780 RCX: 00007f097c7dd3a7
+[    5.002937] RDX: 0000000000000007 RSI: 000055b2f4d30530 RDI: 0000000000000001
+[    5.002939] RBP: 000055b2f4d30530 R08: 0000000000000000 R09: 0000000000000000
+[    5.002940] R10: 0000000000000000 R11: 0000000000000202 R12: 0000000000000001
+[    5.002941] R13: 0000000000000007 R14: 0000000000000000 R15: 000055b2def1a908
+[    5.002944]  </TASK>
+
+[    5.002946] The buggy address belongs to the variable:
+[    5.002946]  global_buf+0xa/0x16c [kasan_demo]
+
+[    5.002949] Memory state around the buggy address:
+[    5.002950]  ffffffffc0240300: f9 f9 f9 f9 00 00 00 00 00 00 00 00 00 00 00 00
+[    5.002951]  ffffffffc0240380: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+[    5.002952] >ffffffffc0240400: 00 00 00 00 00 00 f9 f9 f9 f9 f9 f9 00 02 f9 f9
+[    5.002953]                                                           ^
+[    5.002954]  ffffffffc0240480: f9 f9 f9 f9 00 00 00 00 00 00 00 00 00 00 00 00
+[    5.002955]  ffffffffc0240500: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+[    5.002956] ==================================================================
+[    5.003212] kasan_demo: global_buf[10] = 0
+
+######## VM 3: ftrace
+
+$ mount -t tracefs
+tracefs on /sys/kernel/tracing type tracefs (rw,relatime)
+$ ls -ld /sys/kernel/tracing
+drwx------ 8 root root 0 Dec  8 13:20 /sys/kernel/tracing
+$ ls /sys/kernel/tracing
+README
+available_events
+available_filter_functions
+available_filter_functions_addrs
+available_tracers
+buffer_percent
+buffer_size_kb
+buffer_subbuf_size_kb
+buffer_total_size_kb
+current_tracer
+dyn_ftrace_total_info
+dynamic_events
+enabled_functions
+error_log
+events
+free_buffer
+hwlat_detector
+instances
+kprobe_events
+kprobe_profile
+max_graph_depth
+options
+osnoise
+per_cpu
+printk_formats
+saved_cmdlines
+saved_cmdlines_size
+saved_tgids
+set_event
+set_event_notrace_pid
+set_event_pid
+set_ftrace_filter
+set_ftrace_notrace
+set_ftrace_notrace_pid
+set_ftrace_pid
+set_graph_function
+set_graph_notrace
+show_event_filters
+show_event_triggers
+snapshot
+stack_max_size
+stack_trace
+stack_trace_filter
+synthetic_events
+syscall_user_buf_size
+timestamp_mode
+touched_functions
+trace
+trace_clock
+trace_marker
+trace_marker_raw
+trace_options
+trace_pipe
+tracing_cpumask
+tracing_max_latency
+tracing_on
+tracing_thresh
+uprobe_events
+uprobe_profile
+user_events_data
+user_events_status
+$ cat /sys/kernel/tracing/available_tracers /sys/kernel/tracing/current_tracer /sys/kernel/tracing/tracing_on
+timerlat osnoise hwlat blk function_graph wakeup_dl wakeup_rt wakeup preemptirqsoff preemptoff irqsoff function nop
+nop
+1
+$ cat /sys/kernel/tracing/buffer_size_kb /sys/kernel/tracing/buffer_total_size_kb /sys/kernel/tracing/buffer_subbuf_size_kb
+1410
+2820
+4
+$ cat /sys/kernel/tracing/trace_clock /sys/kernel/tracing/timestamp_mode
+[local] global counter uptime perf mono mono_raw boot tai x86-tsc
+[delta] absolute
+$ cat /sys/kernel/tracing/tracing_cpumask
+3
+$ ls /sys/kernel/tracing/options
+annotate
+bin
+bitmask-list
+blk_cgname
+blk_cgroup
+blk_classic
+block
+context-info
+copy_trace_marker
+disable_on_free
+display-graph
+event-fork
+fields
+func-args
+func-no-repeats
+func_stack_trace
+funcgraph-abstime
+funcgraph-args
+funcgraph-cpu
+funcgraph-duration
+funcgraph-irqs
+funcgraph-overhead
+funcgraph-overrun
+funcgraph-proc
+funcgraph-retval
+funcgraph-retval-hex
+funcgraph-tail
+function-fork
+function-trace
+hash-ptr
+hex
+irq-info
+latency-format
+markers
+overwrite
+pause-on-trace
+print-parent
+printk-msg-only
+raw
+record-cmd
+record-tgid
+sleep-time
+stacktrace
+sym-addr
+sym-offset
+sym-userobj
+test_nop_accept
+test_nop_refuse
+trace_printk
+trace_printk_dest
+userstacktrace
+verbose
+$ cat /sys/kernel/tracing/trace_options | tr '
+' ' '
+print-parent nosym-offset nosym-addr noverbose noraw nohex nobin noblock nofields trace_printk annotate nouserstacktrace nosym-userobj noprintk-msg-only context-info nolatency-format record-cmd norecord-tgid overwrite nodisable_on_free irq-info markers noevent-fork trace_printk_dest copy_trace_marker nopause-on-trace hash-ptr nobitmask-list function-trace nofunction-fork nodisplay-graph nostacktrace notest_nop_accept notest_nop_refuse 
+$ wc -l available_filter_functions available_events
+48182 /sys/kernel/tracing/available_filter_functions
+1820 /sys/kernel/tracing/available_events
+50002 total
+$ grep -m3 vfs_read /sys/kernel/tracing/available_filter_functions_addrs
+ffffffff836f3dd0 vfs_readv
+ffffffff836f58d4 vfs_read
+ffffffff83715264 vfs_readlink
+$ grep -c : /sys/kernel/tracing/available_events
+1820
+$ ls /sys/kernel/tracing/events | head -12
+9p
+alarmtimer
+block
+bpf_test_run
+bpf_trace
+bridge
+capability
+cgroup
+compaction
+coredump
+cpuhp
+csd
+$ ls /sys/kernel/tracing/per_cpu/cpu0
+buffer_size_kb
+snapshot
+snapshot_raw
+stats
+trace
+trace_pipe
+trace_pipe_raw
+$ cat /sys/kernel/tracing/per_cpu/cpu0/stats
+entries: 0
+overrun: 0
+commit overrun: 0
+bytes: 0
+oldest event ts:     0.000000
+now ts:     2.199544
+dropped events: 0
+read events: 0
+$ head -4 /sys/kernel/tracing/saved_cmdlines
+$ cat /sys/kernel/tracing/saved_cmdlines_size
+6552
+$ head -3 /sys/kernel/tracing/printk_formats
+0xffffffff84b76866 : "CPU_ON"
+0xffffffff84b76866 : "CPU_ON"
+0xffffffff84b7686d : "CPU_OFF"
+$ cat /sys/kernel/tracing/dyn_ftrace_total_info
+48182 pages:192 groups: 2
+ftrace boot update time = 8244852 (ns)
+ftrace module total update time = 0 (ns)
+== trace_marker: user space writes into the ring buffer
+$ echo 'hello from user space' > /sys/kernel/tracing/trace_marker
+$ echo 1 > /sys/kernel/tracing/events/sched/sched_process_exec/enable
+$ echo 'after /bin/true' > /sys/kernel/tracing/trace_marker
+$ echo 0 > /sys/kernel/tracing/events/sched/sched_process_exec/enable
+              sh-119     [000] .l...     2.233222: sched_process_exec: filename=/bin/sh pid=119 old_pid=119
+              sh-119     [000] ...1.     2.235475: tracing_mark_write: after /bin/true
+              sh-120     [000] .l...     2.237960: sched_process_exec: filename=/bin/sh pid=120 old_pid=120
+== trace_pipe: a consuming read (the events are gone afterwards)
+$ echo 'one line for trace_pipe' > /sys/kernel/tracing/trace_marker
+$ timeout 1 cat /sys/kernel/tracing/trace_pipe
+           <...>-116     [000] ...1.     2.218594: tracing_mark_write: hello from user space
+            true-118     [000] .l...     2.227353: sched_process_exec: filename=/bin/true pid=118 old_pid=118
+              sh-119     [000] .l...     2.233222: sched_process_exec: filename=/bin/sh pid=119 old_pid=119
+              sh-119     [000] ...1.     2.235475: tracing_mark_write: after /bin/true
+              sh-120     [000] .l...     2.237960: sched_process_exec: filename=/bin/sh pid=120 old_pid=120
+           <...>-124     [000] ...1.     2.252310: tracing_mark_write: one line for trace_pipe
+$ grep -c 'one line' /sys/kernel/tracing/trace   (after the consuming read)
+0
+== instances: independent ring buffers with their own settings
+$ mkdir /sys/kernel/tracing/instances/demo
+$ ls /sys/kernel/tracing/instances/demo
+available_tracers
+buffer_percent
+buffer_size_kb
+buffer_subbuf_size_kb
+buffer_total_size_kb
+current_tracer
+error_log
+events
+free_buffer
+options
+per_cpu
+set_event
+set_event_notrace_pid
+set_event_pid
+set_ftrace_filter
+set_ftrace_notrace
+set_ftrace_notrace_pid
+set_ftrace_pid
+show_event_filters
+show_event_triggers
+snapshot
+syscall_user_buf_size
+timestamp_mode
+trace
+trace_clock
+trace_marker
+trace_marker_raw
+trace_options
+trace_pipe
+tracing_cpumask
+tracing_max_latency
+tracing_on
+$ echo 1 > /sys/kernel/tracing/instances/demo/events/sched/sched_process_exec/enable
+$ grep -v '^#' /sys/kernel/tracing/instances/demo/trace | tail -1
+            tail-134     [000] .l...     3.327742: sched_process_exec: filename=/bin/tail pid=134 old_pid=134
+$ grep -c sched_process_exec /sys/kernel/tracing/trace   (top-level buffer untouched)
+0
+$ echo 0 > /sys/kernel/tracing/instances/demo/events/sched/sched_process_exec/enable
+$ rmdir /sys/kernel/tracing/instances/demo
+== snapshot: swap the live buffer with a spare one
+$ echo 'before snapshot' > /sys/kernel/tracing/trace_marker
+$ echo 1 > /sys/kernel/tracing/snapshot
+$ echo 'after snapshot' > /sys/kernel/tracing/trace_marker
+$ grep -o 'tracing_mark_write: .*' /sys/kernel/tracing/snapshot
+tracing_mark_write: before snapshot
+$ grep -o 'tracing_mark_write: .*' /sys/kernel/tracing/trace
+tracing_mark_write: after snapshot
+$ echo 0 > /sys/kernel/tracing/snapshot
+== error_log: why a command was refused
+$ echo 'p:bad no_such_function_xyz' >> /sys/kernel/tracing/kprobe_events
+sh: 1: echo: echo: I/O error
+$ cat /sys/kernel/tracing/error_log
+[    3.416128] trace_kprobe: error: Invalid probed address or symbol
+  Command: p:bad no_such_function_xyz
+                 ^
+$ echo > /sys/kernel/tracing/error_log
+== buffer size and overwrite mode
+$ echo 2048 > /sys/kernel/tracing/buffer_size_kb
+$ cat /sys/kernel/tracing/buffer_size_kb /sys/kernel/tracing/buffer_total_size_kb
+2051
+4102
+$ echo 1408 > /sys/kernel/tracing/buffer_size_kb
+$ cat /sys/kernel/tracing/options/overwrite
+1
+== function tracer on two functions
+$ echo 'vfs_read vfs_write' > /sys/kernel/tracing/set_ftrace_filter
+$ echo function > /sys/kernel/tracing/current_tracer
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+             cat-157     [000] .....     3.552186: vfs_read <-ksys_read
+             cat-157     [000] .....     3.552290: vfs_read <-__x64_sys_pread64
+             cat-157     [000] .....     3.552450: vfs_read <-__x64_sys_pread64
+             cat-157     [000] .....     3.553460: vfs_read <-ksys_read
+$ cat /sys/kernel/tracing/enabled_functions
+vfs_read (1)           	tramp: 0xffffffffc0600000 (function_trace_call+0x0/0x160) ->function_trace_call+0x0/0x160
+vfs_write (1)           	tramp: 0xffffffffc0600000 (function_trace_call+0x0/0x160) ->function_trace_call+0x0/0x160
+== globs: '*' at start/end/both; '!' or set_ftrace_notrace removes
+$ echo '*sys_openat*' > /sys/kernel/tracing/set_ftrace_filter
+$ cat /sys/kernel/tracing/set_ftrace_filter
+do_sys_openat2
+__x64_sys_openat
+__ia32_sys_openat
+__x64_sys_openat2
+__ia32_sys_openat2
+__ia32_compat_sys_openat
+$ echo 'do_sys_open*' > /sys/kernel/tracing/set_ftrace_filter
+$ echo '!do_sys_open' >> /sys/kernel/tracing/set_ftrace_filter
+$ cat /sys/kernel/tracing/set_ftrace_filter
+do_sys_openat2
+$ echo 'kmem_cache_*' > /sys/kernel/tracing/set_ftrace_filter
+$ wc -l < /sys/kernel/tracing/set_ftrace_filter
+21
+$ echo '*rcu*' > /sys/kernel/tracing/set_ftrace_notrace
+$ wc -l < /sys/kernel/tracing/set_ftrace_notrace
+509
+== :mod: - every function of one module
+$ insmod /work/examples/80-debug/tev_demo/tev_demo.ko
+$ echo ':mod:tev_demo' > /sys/kernel/tracing/set_ftrace_filter
+$ cat /sys/kernel/tracing/set_ftrace_filter
+__traceiter_tev_tick [tev_demo]
+__probestub_tev_tick [tev_demo]
+tev_work [tev_demo]
+tev_thread [tev_demo]
+$ echo function > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+        tev_demo-174     [001] .....     3.899515: tev_work <-tev_thread
+        tev_demo-174     [001] .....     3.950578: tev_work <-tev_thread
+        tev_demo-174     [001] .....     4.001480: tev_work <-tev_thread
+        tev_demo-174     [001] .....     4.052584: tev_work <-tev_thread
+$ rmmod tev_demo
+== func_stack_trace: who calls this function?
+$ echo do_sys_openat2 > /sys/kernel/tracing/set_ftrace_filter
+$ echo function > /sys/kernel/tracing/current_tracer
+$ echo 1 > /sys/kernel/tracing/options/func_stack_trace
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+             cat-187     [000] .....     4.254146: do_sys_openat2 <-__x64_sys_openat
+             cat-187     [000] .....     4.254156: <stack trace>
+ => [FTRACE TRAMPOLINE]
+ => do_sys_openat2
+ => __x64_sys_openat
+ => do_syscall_64
+ => entry_SYSCALL_64_after_hwframe
+             cat-187     [000] .....     4.254914: do_sys_openat2 <-__x64_sys_openat
+             cat-187     [000] .....     4.254919: <stack trace>
+ => [FTRACE TRAMPOLINE]
+== func-args: function arguments from BTF (CONFIG_FUNCTION_TRACE_ARGS)
+$ echo do_sys_openat2 > /sys/kernel/tracing/set_ftrace_filter
+$ echo 1 > /sys/kernel/tracing/options/func-args
+$ echo function > /sys/kernel/tracing/current_tracer
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+             cat-196     [001] ...1.     4.354055: do_sys_openat2(dfd=4294967196, filename=0x7fc9635b82b2, how=0xffffd09a00b5bef0) <-__x64_sys_openat
+             cat-196     [001] ...1.     4.354564: do_sys_openat2(dfd=4294967196, filename=0x7fc9635837d0, how=0xffffd09a00b5bef0) <-__x64_sys_openat
+             cat-196     [001] ...1.     4.356346: do_sys_openat2(dfd=4294967196, filename=0x7fff6f6f4f36, how=0xffffd09a00b5bef0) <-__x64_sys_openat
+== set_ftrace_pid: only one process (here: this shell)
+$ echo 152 > /sys/kernel/tracing/set_ftrace_pid
+$ echo 'ksys_write' > /sys/kernel/tracing/set_ftrace_filter
+$ echo function > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+              sh-152     [001] .....     4.445290: ksys_write <-do_syscall_64
+              sh-152     [001] .....     4.449781: ksys_write <-do_syscall_64
+== function triggers: <func>:<command>[:count]
+$ echo 'do_sys_openat2:stacktrace:1' > /sys/kernel/tracing/set_ftrace_filter
+$ cat /sys/kernel/tracing/set_ftrace_filter
+#### all functions enabled ####
+do_sys_openat2:stacktrace:count=0
+$ cat /etc/hostname
+768309c7b686
+             cat-211     [000] .....     4.551104: <stack trace>
+ => 0xffffffffc0601095
+ => do_sys_openat2
+ => __x64_sys_openat
+ => do_syscall_64
+ => entry_SYSCALL_64_after_hwframe
+$ echo '!do_sys_openat2:stacktrace:0' >> /sys/kernel/tracing/set_ftrace_filter
+$ echo 1 > /sys/kernel/tracing/events/sched/sched_switch/enable
+$ echo 'do_exit:traceoff:1' > /sys/kernel/tracing/set_ftrace_filter
+$ sleep 0.1; true
+$ cat /sys/kernel/tracing/tracing_on
+0
+              sh-218     [000] d..2.     4.730885: sched_switch: prev_comm=sh prev_pid=218 prev_prio=120 prev_state=R+ ==> next_comm=kworker/0:1 next_pid=12 next_prio=120
+     kworker/0:1-12      [000] d..2.     4.730898: sched_switch: prev_comm=kworker/0:1 prev_pid=12 prev_prio=120 prev_state=I ==> next_comm=sh next_pid=218 next_prio=120
+$ echo '!do_exit:traceoff:0' >> /sys/kernel/tracing/set_ftrace_filter
+== function_graph: nesting and durations
+$ echo do_sys_openat2 > /sys/kernel/tracing/set_graph_function
+$ echo 2 > /sys/kernel/tracing/max_graph_depth
+$ echo function_graph > /sys/kernel/tracing/current_tracer
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+ 0)               |  do_sys_openat2() {
+ 0)   2.018 us    |    getname_flags();
+ 0)   0.920 us    |    get_unused_fd_flags();
+ 0) ! 714.774 us  |    do_file_open();
+ 0)   0.692 us    |    fd_install();
+ 0)   0.894 us    |    putname();
+ 0) ! 722.117 us  |  }
+ 0)               |  do_sys_openat2() {
+ 0)   3.544 us    |    getname_flags();
+ 0)   1.255 us    |    get_unused_fd_flags();
+ 0) # 1151.115 us |    do_file_open();
+ 0)   1.183 us    |    fd_install();
+-- with funcgraph-abstime, funcgraph-proc, funcgraph-tail, funcgraph-retval
+$ echo 1 > /sys/kernel/tracing/options/funcgraph-abstime
+$ echo 1 > /sys/kernel/tracing/options/funcgraph-proc
+$ echo 1 > /sys/kernel/tracing/options/funcgraph-tail
+$ echo 1 > /sys/kernel/tracing/options/funcgraph-retval
+$ echo 1 > /sys/kernel/tracing/tracing_on
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+ 0)     sh-238     =>    cat-239    
+    5.366146 |   0)    cat-239     |               |  do_sys_openat2() {
+    5.366146 |   0)    cat-239     |   1.622 us    |    getname_flags(); /* ret=0xffff8d1d47cb4180 */
+    5.366148 |   0)    cat-239     |   0.700 us    |    get_unused_fd_flags(); /* ret=0x6 */
+    5.366149 |   0)    cat-239     | ! 433.137 us  |    do_file_open(); /* ret=0xffff8d1d418ed980 */
+    5.366582 |   0)    cat-239     |   0.542 us    |    fd_install(); /* ret=0x0 */
+    5.366583 |   0)    cat-239     |   0.693 us    |    putname(); /* ret=0x0 */
+    5.366584 |   0)    cat-239     | ! 438.463 us  |  } /* do_sys_openat2 ret=0x6 */
+-- funcgraph-args: arguments on entry (BTF)
+$ echo 1 > /sys/kernel/tracing/options/funcgraph-args
+$ echo 1 > /sys/kernel/tracing/tracing_on
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+ 0)     sh-246     =>    cat-247    
+ 0)    cat-247     |               |  do_sys_openat2(dfd=4294967196, filename=0x7efcc69592b2, how=0xffffd09a00b9bef0) {
+ 0)    cat-247     |   1.311 us    |    getname_flags(filename=0x7efcc69592b2, flags=1); /* ret=0xffff8d1d47cb4cc0 */
+ 0)    cat-247     |   0.481 us    |    get_unused_fd_flags(flags=0x88000); /* ret=0x6 */
+ 0)    cat-247     | ! 378.644 us  |    do_file_open(dfd=4294967196, pathname=0xffff8d1d47cb4cc0, op=0xffffd09a00b9bea4); /* ret=0xffff8d1d47207380 */
+ 0)    cat-247     |   0.354 us    |    fd_install(fd=0x6, file=0xffff8d1d47207380); /* ret=0x0 */
+== set_graph_notrace: hide a subtree
+$ echo do_sys_openat2 > /sys/kernel/tracing/set_graph_function
+$ echo do_file_open > /sys/kernel/tracing/set_graph_notrace
+$ echo 2 > /sys/kernel/tracing/max_graph_depth
+$ echo function_graph > /sys/kernel/tracing/current_tracer
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/tracing_on
+ 1)               |  do_sys_openat2() {
+ 1)   1.823 us    |    getname_flags();
+ 1)   0.942 us    |    get_unused_fd_flags();
+ 1)   1.273 us    |    fd_install();
+ 1)   1.067 us    |    putname();
+ 1) ! 536.815 us  |  }
+ 1)               |  do_sys_openat2() {
+ 1)   1.703 us    |    getname_flags();
+== the ftrace-graph.sh helper: one function, one command
+$ sh /work/examples/80-debug/ftrace/ftrace-graph.sh -d 4 vfs_read cat /etc/hostname
+ 0)    cat-265     |               |  mutex_unlock() {
+ 0)    cat-265     |               |    __mutex_unlock_slowpath() {
+ 0)    cat-265     |   0.345 us    |      local_clock();
+ 0)    cat-265     |   0.100 us    |      preempt_count_add();
+ 0)    cat-265     |   0.101 us    |      preempt_count_sub();
+ 0)    cat-265     |   1.223 us    |    }
+ 0)    cat-265     |   2.265 us    |  }
+ 0)    cat-265     |               |  vfs_read() {
+ 0)    cat-265     |               |    rw_verify_area() {
+ 0)    cat-265     |               |      security_file_permission() {
+ 0)    cat-265     |   0.147 us    |        bpf_lsm_file_permission();
+ 0)    cat-265     |   0.442 us    |      }
+ 0)    cat-265     |   0.634 us    |    }
+ 0)    cat-265     |               |    ovl_read_iter() {
+ 0)    cat-265     |               |      ovl_real_file() {
+ 0)    cat-265     |   0.120 us    |        ovl_verify_lowerdata();
+ 0)    cat-265     |   0.140 us    |        ovl_path_realdata();
+ 0)    cat-265     |   0.090 us    |        ovl_real_file_path();
+ 0)    cat-265     |   0.777 us    |      }
+ 0)    cat-265     |               |      backing_file_read_iter() {
+ 0)    cat-265     | ! 119.771 us  |        vfs_iter_read();
+ 0)    cat-265     |   0.118 us    |        ovl_file_accessed();
+ 0)    cat-265     | ! 120.340 us  |      }
+ 0)    cat-265     | ! 121.470 us  |    }
+ 0)    cat-265     | ! 123.097 us  |  }
+ 0)    cat-265     |               |  vfs_read() {
+ 0)    cat-265     |               |    rw_verify_area() {
+ 0)    cat-265     |               |      security_file_permission() {
+ 0)    cat-265     |   0.103 us    |        bpf_lsm_file_permission();
+ 0)    cat-265     |   0.310 us    |      }
+ 0)    cat-265     |   0.507 us    |    }
+ 0)    cat-265     |               |    ovl_read_iter() {
+ 0)    cat-265     |               |      ovl_real_file() {
+ 0)    cat-265     |   0.130 us    |        ovl_verify_lowerdata();
+ 0)    cat-265     |   0.146 us    |        ovl_path_realdata();
+ 0)    cat-265     |   0.089 us    |        ovl_real_file_path();
+ 0)    cat-265     |   0.760 us    |      }
+ 0)    cat-265     |               |      backing_file_read_iter() {
+ 0)    cat-265     | ! 112.599 us  |        vfs_iter_read();
+ 0)    cat-265     |   0.114 us    |        ovl_file_accessed();
+ 0)    cat-265     | ! 113.087 us  |      }
+ 0)    cat-265     | ! 114.148 us  |    }
+ 0)    cat-265     | ! 115.009 us  |  }
+ 0)    cat-265     |               |  vfs_read() {
+ 0)    cat-265     |               |    rw_verify_area() {
+ 0)    cat-265     |               |      security_file_permission() {
+ 0)    cat-265     |   0.093 us    |        bpf_lsm_file_permission();
+ 0)    cat-265     |   0.278 us    |      }
+ 0)    cat-265     |   0.474 us    |    }
+ 0)    cat-265     |               |    ovl_read_iter() {
+ 0)    cat-265     |               |      ovl_real_file() {
+ 0)    cat-265     |   0.107 us    |        ovl_verify_lowerdata();
+ 0)    cat-265     |   0.129 us    |        ovl_path_realdata();
+ 0)    cat-265     |   0.094 us    |        ovl_real_file_path();
+ 0)    cat-265     |   0.713 us    |      }
+ 0)    cat-265     |               |      backing_file_read_iter() {
+ 0)    cat-265     | + 89.082 us   |        vfs_iter_read();
+ 0)    cat-265     |   0.120 us    |        ovl_file_accessed();
+ 0)    cat-265     | + 89.532 us   |      }
+ 0)    cat-265     | + 90.549 us   |    }
+ 0)    cat-265     | + 91.348 us   |  }
+ 0)    cat-265     |               |  vfs_read() {
+ 0)    cat-265     |               |    rw_verify_area() {
+ 0)    cat-265     |               |      security_file_permission() {
+ 0)    cat-265     |   0.104 us    |        bpf_lsm_file_permission();
+ 0)    cat-265     |   0.320 us    |      }
+ 0)    cat-265     |   0.503 us    |    }
+ 0)    cat-265     |               |    ovl_read_iter() {
+ 0)    cat-265     |               |      ovl_real_file() {
+ 0)    cat-265     |   0.117 us    |        ovl_verify_lowerdata();
+ 0)    cat-265     |   0.162 us    |        ovl_path_realdata();
+ 0)    cat-265     |   0.087 us    |        ovl_real_file_path();
+ 0)    cat-265     |   0.753 us    |      }
+ 0)    cat-265     |               |      backing_file_read_iter() {
+ 0)    cat-265     | ! 700.801 us  |        vfs_iter_read();
+ 0)    cat-265     |   0.185 us    |        ovl_file_accessed();
+ 0)    cat-265     | ! 701.770 us  |      }
+ 0)    cat-265     | ! 702.851 us  |    }
+ 0)    cat-265     | ! 703.795 us  |  }
+ 0)    cat-265     |               |  vfs_read() {
+ 0)    cat-265     |               |    rw_verify_area() {
+ 0)    cat-265     |               |      security_file_permission() {
+ 0)    cat-265     |   0.099 us    |        bpf_lsm_file_permission();
+ 0)    cat-265     |   0.306 us    |      }
+ 0)    cat-265     |   0.510 us    |    }
+ 0)    cat-265     |               |    ovl_read_iter() {
+ 0)    cat-265     |               |      ovl_real_file() {
+ 0)    cat-265     |   0.198 us    |        ovl_verify_lowerdata();
+ 0)    cat-265     |   0.148 us    |        ovl_path_realdata();
+ 0)    cat-265     |   0.092 us    |        ovl_real_file_path();
+ 0)    cat-265     |   0.839 us    |      }
+ 0)    cat-265     |               |      backing_file_read_iter() {
+ 0)    cat-265     | ! 172.080 us  |        vfs_iter_read();
+ 0)    cat-265     |   0.121 us    |        ovl_file_accessed();
+ 0)    cat-265     | ! 172.750 us  |      }
+ 0)    cat-265     | ! 173.916 us  |    }
+ 0)    cat-265     | ! 174.788 us  |  }
+== an event directory and its format
+$ ls /sys/kernel/tracing/events/sched/sched_switch
+btf_ids
+enable
+filter
+format
+hist
+id
+trigger
+$ cat /sys/kernel/tracing/events/sched/sched_switch/format
+name: sched_switch
+ID: 377
+format:
+	field:unsigned short common_type;	offset:0;	size:2;	signed:0;
+	field:unsigned char common_flags;	offset:2;	size:1;	signed:0;
+	field:unsigned char common_preempt_count;	offset:3;	size:1;	signed:0;
+	field:int common_pid;	offset:4;	size:4;	signed:1;
+
+	field:char prev_comm[16];	offset:8;	size:16;	signed:0;
+	field:pid_t prev_pid;	offset:24;	size:4;	signed:1;
+	field:int prev_prio;	offset:28;	size:4;	signed:1;
+	field:long prev_state;	offset:32;	size:8;	signed:1;
+	field:char next_comm[16];	offset:40;	size:16;	signed:0;
+	field:pid_t next_pid;	offset:56;	size:4;	signed:1;
+	field:int next_prio;	offset:60;	size:4;	signed:1;
+
+print fmt: "prev_comm=%s prev_pid=%d prev_prio=%d prev_state=%s%s ==> next_comm=%s next_pid=%d next_prio=%d", REC->prev_comm, REC->prev_pid, REC->prev_prio, (REC->prev_state & ((((0x00000000 | 0x00000001 | 0x00000002 | 0x00000004 | 0x00000008 | 0x00000010 | 0x00000020 | 0x00000040) + 1) << 1) - 1)) ? __print_flags(REC->prev_state & ((((0x00000000 | 0x00000001 | 0x00000002 | 0x00000004 | 0x00000008 | 0x00000010 | 0x00000020 | 0x00000040) + 1) << 1) - 1), "|", { 0x00000001, "S" }, { 0x00000002, "D" }, { 0x00000004, "T" }, { 0x00000008, "t" }, { 0x00000010, "X" }, { 0x00000020, "Z" }, { 0x00000040, "P" }, { 0x00000080, "I" }) : "R", REC->prev_state & (((0x00000000 | 0x00000001 | 0x00000002 | 0x00000004 | 0x00000008 | 0x00000010 | 0x00000020 | 0x00000040) + 1) << 1) ? "+" : "", REC->next_comm, REC->next_pid, REC->next_prio
+$ cat /sys/kernel/tracing/events/sched/sched_switch/id
+377
+== three ways to enable: set_event, enable files, a whole subsystem
+$ echo 'sched:sched_process_exec syscalls:sys_enter_openat' > /sys/kernel/tracing/set_event
+$ cat /sys/kernel/tracing/set_event
+sched:sched_process_exec
+syscalls:sys_enter_openat
+$ echo > /sys/kernel/tracing/set_event
+$ echo 1 > /sys/kernel/tracing/events/sched/enable
+$ grep -c . /sys/kernel/tracing/set_event
+24
+$ echo 0 > /sys/kernel/tracing/events/sched/enable
+== filters: fields, common_pid, comm, string globs, && ||
+$ echo 'comm == "cat" && !(flags & 0x80000)' > /sys/kernel/tracing/events/syscalls/sys_enter_openat/filter
+$ echo 1 > /sys/kernel/tracing/events/syscalls/sys_enter_openat/enable
+$ cat /etc/hostname /proc/version
+768309c7b686
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 11:40:08 UTC 2026
+$ echo 0 > /sys/kernel/tracing/events/syscalls/sys_enter_openat/enable
+             cat-282     [000] .....     7.463436: sys_openat(dfd: 18446744073709551516, filename: 140729041039144 "/etc/hostname", flags: O_RDONLY)
+             cat-282     [000] .....     7.464501: sys_openat(dfd: 18446744073709551516, filename: 140729041039158 "/proc/version", flags: O_RDONLY)
+$ cat /sys/kernel/tracing/events/syscalls/sys_enter_openat/filter
+comm == "cat" && !(flags & 0x80000)
+-- string globs work on string fields (char[] / __data_loc), not on user pointers
+$ echo 'filename ~ "*/tr*"' > /sys/kernel/tracing/events/sched/sched_process_exec/filter
+$ echo 1 > /sys/kernel/tracing/events/sched/sched_process_exec/enable
+$ echo 0 > /sys/kernel/tracing/events/sched/sched_process_exec/enable
+            true-288     [000] .l...     7.510602: sched_process_exec: filename=/bin/true pid=288 old_pid=288
+              tr-289     [000] .l...     7.514107: sched_process_exec: filename=/usr/bin/tr pid=289 old_pid=289
+$ echo 0 > /sys/kernel/tracing/events/sched/sched_process_exec/filter
+$ echo 0 > /sys/kernel/tracing/events/syscalls/sys_enter_openat/filter
+$ echo 'bad_field == 1' > /sys/kernel/tracing/events/syscalls/sys_enter_openat/filter
+sh: 1: echo: echo: I/O error
+$ tail -3 /sys/kernel/tracing/error_log
+[    7.554483] event filter parse error: error: Field not found
+  Command: bad_field == 1
+                     ^
+== set_event_pid: events of one process only (+ event-fork for children)
+$ echo 267 > /sys/kernel/tracing/set_event_pid
+$ echo 'common_pid != 0' > /sys/kernel/tracing/events/syscalls/sys_enter_write/filter
+$ echo 1 > /sys/kernel/tracing/events/syscalls/sys_enter_write/enable
+$ echo 0 > /sys/kernel/tracing/events/syscalls/sys_enter_write/enable
+$ grep -c sys_write /sys/kernel/tracing/trace
+2
+      2 sh-267
+$ echo 1 > /sys/kernel/tracing/options/event-fork
+$ echo 1 > /sys/kernel/tracing/events/syscalls/sys_enter_write/enable
+$ echo 0 > /sys/kernel/tracing/events/syscalls/sys_enter_write/enable
+      1 echo-311
+      1 sh-267
+      1 sh-312
+$ echo 0 > /sys/kernel/tracing/options/event-fork
+$ echo 0 > /sys/kernel/tracing/events/syscalls/sys_enter_write/filter
+== triggers: stacktrace, traceoff, snapshot, enable_event
+$ echo 'stacktrace:1 if comm == "cat"' > /sys/kernel/tracing/events/syscalls/sys_enter_openat/trigger
+$ echo 1 > /sys/kernel/tracing/events/syscalls/sys_enter_openat/enable
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/events/syscalls/sys_enter_openat/enable
+$ cat /sys/kernel/tracing/events/syscalls/sys_enter_openat/trigger
+stacktrace:count=0 if comm == "cat"
+             cat-324     [000] .....     7.875194: sys_openat(dfd: 4294967196, filename: 139857425068722 "/etc/ld.so.cache", flags: O_RDONLY|O_CLOEXEC)
+             cat-324     [000] .....     7.875209: <stack trace>
+ => ftrace_syscall_enter
+ => trace_syscall_enter
+ => do_syscall_64
+ => entry_SYSCALL_64_after_hwframe
+             cat-324     [000] .....     7.876449: sys_openat(dfd: 4294967196, filename: 139857424852944 "/lib/x86_64-linux-gnu/libc.so.6", flags: O_RDONLY|O_CLOEXEC)
+             cat-324     [000] .....     7.881691: sys_openat(dfd: 18446744073709551516, filename: 140722205892406 "/etc/hostname", flags: O_RDONLY)
+              sh-325     [000] .....     7.888635: sys_openat(dfd: 4294967196, filename: 139827545830066 "/etc/ld.so.cache", flags: O_RDONLY|O_CLOEXEC)
+              sh-325     [000] .....     7.889220: sys_openat(dfd: 4294967196, filename: 139827545614288 "/lib/x86_64-linux-gnu/libc.so.6", flags: O_RDONLY|O_CLOEXEC)
+              sh-325     [000] .....     7.891147: sys_openat(dfd: 18446744073709551516, filename: 94768144374136 "/sys/kernel/tracing/events/syscalls/sys_enter_openat/enable", flags: O_WRONLY|O_CREAT|O_TRUNC, mode: 0666)
+$ echo '!stacktrace:1 if comm == "cat"' > /sys/kernel/tracing/events/syscalls/sys_enter_openat/trigger
+$ echo 'enable_event:sched:sched_switch:1 if comm == "cat"' > /sys/kernel/tracing/events/sched/sched_process_exec/trigger
+$ echo 'traceoff:1 if comm == "cat"' > /sys/kernel/tracing/events/sched/sched_process_exit/trigger
+$ echo 1 > /sys/kernel/tracing/events/sched/sched_process_exec/enable
+$ echo 1 > /sys/kernel/tracing/events/sched/sched_process_exit/enable
+$ cat /etc/hostname
+768309c7b686
+$ cat /sys/kernel/tracing/tracing_on
+0
+              sh-335     [000] .l...     8.003984: sched_process_exec: filename=/bin/sh pid=335 old_pid=335
+              sh-335     [000] .....     8.005876: sched_process_exit: comm=sh pid=335 prio=120 group_dead=true
+             cat-336     [000] .l...     8.008075: sched_process_exec: filename=/bin/cat pid=336 old_pid=336
+             cat-336     [000] d..2.     8.008080: sched_switch: prev_comm=cat prev_pid=336 prev_prio=120 prev_state=R ==> next_comm=kworker/u9:0 next_pid=28 next_prio=120
+    kworker/u9:0-28      [000] d..2.     8.008083: sched_switch: prev_comm=kworker/u9:0 prev_pid=28 prev_prio=120 prev_state=I ==> next_comm=cat next_pid=336 next_prio=120
+             cat-336     [000] d..2.     8.008161: sched_switch: prev_comm=cat prev_pid=336 prev_prio=120 prev_state=D ==> next_comm=swapper/0 next_pid=0 next_prio=120
+$ echo '!enable_event:sched:sched_switch:1 if comm == "cat"' > /sys/kernel/tracing/events/sched/sched_process_exec/trigger
+$ echo '!traceoff:1 if comm == "cat"' > /sys/kernel/tracing/events/sched/sched_process_exit/trigger
+== hist triggers: aggregate in the kernel, no event stored
+$ echo 'hist:keys=common_pid.execname:vals=hitcount:sort=hitcount.descending' > /sys/kernel/tracing/events/raw_syscalls/sys_enter/trigger
+$ for i in 1 2 3; do cat /etc/hostname; done > /dev/null
+# event histogram
+#
+# trigger info: hist:keys=common_pid.execname:vals=hitcount:sort=hitcount.descending:size=2048 [active]
+#
+
+{ common_pid: systemd-udevd   [        73] } hitcount:         87
+{ common_pid: sh              [       345] } hitcount:         78
+{ common_pid: sh              [       346] } hitcount:         46
+{ common_pid: sh              [       347] } hitcount:         46
+{ common_pid: sh              [       348] } hitcount:         46
+{ common_pid: sh              [       349] } hitcount:         35
+{ common_pid: sh              [       267] } hitcount:         13
+{ common_pid: sh              [       344] } hitcount:          3
+{ common_pid: (udev-worker)   [        82] } hitcount:          2
+{ common_pid: (udev-worker)   [        83] } hitcount:          2
+{ common_pid: (udev-worker)   [        78] } hitcount:          2
+$ echo '!hist:keys=common_pid.execname:vals=hitcount:sort=hitcount.descending' > /sys/kernel/tracing/events/raw_syscalls/sys_enter/trigger
+-- syscalls by number for one command, with .syscall names
+$ echo 'hist:keys=id.syscall:vals=hitcount:sort=hitcount.descending if comm == "ls"' > /sys/kernel/tracing/events/raw_syscalls/sys_enter/trigger
+# event histogram
+#
+# trigger info: hist:keys=id.syscall:vals=hitcount:sort=hitcount.descending:size=2048 if comm == "ls" [active]
+#
+
+{ id: sys_mmap                      [  9] } hitcount:         23
+{ id: sys_close                     [  3] } hitcount:          9
+{ id: sys_newfstat                  [  5] } hitcount:          8
+{ id: sys_openat                    [257] } hitcount:          7
+{ id: sys_prctl                     [157] } hitcount:          6
+{ id: sys_read                      [  0] } hitcount:          6
+{ id: sys_mprotect                  [ 10] } hitcount:          6
+{ id: sys_brk                       [ 12] } hitcount:          3
+{ id: sys_munmap                    [ 11] } hitcount:          2
+$ echo '!hist:keys=id.syscall:vals=hitcount:sort=hitcount.descending if comm == "ls"' > /sys/kernel/tracing/events/raw_syscalls/sys_enter/trigger
+-- kmalloc bytes per call site (.sym), largest first
+$ echo 'hist:keys=call_site.sym:vals=bytes_req,bytes_alloc:sort=bytes_alloc.descending' > /sys/kernel/tracing/events/kmem/kmalloc/trigger
+$ ls -lR /usr/share/doc > /dev/null 2>&1; true
+# event histogram
+#
+# trigger info: hist:keys=call_site.sym:vals=hitcount,bytes_req,bytes_alloc:sort=bytes_alloc.descending:size=2048 [active]
+#
+
+{ call_site: [ffffffff838f5137] v9fs_alloc_rdir_buf.isra.0                    } hitcount:        665  bytes_req:  340474680  bytes_alloc:  348651520
+{ call_site: [ffffffff83677da8] __kvmalloc_node_noprof                        } hitcount:        665  bytes_req:  340474680  bytes_alloc:  348651520
+{ call_site: [ffffffff841615a3] p9_fcall_init                                 } hitcount:      66408  bytes_req:  266560926  bytes_alloc:  266679936
+{ call_site: [ffffffff83bb65a6] virtqueue_add_split                           } hitcount:      33204  bytes_req:   10109152  bytes_alloc:   10172992
+{ call_site: [ffffffff8416a060] p9_get_mapped_pages.part.0.constprop.0        } hitcount:       1995  bytes_req:    1995000  bytes_alloc:    2042880
+{ call_site: [ffffffff84163b94] p9_client_getattr_dotl                        } hitcount:      10598  bytes_req:    1695680  bytes_alloc:    2034816
+{ call_site: [ffffffff84161c99] p9_fid_create                                 } hitcount:      14458  bytes_req:    1272304  bytes_alloc:    1387968
+{ call_site: [ffffffff8374196c] listxattr                                     } hitcount:       4617  bytes_req:     701784  bytes_alloc:     886464
+{ call_site: [ffffffff838f5808] v9fs_dentry_init                              } hitcount:       4631  bytes_req:     148192  bytes_alloc:     148192
+$ echo '!hist:keys=call_site.sym:vals=bytes_req,bytes_alloc:sort=bytes_alloc.descending' > /sys/kernel/tracing/events/kmem/kmalloc/trigger
+-- read sizes as a log2 histogram (.log2 modifier)
+$ echo 'hist:keys=count.log2:sort=count if comm == "dd"' > /sys/kernel/tracing/events/syscalls/sys_enter_read/trigger
+$ dd if=/dev/zero of=/dev/null bs=4k count=100 2>/dev/null; dd if=/dev/zero of=/dev/null bs=64k count=20 2>/dev/null
+# event histogram
+#
+# trigger info: hist:keys=count.log2:vals=hitcount:sort=count.log2:size=2048 if comm == "dd" [active]
+#
+
+{ count: ~ 2^10 } hitcount:          2
+{ count: ~ 2^12 } hitcount:        100
+{ count: ~ 2^16 } hitcount:         20
+
+Totals:
+    Hits: 122
+    Entries: 3
+$ echo '!hist:keys=count.log2:sort=count if comm == "dd"' > /sys/kernel/tracing/events/syscalls/sys_enter_read/trigger
+== synthetic event: wakeup latency of a task, with onmax()
+$ echo 'wakeup_lat pid_t pid; u64 lat; char comm[16]' >> /sys/kernel/tracing/synthetic_events
+$ cat /sys/kernel/tracing/synthetic_events
+wakeup_lat	pid_t pid; u64 lat; char[16] comm
+$ echo 'hist:keys=pid:ts0=common_timestamp.usecs if comm == "sleeper"' > /sys/kernel/tracing/events/sched/sched_waking/trigger
+$ echo 'hist:keys=next_pid:lat=common_timestamp.usecs-$ts0:onmatch(sched.sched_waking).trace(wakeup_lat,next_pid,$lat,next_comm):onmax($lat).save(prev_comm,prev_pid) if next_comm == "sleeper"' > /sys/kernel/tracing/events/sched/sched_switch/trigger
+$ echo 'hist:keys=lat.buckets=10:sort=lat' > /sys/kernel/tracing/events/synthetic/wakeup_lat/trigger
+$ echo 1 > /sys/kernel/tracing/events/synthetic/wakeup_lat/enable
+$ for i in $(seq 20); do /tmp/sleeper 0.01; done
+$ echo 0 > /sys/kernel/tracing/events/synthetic/wakeup_lat/enable
+          <idle>-0       [001] d..5.    12.170437: wakeup_lat: pid=375 lat=9 comm=sleeper
+          <idle>-0       [001] d..5.    12.170764: wakeup_lat: pid=375 lat=22 comm=sleeper
+          <idle>-0       [001] d..5.    12.170979: wakeup_lat: pid=375 lat=20 comm=sleeper
+          <idle>-0       [001] d..5.    12.171247: wakeup_lat: pid=375 lat=16 comm=sleeper
+$ cat /sys/kernel/tracing/events/synthetic/wakeup_lat/hist
+# event histogram
+#
+# trigger info: hist:keys=lat.buckets=10:vals=hitcount:sort=lat.buckets=10:size=2048 [active]
+#
+
+{ lat: ~ 0-9 } hitcount:         65
+{ lat: ~ 10-19 } hitcount:        146
+{ lat: ~ 20-29 } hitcount:         74
+{ lat: ~ 30-39 } hitcount:         29
+{ lat: ~ 40-49 } hitcount:          8
+{ lat: ~ 50-59 } hitcount:          6
+{ lat: ~ 60-69 } hitcount:          5
+{ lat: ~ 70-79 } hitcount:          2
+{ lat: ~ 80-89 } hitcount:          1
+{ lat: ~ 90-99 } hitcount:          2
+{ lat: ~ 100-109 } hitcount:          1
+{ lat: ~ 130-139 } hitcount:          1
+
+Totals:
+    Hits: 340
+    Entries: 12
+    Dropped: 0
+$ grep -A3 'max:' /sys/kernel/tracing/events/sched/sched_switch/hist | head -6
+	max:         22  prev_comm: swapper/1                         prev_pid:          0
+{ next_pid:        378 } hitcount:         17
+	max:         60  prev_comm: swapper/1                         prev_pid:          0
+{ next_pid:        379 } hitcount:         17
+	max:         95  prev_comm: swapper/1                         prev_pid:          0
+{ next_pid:        380 } hitcount:         17
+$ echo '!hist:keys=lat.buckets=10:sort=lat' > /sys/kernel/tracing/events/synthetic/wakeup_lat/trigger
+$ echo '!hist:keys=next_pid:lat=common_timestamp.usecs-$ts0:onmatch(sched.sched_waking).trace(wakeup_lat,next_pid,$lat,next_comm):onmax($lat).save(prev_comm,prev_pid) if next_comm == "sleeper"' > /sys/kernel/tracing/events/sched/sched_switch/trigger
+$ echo '!hist:keys=pid:ts0=common_timestamp.usecs if comm == "sleeper"' > /sys/kernel/tracing/events/sched/sched_waking/trigger
+$ echo '!wakeup_lat' >> /sys/kernel/tracing/synthetic_events
+== eprobe: a new event built on an existing one (dereference fields)
+$ echo 'e:openfile syscalls/sys_enter_openat file=+0($filename):ustring' >> /sys/kernel/tracing/dynamic_events
+$ cat /sys/kernel/tracing/dynamic_events
+e:eprobes/openfile syscalls.sys_enter_openat file=+0($filename):ustring
+$ echo 'comm == "cat"' > /sys/kernel/tracing/events/eprobes/openfile/filter
+$ echo 1 > /sys/kernel/tracing/events/eprobes/openfile/enable
+$ cat /etc/hostname
+768309c7b686
+$ echo 0 > /sys/kernel/tracing/events/eprobes/openfile/enable
+             cat-411     [000] ...1.    12.883002: openfile: (syscalls.sys_enter_openat) file="/etc/ld.so.cache"
+             cat-411     [000] ...1.    12.884725: openfile: (syscalls.sys_enter_openat) file="/lib/x86_64-linux-gnu/libc.so.6"
+             cat-411     [000] ...1.    12.890426: openfile: (syscalls.sys_enter_openat) file="/etc/hostname"
+$ echo '-:openfile' >> /sys/kernel/tracing/dynamic_events
+== tracepoint probe (t:): attach to a tracepoint that has no event
+$ echo 't:mytp sched_set_state_tp' >> /sys/kernel/tracing/dynamic_events
+$ cat /sys/kernel/tracing/dynamic_events
+t:tracepoints/mytp sched_set_state_tp
+$ echo > /sys/kernel/tracing/dynamic_events
+== 1. Who calls kfree_skb_reason? (stack trace of each caller, counted)
+$ echo 'hist:keys=common_stacktrace:vals=hitcount' > /sys/kernel/tracing/events/skb/kfree_skb/trigger
+$ echo x | nc -q0 -u 127.0.0.1 9 2>/dev/null; ping -c 2 -W 1 127.0.0.2 > /dev/null || true
+# event histogram
+#
+# trigger info: hist:keys=common_stacktrace:vals=hitcount:sort=hitcount:size=2048 [active]
+#
+
+{ common_stacktrace:
+         udp_rcv+0x612/0xd40
+         ip_protocol_deliver_rcu+0x182/0x220
+         ip_local_deliver_finish+0xc0/0x200
+         ip_local_deliver+0x7f/0x90
+         __netif_receive_skb_one_core+0x85/0xa0
+         process_backlog+0x1ab/0x690
+         __napi_poll.constprop.0+0x2c/0x200
+         net_rx_action+0x18e/0x390
+         handle_softirqs+0xcc/0x470
+         do_softirq+0x46/0xa0
+         __local_bh_enable_ip+0xc1/0xe0
+         __dev_queue_xmit+0x33b/0x15d0
+         ip_finish_output2+0x1f5/0x8a0
+         ip_output+0x9e/0x250
+         ip_send_skb+0x19/0x50
+         udp_send_skb+0x179/0x2c0
+         udp_sendmsg+0x8d3/0x1050
+         sock_write_iter+0x17a/0x1b0
+$ echo '!hist:keys=common_stacktrace:vals=hitcount' > /sys/kernel/tracing/events/skb/kfree_skb/trigger
+== 2. What does one system call do inside the kernel?
+$ sh /work/examples/80-debug/ftrace/ftrace-graph.sh -d 2 __x64_sys_getcwd /bin/pwd
+ 1)    pwd-432     |               |  __x64_sys_getcwd() {
+ 1)    pwd-432     |   2.397 us    |    __kmalloc_cache_noprof();
+ 1)    pwd-432     |   0.243 us    |    __rcu_read_lock();
+ 1)    pwd-432     |   0.273 us    |    local_clock();
+ 1)    pwd-432     |   0.227 us    |    local_clock();
+ 1)    pwd-432     |   0.230 us    |    local_clock();
+ 1)    pwd-432     |   3.374 us    |    prepend_path();
+ 1)    pwd-432     |   0.244 us    |    local_clock();
+ 1)    pwd-432     |   0.203 us    |    __rcu_read_unlock();
+ 1)    pwd-432     |   0.659 us    |    __might_fault();
+ 1)    pwd-432     |   1.433 us    |    kfree();
+ 1)    pwd-432     | + 14.430 us   |  }
+== 3. Duration histogram of vfs_read for one command (fprobe + hist)
+$ echo 'f:rd_in vfs_read' >> /sys/kernel/tracing/dynamic_events
+$ echo 'f:rd_out vfs_read%return ret=$retval' >> /sys/kernel/tracing/dynamic_events
+$ echo 'rd_lat u64 lat' >> /sys/kernel/tracing/synthetic_events
+$ echo 'hist:keys=common_pid:t0=common_timestamp.usecs if comm == "dd"' > /sys/kernel/tracing/events/fprobes/rd_in/trigger
+$ echo 'hist:keys=common_pid:lat=common_timestamp.usecs-$t0:onmatch(fprobes.rd_in).trace(rd_lat,$lat) if comm == "dd"' > /sys/kernel/tracing/events/fprobes/rd_out/trigger
+$ echo 'hist:keys=lat.log2:sort=lat' > /sys/kernel/tracing/events/synthetic/rd_lat/trigger
+$ dd if=/dev/zero of=/dev/null bs=4k count=2000 2>/dev/null; dd if=/dev/urandom of=/dev/null bs=1M count=20 2>/dev/null
+# event histogram
+#
+# trigger info: hist:keys=lat.log2:vals=hitcount:sort=lat.log2:size=2048 [active]
+#
+
+{ lat: ~ 2^0  } hitcount:       1993
+{ lat: ~ 2^3  } hitcount:          2
+{ lat: ~ 2^4  } hitcount:          5
+{ lat: ~ 2^7  } hitcount:          4
+{ lat: ~ 2^8  } hitcount:          2
+{ lat: ~ 2^12 } hitcount:         19
+{ lat: ~ 2^13 } hitcount:          1
+
+Totals:
+    Hits: 2026
+    Entries: 7
+$ echo '!hist:keys=lat.log2:sort=lat' > /sys/kernel/tracing/events/synthetic/rd_lat/trigger
+$ echo '!hist:keys=common_pid:lat=common_timestamp.usecs-$t0:onmatch(fprobes.rd_in).trace(rd_lat,$lat) if comm == "dd"' > /sys/kernel/tracing/events/fprobes/rd_out/trigger
+$ echo '!hist:keys=common_pid:t0=common_timestamp.usecs if comm == "dd"' > /sys/kernel/tracing/events/fprobes/rd_in/trigger
+$ echo '!rd_lat' >> /sys/kernel/tracing/synthetic_events
+$ echo > /sys/kernel/tracing/dynamic_events
+== 4. Trace only while a condition holds: from the first plain open to exit
+$ echo 0 > /sys/kernel/tracing/tracing_on
+$ echo 'traceon:1 if comm == "cat" && flags == 0' > /sys/kernel/tracing/events/syscalls/sys_enter_openat/trigger
+$ echo 'traceoff:1 if comm == "cat"' > /sys/kernel/tracing/events/sched/sched_process_exit/trigger
+$ echo 'syscalls:sys_enter_openat syscalls:sys_enter_read syscalls:sys_enter_close sched:sched_process_exit' > /sys/kernel/tracing/set_event
+$ cat /etc/hostname
+768309c7b686
+$ cat /sys/kernel/tracing/tracing_on
+0
+             cat-454     [000] .....    15.275430: sys_read(fd: 6, buf: 0x7f35e68e7000, count: 0x80000)
+             cat-454     [000] .....    15.275922: sys_read(fd: 6, buf: 0x7f35e68e7000, count: 0x80000)
+             cat-454     [000] .....    15.276093: sys_close(fd: 6)
+             cat-454     [000] .....    15.276181: sys_close(fd: 1)
+             cat-454     [000] .....    15.276183: sys_close(fd: 2)
+             cat-454     [000] .....    15.276191: sched_process_exit: comm=cat pid=454 prio=120 group_dead=true
+$ echo '!traceon:1 if comm == "cat" && flags == 0' > /sys/kernel/tracing/events/syscalls/sys_enter_openat/trigger
+$ echo '!traceoff:1 if comm == "cat"' > /sys/kernel/tracing/events/sched/sched_process_exit/trigger
+== 5. What does a module's function call? (function_graph on tev_work)
+$ insmod /work/examples/80-debug/tev_demo/tev_demo.ko
+$ echo tev_work > /sys/kernel/tracing/set_graph_function
+$ echo function_graph > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+ 1)               |  tev_work [tev_demo]() {
+ 1)               |    ktime_get() {
+ 1)   0.431 us    |      local_clock();
+ 1)   0.115 us    |      local_clock();
+ 1)   1.389 us    |    }
+ 1)               |    ktime_get() {
+ 1)   0.108 us    |      local_clock();
+ 1)   0.108 us    |      local_clock();
+ 1)   0.609 us    |    }
+ 1)   4.340 us    |  }
+ 1)               |  tev_work [tev_demo]() {
+ 1)               |    ktime_get() {
+ 1)   0.930 us    |      local_clock();
+ 1)   0.340 us    |      local_clock();
+$ rmmod tev_demo
+== 6. Dump the trace to the console on oops: ftrace_dump_on_oops
+$ cat /proc/sys/kernel/ftrace_dump_on_oops
+0
+(shown in the boot-time tracing run: ftrace-boot.sh)
+== trace-cmd list / record / report / stat
+$ trace-cmd list -t
+timerlat osnoise hwlat blk function_graph wakeup_dl wakeup_rt wakeup preemptirqsoff preemptoff irqsoff function nop
+$ trace-cmd list -e "sched:sched_wak*"
+sched:sched_wake_idle_without_ipi
+sched:sched_wait_task
+sched:sched_wakeup_new
+sched:sched_wakeup
+sched:sched_waking
+$ trace-cmd record -q -e sched:sched_process_exec -e syscalls:sys_enter_openat -f flags == 0 -F cat /etc/hostname
+768309c7b686
+$ trace-cmd report | head -8
+cpus=2
+             cat-484   [001] X....    16.181891: sched_process_exec:   filename=/bin/cat pid=484 old_pid=484
+             cat-484   [001] .....    16.183931: sys_enter_openat:     dfd: 0xffffffffffffff9c, filename: 0x7ffe49a17f2a "/etc/hostname", flags: O_RDONLY, mode: 0000
+$ trace-cmd record -q -p function_graph -g do_sys_openat2 --max-graph-depth 2 -F cat /etc/hostname
+768309c7b686
+$ trace-cmd report --cpu 0,1 | grep -v '^cpus=' | head -12
+             cat-490   [001] ...1.    16.839446: funcgraph_entry:                   |  mutex_unlock() {
+             cat-490   [001] ...1.    16.839447: funcgraph_entry:        0.601 us   |    __mutex_unlock_slowpath(); (ret=0x0)
+             cat-490   [001] ...1.    16.839448: funcgraph_exit:         1.796 us   |  } (ret=0x0)
+             cat-490   [001] ...1.    16.842799: funcgraph_entry:                   |  do_sys_openat2() {
+             cat-490   [001] ...1.    16.842800: funcgraph_entry:        1.936 us   |    getname_flags(); (ret=0xffff8d1d47d990c0)
+             cat-490   [001] ...1.    16.842802: funcgraph_entry:        0.790 us   |    get_unused_fd_flags(); (ret=0x6)
+             cat-490   [001] ...1.    16.842803: funcgraph_entry:      ! 390.974 us |    do_file_open(); (ret=0xffff8d1d47209c80)
+             cat-490   [001] ...1.    16.843195: funcgraph_entry:        0.561 us   |    fd_install(); (ret=0x0)
+             cat-490   [001] ...1.    16.843195: funcgraph_entry:        1.046 us   |    putname(); (ret=0x0)
+             cat-490   [001] ...1.    16.843197: funcgraph_exit:       ! 397.465 us |  } (ret=0x6)
+             cat-490   [001] ...1.    16.843333: funcgraph_entry:                   |  do_sys_openat2() {
+             cat-490   [001] ...1.    16.843333: funcgraph_entry:        1.621 us   |    getname_flags(); (ret=0xffff8d1d47d990c0)
+$ ls -l trace.dat
+2073233 trace.dat
+$ trace-cmd stat
+
+Events:
+ All disabled
+
+Buffer size in kilobytes (per cpu):
+   1410
+
+Buffer total size in kilobytes:
+   2820
+
+Clock: global
+
+Tracing is enabled
+
+
+Error log:
+[    7.554483] event filter parse error: error: Field not found
+  Command: bad_field == 1
+                     ^
+$ trace-cmd reset
+== perf ftrace: the function_graph tracer through perf
+$ perf ftrace -G do_sys_openat2 --graph-opts depth=2 -- cat /etc/hostname
+# tracer: function_graph
+#
+# CPU  DURATION                  FUNCTION CALLS
+# |     |   |                     |   |   |   |
+ 1)               |  do_sys_openat2() {
+ 1)   0.385 us    |    housekeeping_any_cpu();
+ 1)   0.147 us    |    preempt_count_add();
+ 1) + 22.559 us   |    arch_irq_work_raise();
+ 1)   0.146 us    |    preempt_count_sub();
+ 1)   2.090 us    |    getname_flags();
+ 1)   1.153 us    |    get_unused_fd_flags();
+ 1)               |    do_file_open() {
+ 1) ! 400.540 us  |    }
+ 1)   0.818 us    |    fd_install();
+ 1)   1.234 us    |    putname();
+ 1) ! 437.580 us  |  }
+ 1)               |  do_sys_openat2() {
+ 1)   0.196 us    |    housekeeping_any_cpu();
+ 1)   0.168 us    |    preempt_count_add();
+ 1)   4.019 us    |    arch_irq_work_raise();
+ 1)   0.186 us    |    preempt_count_sub();
+ 1)   1.945 us    |    getname_flags();
+ 1)   0.864 us    |    get_unused_fd_flags();
+ 1)               |    do_file_open() {
+ 1) ! 718.164 us  |    }
+ 1)   0.620 us    |    fd_install();
+ 1)   1.114 us    |    putname();
+ 1) ! 733.683 us  |  }
+ 1)               |  do_sys_openat2() {
+ 1)   0.226 us    |    housekeeping_any_cpu();
+ 1)   0.113 us    |    preempt_count_add();
+ 1)   4.190 us    |    arch_irq_work_raise();
+ 1)   0.160 us    |    preempt_count_sub();
+ 1)   1.696 us    |    getname_flags();
+ 1)   0.769 us    |    get_unused_fd_flags();
+ 1)               |    do_file_open() {
+ 1) ! 322.828 us  |    }
+ 1)   0.650 us    |    fd_install();
+ 1)   1.126 us    |    putname();
+ 1) ! 338.080 us  |  }
+768309c7b686
+$ perf ftrace latency -T vfs_read -- dd if=/dev/zero of=/dev/null bs=4k count=2000
+8192000 bytes (8.2 MB, 7.8 MiB) copied, 0.0025383 s, 3.2 GB/s
+#   DURATION     |      COUNT | GRAPH                                          |
+     0 - 1    us |       1991 | #############################################  |
+     1 - 2    us |          4 |                                                |
+     2 - 4    us |          3 |                                                |
+     4 - 8    us |          1 |                                                |
+     8 - 16   us |          0 |                                                |
+    16 - 32   us |          0 |                                                |
+    32 - 64   us |          1 |                                                |
+    64 - 128  us |          3 |                                                |
+   128 - 256  us |          0 |                                                |
+   256 - 512  us |          0 |                                                |
+   512 - 1024 us |          0 |                                                |
+     1 - 2    ms |          0 |                                                |
+     2 - 4    ms |          0 |                                                |
+     4 - 8    ms |          0 |                                                |
+     8 - 16   ms |          0 |                                                |
+    16 - 32   ms |          0 |                                                |
+    32 - 64   ms |          0 |                                                |
+    64 - 128  ms |          0 |                                                |
+   128 - 256  ms |          0 |                                                |
+   256 - 512  ms |          0 |                                                |
+   512 - 1024 ms |          0 |                                                |
+     1 - ...   s |          0 |                                                |
+== ftrace from a module: struct ftrace_ops on vfs_read/vfs_write
+$ insmod /work/examples/80-debug/ftrace_ops_demo/ftrace_ops_demo.ko
+$ grep -E "vfs_(read|write)" /sys/kernel/tracing/enabled_functions
+vfs_read (1)           	tramp: 0xffffffffc0605000 (read_cb+0x0/0x20 [ftrace_ops_demo]) ->read_cb+0x0/0x20 [ftrace_ops_demo]
+vfs_write (1)           	tramp: 0xffffffffc0606000 (write_cb+0x0/0x20 [ftrace_ops_demo]) ->write_cb+0x0/0x20 [ftrace_ops_demo]
+$ dd if=/dev/zero of=/dev/null bs=4k count=1000 status=none
+$ cat /sys/kernel/debug/ftrace_ops_demo
+vfs_read : 1019 calls, 4579227 bytes requested
+vfs_write: 1004 calls, 4096418 bytes requested
+$ rmmod ftrace_ops_demo
+$ cat /sys/kernel/tracing/available_tracers
+timerlat osnoise hwlat blk function_graph wakeup_dl wakeup_rt wakeup preemptirqsoff preemptoff irqsoff function nop
+== irqsoff
+$ echo 0 > /sys/kernel/tracing/tracing_max_latency
+$ echo irqsoff > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+$ cat /sys/kernel/tracing/tracing_max_latency
+251
+# tracer: irqsoff
+#
+# irqsoff latency trace v1.1.5 on 7.3.8
+# --------------------------------------------------------------------
+# latency: 251 us, #12/12, CPU#1 | (M:PREEMPT(lazy) VP:0, KP:0, SP:0 HP:0 #P:2)
+#    -----------------
+#    | task: rcu_preempt-17 (uid:0 nice:0 policy:0 rt_prio:0)
+#    -----------------
+#  => started at: rcu_gp_init
+#  => ended at:   rcu_gp_init
+#
+#
+#                    _------=> CPU#            
+#                   / _-----=> irqs-off/BH-disabled
+#                  | / _----=> need-resched    
+#                  || / _---=> hardirq/softirq 
+#                  ||| / _--=> preempt-depth   
+#                  |||| / _-=> migrate-disable 
+#                  ||||| /     delay           
+#  cmd     pid     |||||| time  |   caller     
+#     \   /        ||||||  \    |    /       
+rcu_pree-17        1d....    0us : rcu_gp_init
+rcu_pree-17        1d....    0us : _raw_spin_lock(lock=0xffffffff855cb3c0) <-rcu_gp_init
+rcu_pree-17        1d....    0us : preempt_count_add(val=1) <-_raw_spin_lock
+rcu_pree-17        1d..1.    0us : local_clock() <-__lock_acquire
+rcu_pree-17        1d..1.    0us : do_raw_spin_trylock(lock=0xffffffff855cb3c0) <-_raw_spin_lock
+rcu_pree-17        1d..1.    1us : _raw_spin_unlock(lock=0xffffffff855cb3c0) <-rcu_gp_init
+rcu_pree-17        1d..1.    1us : local_clock() <-lock_release
+rcu_pree-17        1d..1.    1us!: do_raw_spin_unlock(lock=0xffffffff855cb3c0) <-_raw_spin_unlock
+rcu_pree-17        1d..1.  252us : preempt_count_sub(val=1) <-_raw_spin_unlock
+rcu_pree-17        1d....  252us : rcu_gp_init
+rcu_pree-17        1d....  253us : tracer_hardirqs_on <-rcu_gp_init
+rcu_pree-17        1d....  258us : <stack trace>
+ => rcu_gp_kthread
+ => kthread
+ => ret_from_fork
+== preemptoff
+$ echo 0 > /sys/kernel/tracing/tracing_max_latency
+$ echo preemptoff > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+$ cat /sys/kernel/tracing/tracing_max_latency
+152
+# tracer: preemptoff
+#
+# preemptoff latency trace v1.1.5 on 7.3.8
+# --------------------------------------------------------------------
+# latency: 152 us, #1374/1374, CPU#1 | (M:PREEMPT(lazy) VP:0, KP:0, SP:0 HP:0 #P:2)
+#    -----------------
+#    | task: ls-527 (uid:0 nice:0 policy:0 rt_prio:0)
+#    -----------------
+#  => started at: _raw_spin_lock_irqsave
+#  => ended at:   _raw_spin_unlock_irqrestore
+#
+== preemptirqsoff
+$ echo 0 > /sys/kernel/tracing/tracing_max_latency
+$ echo preemptirqsoff > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+$ cat /sys/kernel/tracing/tracing_max_latency
+165
+# tracer: preemptirqsoff
+#
+# preemptirqsoff latency trace v1.1.5 on 7.3.8
+# --------------------------------------------------------------------
+# latency: 165 us, #62/62, CPU#0 | (M:PREEMPT(lazy) VP:0, KP:0, SP:0 HP:0 #P:2)
+#    -----------------
+#    | task: swapper/0-0 (uid:0 nice:0 policy:0 rt_prio:0)
+#    -----------------
+#  => started at: schedule_timeout
+#  => ended at:   default_idle_call
+#
+== wakeup_rt: wake-up to run latency of the highest-priority RT task
+$ echo 0 > /sys/kernel/tracing/tracing_max_latency
+$ echo wakeup_rt > /sys/kernel/tracing/current_tracer
+$ cyclictest -q -m -p 80 -i 1000 -l 1000 -t 1
+# /dev/cpu_dma_latency set to 0us
+T: 0 (  542) P:80 I:1000 C:   1000 Min:     35 Act:   82 Avg:  107 Max:     372
+$ echo 0 > /sys/kernel/tracing/tracing_on
+$ cat /sys/kernel/tracing/tracing_max_latency
+187
+# tracer: wakeup_rt
+#
+# wakeup_rt latency trace v1.1.5 on 7.3.8
+# --------------------------------------------------------------------
+# latency: 187 us, #300/300, CPU#1 | (M:PREEMPT(lazy) VP:0, KP:0, SP:0 HP:0 #P:2)
+#    -----------------
+#    | task: cyclictest-542 (uid:0 nice:0 policy:1 rt_prio:80)
+#    -----------------
+#
+#                    _------=> CPU#            
+#                   / _-----=> irqs-off/BH-disabled
+#                  | / _----=> need-resched    
+#                  || / _---=> hardirq/softirq 
+#                  ||| / _--=> preempt-depth   
+#                  |||| / _-=> migrate-disable 
+#                  ||||| /     delay           
+#  cmd     pid     |||||| time  |   caller     
+#     \   /        ||||||  \    |    /       
+  <idle>-0         1dNh4.    1us+:        0:120:R   + [001]     542: 19:R cyclictest
+  <idle>-0         1dNh4.   28us : <stack trace>
+ => __ftrace_trace_stack
+ => probe_wakeup
+ => __traceiter_sched_wakeup
+ => ttwu_do_wakeup
+ => ttwu_do_activate
+ => try_to_wake_up
+ => hrtimer_wakeup
+ => __hrtimer_run_queues
+ => hrtimer_interrupt
+ => __sysvec_apic_timer_interrupt
+== hwlat: time stolen by the hardware/hypervisor (SMIs, vCPU preemption)
+$ echo hwlat > /sys/kernel/tracing/current_tracer
+$ cat /sys/kernel/tracing/hwlat_detector/width /sys/kernel/tracing/hwlat_detector/window
+500000
+1000000
+$ echo 0 > /sys/kernel/tracing/tracing_on
+$ cat /sys/kernel/tracing/tracing_max_latency
+0
+          hwlatd-548     [000]     27.493991: #1     inner/outer(us):   51/21    ts:1796736033.122470623 count:15
+          hwlatd-548     [001]     28.501582: #2     inner/outer(us):   19/60    ts:1796736034.129479948 count:19
+          hwlatd-548     [001]     29.509555: #3     inner/outer(us):  173/166   ts:1796736035.137487030 count:11
+          hwlatd-548     [001]     30.517514: #4     inner/outer(us):  191/16    ts:1796736036.160505033 count:11
+== osnoise: noise seen by a busy-looping thread per CPU
+$ echo osnoise > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+# tracer: osnoise
+#
+#                                _-----=> irqs-off
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable                         MAX
+#                              |||| /     delay                                   SINGLE      Interference counters:
+#                              |||||               RUNTIME      NOISE  %% OF CPU  NOISE    +-----------------------------+
+#           TASK-PID      CPU# |||||   TIMESTAMP    IN US       IN US  AVAILABLE  IN US     HW    NMI    IRQ   SIRQ THREAD
+#              | |         |   |||||      |           |             |    |            |      |      |      |      |      |
+       osnoise/0-558     [000]     32.603462: 1000000      27204  97.27960     190   1608      0   1002     20      1
+       osnoise/1-559     [001]     32.603721: 1000000      16265  98.37350     162   1408      0   1028     35     18
+== timerlat: timer IRQ and thread wake-up latency per CPU
+$ echo timerlat > /sys/kernel/tracing/current_tracer
+$ echo 0 > /sys/kernel/tracing/tracing_on
+# tracer: timerlat
+#
+#                                _-----=> irqs-off
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#                              |||||            ACTIVATION
+#           TASK-PID      CPU# |||||   TIMESTAMP   ID            CONTEXT                 LATENCY
+#              | |         |   |||||      |         |                  |                       |
+     kworker/0:0-10      [000]     32.732567: #1     context    irq timer_latency      5448 ns
+      timerlat/0-564     [000]     32.732590: #1     context thread timer_latency     30330 ns
+          <idle>-0       [001]     32.732698: #1     context    irq timer_latency     11165 ns
+      timerlat/1-565     [001]     32.732719: #1     context thread timer_latency     34563 ns
+          <idle>-0       [000]     32.733578: #2     context    irq timer_latency     17197 ns
+== rtla (tools/tracing/rtla): the same tracers, summarized
+$ rtla osnoise top -d 3s -q
+                                          Operating System Noise                                                                          
+duration:   0 00:00:03 | time is in us
+CPU Period       Runtime        Noise  % CPU Aval   Max Noise   Max Single          HW          NMI          IRQ      Softirq       Thread
+  0 #2           2000185        55090    97.24575       28817          997        3850            0         2054           75           29
+  1 #2           2000000        35484    98.22580       18891          162        3449            0         2044           70           21
+$ rtla timerlat top -d 3s -q
+                                     Timer Latency                                                                                       
+  0 00:00:04   |          IRQ Timer Latency (us)        |         Thread Timer Latency (us)      |    Ret user Timer Latency (us)
+CPU COUNT      |      cur       min       avg       max |      cur       min       avg       max |      cur       min       avg       max
+  0 #2999      |       10         1        16       449 |       86         3        41       493 |      100         5        49       512
+  1 #2997      |       16         1        26      2429 |       41         4        52      2506 |       48         6        59      2533
+---------------|----------------------------------------|----------------------------------------|---------------------------------------
+ALL #5996   e0 |                  1        21      2429 |                  3        46      2506 |                  5        54      2533
+$ rtla timerlat hist -d 3s -E 10 -b 10 --no-summary
+# RTLA timerlat histogram
+# Time unit is microseconds (us)
+# Duration:   0 00:00:04
+Index   IRQ-000   Thr-000   Usr-000   IRQ-001   Thr-001   Usr-001
+0           146         5         3       284        15         9 
+10          884        63        46      1320        94        67 
+20          542       169        96       556       417       229 
+30          777       420       249       493       679       541 
+40          434       451       418       211       399       506 
+50          120       582       456        73       373       288 
+60           44       520       507        32       324       344 
+70           33       339       431        14       256       295 
+80           11       184       310         4       187       236 
+90            1       105       171         3       109       203 
+over:         7       161       312         9       146       281 
+nop (ftrace compiled in, idle)         0.333382 usecs/op
+function, 1 unrelated function         0.352140 usecs/op
+function, filter = __do_sys_getppid    0.365002 usecs/op
+function, ALL functions                0.993001 usecs/op
+function_graph, ALL functions          2.819912 usecs/op
+event raw_syscalls (enter+exit)        1.108260 usecs/op
+$ cat /sys/kernel/tracing/dyn_ftrace_total_info
+48182 pages:192 groups: 2
+ftrace boot update time = 8244852 (ns)
+ftrace module total update time = 5863 (ns)
+
+######## VM 4: boot-time tracing, readprofile, ftrace_dump_on_oops
+
+$ grep -ow profile=[^ ]* /proc/cmdline
+profile=2
+$ ls -l /proc/profile
+-rw-r--r-- 1 root root 21040652 Dec  8 13:21 /proc/profile
+$ readprofile -m System.map | sort -nr | head -10
+readprofile: /tmp/System.map(72164): wrong map line
+   246 lock_acquire                               0.3271
+   136 lock_release                               0.1349
+    35 __might_resched                            0.0841
+    18 kallsyms_expand_symbol.constprop.0         0.0865
+     7 __might_fault                              0.0547
+     6 rcu_is_watching                            0.0938
+     3 __might_sleep                              0.0312
+     1 trace_preempt_on                           0.0057
+     1 seq_read_iter                              0.0009
+     1 seq_printf                                 0.0057
+$ tr ' ' '
+' < /proc/cmdline | grep -E 'trace|ftrace'
+trace_event=initcall:initcall_finish
+trace_buf_size=4M
+ftrace_dump_on_oops
+ftrace=function
+ftrace_filter=do_sys_openat2
+$ cat /sys/kernel/tracing/current_tracer /sys/kernel/tracing/set_ftrace_filter /sys/kernel/tracing/set_event
+function
+do_sys_openat2
+initcall:initcall_finish
+$ grep -c initcall_finish /sys/kernel/tracing/trace
+742
+-- the 6 slowest initcalls of this boot (duration in usecs)
+  virtme-ng-init-1       [001] .l...     0.225769: initcall_finish: func=system_trusted_keyring_init+0x0/0x70 ret=0
+  virtme-ng-init-1       [001] .l...     0.225078: initcall_finish: func=init_blk_tracer+0x0/0xa0 ret=0
+  virtme-ng-init-1       [001] .l...     0.211144: initcall_finish: func=chr_dev_init+0x0/0xd0 ret=0
+  virtme-ng-init-1       [001] .l...     0.203600: initcall_finish: func=pnp_system_init+0x0/0x20 ret=0
+  virtme-ng-init-1       [001] .l...     0.203573: initcall_finish: func=acpi_event_init+0x0/0x40 ret=0
+  virtme-ng-init-1       [001] .l...     0.203562: initcall_finish: func=acpi_reserve_motherboard_resources+0x0/0x210 ret=0
+-- function tracer active since boot (do_sys_openat2 callers)
+  virtme-ng-init-1       [000] .....     0.846869: do_sys_openat2 <-__x64_sys_openat
+  virtme-ng-init-1       [000] .....     0.854630: do_sys_openat2 <-__x64_sys_openat
+  virtme-ng-init-1       [000] .....     0.855213: do_sys_openat2 <-__x64_sys_openat
+$ cat /proc/sys/kernel/ftrace_dump_on_oops
+1
+== an oops dumps the ftrace buffer to the console (ftrace_dump_on_oops)
+$ echo 0 > /sys/kernel/tracing/events/initcall/enable
+$ echo 'last words before the oops' > /sys/kernel/tracing/trace_marker
+Killed
+writer died (137)
+[    3.366970] Dumping ftrace buffer:
+[    3.367144] ---------------------------------
+[    3.367367]       sh-121       1..... 4502us : do_sys_openat2 <-__x64_sys_openat
+[    3.367725]       sh-121       1..... 4985us : do_sys_openat2 <-__x64_sys_openat
+[    3.368108]       sh-121       1..... 6753us : do_sys_openat2 <-__x64_sys_openat
+[    3.368472]       sh-121       1...1. 6887us : tracing_mark_write: last words before the oops
+[    3.368895]    dmesg-122       1..... 11128us : do_sys_openat2 <-__x64_sys_openat
+[    3.369288]    dmesg-122       1..... 11646us : do_sys_openat2 <-__x64_sys_openat
+
+######## VM 5: memory debugging (kmemleak, allocinfo, slub_debug, page_owner, ...)
+
+$ grep -ow kmemleak[^ ]* /proc/cmdline
+kmemleak=on
+$ echo scan > /sys/kernel/debug/kmemleak
+$ echo clear > /sys/kernel/debug/kmemleak
+$ echo leak 3 > /sys/kernel/debug/memdebug_demo/cmd
+$ echo hidden > /sys/kernel/debug/memdebug_demo/cmd
+$ echo notleak > /sys/kernel/debug/memdebug_demo/cmd
+$ echo scan > /sys/kernel/debug/kmemleak
+$ echo scan > /sys/kernel/debug/kmemleak
+$ cat /sys/kernel/debug/kmemleak
+unreferenced object 0xffff8e3c14c3d000 (size 256):
+  comm "sh", pid 105, jiffies 4294672532
+  hex dump (first 32 bytes):
+    6c 65 61 6b 65 64 20 6f 62 6a 65 63 74 20 30 00  leaked object 0.
+    6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkkkkkkkkk
+  backtrace (crc 460cf181):
+    __kmalloc_cache_noprof+0x52a/0x640
+    md_leak_kmalloc+0x30/0xa0 [memdebug_demo]
+    cmd_write+0x1b3/0x2f0 [memdebug_demo]
+    vfs_write+0xd2/0x580
+    ksys_write+0x71/0xf0
+    do_syscall_64+0x100/0x5e0
+    entry_SYSCALL_64_after_hwframe+0x77/0x7f
+unreferenced object 0xffff8e3c14c3c400 (size 256):
+  comm "sh", pid 105, jiffies 4294672532
+  hex dump (first 32 bytes):
+    6c 65 61 6b 65 64 20 6f 62 6a 65 63 74 20 31 00  leaked object 1.
+    6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkkkkkkkkk
+  backtrace (crc 4e1f7da7):
+    __kmalloc_cache_noprof+0x52a/0x640
+    md_leak_kmalloc+0x30/0xa0 [memdebug_demo]
+    cmd_write+0x1b3/0x2f0 [memdebug_demo]
+    vfs_write+0xd2/0x580
+    ksys_write+0x71/0xf0
+    do_syscall_64+0x100/0x5e0
+    entry_SYSCALL_64_after_hwframe+0x77/0x7f
+unreferenced object 0xffff8e3c14c3d300 (size 256):
+  comm "sh", pid 105, jiffies 4294672532
+  hex dump (first 32 bytes):
+    6c 65 61 6b 65 64 20 6f 62 6a 65 63 74 20 32 00  leaked object 2.
+    6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkkkkkkkkk
+  backtrace (crc 562be9cd):
+    __kmalloc_cache_noprof+0x52a/0x640
+    md_leak_kmalloc+0x30/0xa0 [memdebug_demo]
+    cmd_write+0x1b3/0x2f0 [memdebug_demo]
+    vfs_write+0xd2/0x580
+    ksys_write+0x71/0xf0
+    do_syscall_64+0x100/0x5e0
+    entry_SYSCALL_64_after_hwframe+0x77/0x7f
+$ grep -c unreferenced /sys/kernel/debug/kmemleak
+3
+-- one record in detail: dump=<address>
+$ echo dump=0xffff8e3c14c3d000 > /sys/kernel/debug/kmemleak
+[   13.569331] kmemleak: Object 0xffff8e3c14c3d000 (size 256):
+[   13.569335] kmemleak:   comm "sh", pid 105, jiffies 4294672532
+[   13.569335] kmemleak:   min_count = 1
+[   13.569336] kmemleak:   count = 0
+[   13.569336] kmemleak:   flags = 0x43
+[   13.569337] kmemleak:   checksum = 1175253377
+[   13.569337] kmemleak:   backtrace:
+[   13.569338]  __kmalloc_cache_noprof+0x52a/0x640
+[   13.569341]  md_leak_kmalloc+0x30/0xa0 [memdebug_demo]
+[   13.569344]  cmd_write+0x1b3/0x2f0 [memdebug_demo]
+[   13.569346]  vfs_write+0xd2/0x580
+[   13.569347]  ksys_write+0x71/0xf0
+[   13.569349]  do_syscall_64+0x100/0x5e0
+$ echo clear > /sys/kernel/debug/kmemleak
+$ cat /sys/kernel/debug/kmemleak
+-- kmemleak's own knobs
+$ sh -c cat /sys/module/kmemleak/parameters/* 2>/dev/null || true
+1
+N
+$ sysctl vm.mem_profiling
+vm.mem_profiling = 0
+$ sysctl -w vm.mem_profiling=1
+vm.mem_profiling = 1
+$ head -4 /proc/allocinfo
+allocinfo - version: 2.0
+#     <size>  <calls> <tag info>
+           0        0 init/main.c:1433 func:do_initcalls 
+           0        0 init/do_mounts.c:345 func:mount_nodev_root 
+-- the 8 largest call sites
+$ sort -g /proc/allocinfo | tail -8
+       40960       10 arch/x86/mm/pgtable.c:18 func:pte_alloc_one 
+       57344        5 mm/slub.c:3351 func:alloc_slab_page 
+       66048       86 lib/maple_tree.c:139 func:mt_alloc_one 
+      110592        9 mm/slub.c:3353 func:alloc_slab_page 
+      122880       30 mm/filemap.c:2029 func:__filemap_get_folio_mpol 
+      122880       30 mm/memory.c:1308 func:folio_prealloc 
+      163840       10 lib/stackdepot.c:685 func:stack_depot_save_flags 
+      204800       50 mm/memory.c:1306 func:folio_prealloc 
+$ echo leak 2000 > /sys/kernel/debug/memdebug_demo/cmd
+$ echo keep 500 > /sys/kernel/debug/memdebug_demo/cmd
+$ grep memdebug_demo /proc/allocinfo
+           0        0 memdebug_demo.c:208 [memdebug_demo] func:md_pageuaf 
+           0        0 memdebug_demo.c:191 [memdebug_demo] func:md_alloc 
+           0        0 memdebug_demo.c:187 [memdebug_demo] func:md_alloc 
+           0        0 memdebug_demo.c:170 [memdebug_demo] func:md_odebug 
+           0        0 memdebug_demo.c:140 [memdebug_demo] func:md_poison 
+           0        0 memdebug_demo.c:129 [memdebug_demo] func:md_redzone 
+           0        0 memdebug_demo.c:122 [memdebug_demo] func:md_pages 
+           0        0 memdebug_demo.c:105 [memdebug_demo] func:md_hidden 
+      144000      500 memdebug_demo.c:72 [memdebug_demo] func:md_keep 
+     1536000     2000 memdebug_demo.c:58 [memdebug_demo] func:md_leak_kmalloc 
+$ echo leak 1000 > /sys/kernel/debug/memdebug_demo/cmd
+-- diff against the previous snapshot: growth points at the leak
+           0        0 memdebug_demo.c:208 [memdebug_demo] func:md_pageuaf 
+           0        0 memdebug_demo.c:191 [memdebug_demo] func:md_alloc 
+           0        0 memdebug_demo.c:187 [memdebug_demo] func:md_alloc 
+           0        0 memdebug_demo.c:170 [memdebug_demo] func:md_odebug 
+           0        0 memdebug_demo.c:140 [memdebug_demo] func:md_poison 
+           0        0 memdebug_demo.c:129 [memdebug_demo] func:md_redzone 
+           0        0 memdebug_demo.c:122 [memdebug_demo] func:md_pages 
+           0        0 memdebug_demo.c:105 [memdebug_demo] func:md_hidden 
+      144000      500 memdebug_demo.c:72 [memdebug_demo] func:md_keep 
+     2304000     3000 memdebug_demo.c:58 [memdebug_demo] func:md_leak_kmalloc 
+$ echo free > /sys/kernel/debug/memdebug_demo/cmd
+$ grep memdebug_demo /proc/allocinfo   (after free: only the leak remains)
+           0        0 memdebug_demo.c:208 [memdebug_demo] func:md_pageuaf 
+           0        0 memdebug_demo.c:191 [memdebug_demo] func:md_alloc 
+           0        0 memdebug_demo.c:187 [memdebug_demo] func:md_alloc 
+           0        0 memdebug_demo.c:170 [memdebug_demo] func:md_odebug 
+           0        0 memdebug_demo.c:140 [memdebug_demo] func:md_poison 
+           0        0 memdebug_demo.c:129 [memdebug_demo] func:md_redzone 
+           0        0 memdebug_demo.c:122 [memdebug_demo] func:md_pages 
+           0        0 memdebug_demo.c:105 [memdebug_demo] func:md_hidden 
+           0        0 memdebug_demo.c:72 [memdebug_demo] func:md_keep 
+     2304000     3000 memdebug_demo.c:58 [memdebug_demo] func:md_leak_kmalloc 
+$ echo keep 300 > /sys/kernel/debug/memdebug_demo/cmd
+$ sh -c head -2 /proc/slabinfo; grep -E '^(memdebug_obj|kmalloc-256) ' /proc/slabinfo
+slabinfo - version: 2.1
+# name            <active_objs> <num_objs> <objsize> <objperslab> <pagesperslab> : tunables <limit> <batchcount> <sharedfactor> : slabdata <active_slabs> <num_slabs> <sharedavail>
+memdebug_obj         300    308    288   14    1 : tunables    0    0    0 : slabdata     22     22      0
+kmalloc-256         3685   3696    768   21    4 : tunables    0    0    0 : slabdata    176    176      0
+$ slabtop -o -s c | head -12
+ Active / Total Objects (% used)    : 171373 / 174490 (98.2%)
+ Active / Total Slabs (% used)      : 16499 / 16499 (100.0%)
+ Active / Total Caches (% used)     : 117 / 236 (49.6%)
+ Active / Total Size (% used)       : 201511.70K / 203433.83K (99.1%)
+ Minimum / Average / Maximum Object : 0.06K / 1.17K / 500.09K
+
+  OBJS ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME                   
+ 12398  12392  99%   12.00K   6199        2    198368K kmalloc-4k             
+ 85820  85346  99%    0.27K   6130       14     24520K kmemleak_object        
+ 16142  16139  99%    0.27K   1153       14      4612K kernfs_node_cache      
+ 15228  15217  99%    0.22K    846       18      3384K kmalloc-96             
+  3696   3684  99%    0.75K    176       21      2816K kmalloc-256            
+$ ls /sys/kernel/slab/memdebug_obj
+aliases
+align
+cache_dma
+cpu_partial
+cpu_slabs
+ctor
+destroy_by_rcu
+failslab
+hwcache_align
+min_partial
+object_size
+objects
+objects_partial
+objs_per_slab
+order
+partial
+poison
+reclaim_account
+red_zone
+remote_node_defrag_ratio
+sanity_checks
+sheaf_capacity
+shrink
+skip_kfence
+slab_size
+slabs
+slabs_cpu_partial
+store_user
+total_objects
+trace
+validate
+$ cat /sys/kernel/slab/memdebug_obj/object_size /sys/kernel/slab/memdebug_obj/slab_size /sys/kernel/slab/memdebug_obj/objs_per_slab /sys/kernel/slab/memdebug_obj/objects /sys/kernel/slab/memdebug_obj/sanity_checks /sys/kernel/slab/memdebug_obj/red_zone /sys/kernel/slab/memdebug_obj/poison /sys/kernel/slab/memdebug_obj/store_user
+192
+288
+14
+300 N0=300
+1
+1
+1
+1
+$ cat /sys/kernel/debug/slab/memdebug_obj/alloc_traces
+    300 md_keep+0xc3/0xe0 [memdebug_demo] age=184/185/187 pid=153 cpus=1
+        md_keep+0xc3/0xe0 [memdebug_demo]
+        cmd_write+0x1e6/0x2f0 [memdebug_demo]
+        vfs_write+0xd2/0x580
+        ksys_write+0x71/0xf0
+        do_syscall_64+0x100/0x5e0
+        entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+$ echo free > /sys/kernel/debug/memdebug_demo/cmd
+$ cat /sys/kernel/debug/slab/memdebug_obj/free_traces
+No data
+$ echo cacheleak 7 > /sys/kernel/debug/memdebug_demo/cmd
+$ cat /sys/kernel/slab/memdebug_obj/objects
+7 N0=7
+$ echo 1 > /sys/kernel/slab/memdebug_obj/validate
+$ rmmod memdebug_demo
+$ dmesg   (kmem_cache_destroy() found 7 leaked objects)
+[   14.410500] memdebug_demo: freed 0 kept objects
+[   14.424563] =============================================================================
+[   14.424567] BUG memdebug_obj (Tainted: G           O       ): Objects remaining on __kmem_cache_shutdown()
+[   14.424569] -----------------------------------------------------------------------------
+
+[   14.424617] Object 0xffff8e3c14593008 @offset=8
+[   14.424619] Allocated in md_keep+0xc3/0xe0 [memdebug_demo] age=85 cpu=1 pid=164
+[   14.424654]  md_keep+0xc3/0xe0 [memdebug_demo]
+[   14.424657]  cmd_write+0x209/0x2f0 [memdebug_demo]
+[   14.424659]  vfs_write+0xd2/0x580
+[   14.424663]  ksys_write+0x71/0xf0
+[   14.424665]  do_syscall_64+0x100/0x5e0
+[   14.424668]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   14.424670] Freed in md_free_kept+0x63/0xa0 [memdebug_demo] age=116 cpu=1 pid=162
+[   14.424673]  md_free_kept+0x63/0xa0 [memdebug_demo]
+[   14.424675]  cmd_write+0x232/0x2f0 [memdebug_demo]
+[   14.424677]  vfs_write+0xd2/0x580
+[   14.424678]  ksys_write+0x71/0xf0
+[   14.424680]  do_syscall_64+0x100/0x5e0
+[   14.424682]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   14.424684] Object 0xffff8e3c14593128 @offset=296
+[   14.424685] Allocated in md_keep+0xc3/0xe0 [memdebug_demo] age=85 cpu=1 pid=164
+[   14.424687]  md_keep+0xc3/0xe0 [memdebug_demo]
+[   14.424688]  cmd_write+0x209/0x2f0 [memdebug_demo]
+[   14.424690]  vfs_write+0xd2/0x580
+[   14.424692]  ksys_write+0x71/0xf0
+[   14.424694]  do_syscall_64+0x100/0x5e0
+[   14.424696]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   14.424697] Freed in md_free_kept+0x63/0xa0 [memdebug_demo] age=116 cpu=1 pid=162
+[   14.424699]  md_free_kept+0x63/0xa0 [memdebug_demo]
+$ echo pages 300 > /sys/kernel/debug/memdebug_demo/cmd
+$ head -14 /sys/kernel/debug/page_owner
+Page allocated via order 0, mask 0x0(), pid 0, tgid 0 (swapper), ts 65998233 ns
+PFN 0x1000 type Unmovable Block 8 type Unmovable Flags 0x80000000000004(referenced|node=0|zone=1)
+ register_early_stack+0x32/0x65
+ init_page_owner+0x49/0x2d0
+ page_ext_init+0x334/0x370
+ mm_core_init+0x23f/0x270
+
+Page allocated via order 0, mask 0x0(), pid 0, tgid 0 (swapper), ts 65998740 ns
+PFN 0x1001 type Unmovable Block 8 type Unmovable Flags 0x80000000000004(referenced|node=0|zone=1)
+ register_early_stack+0x32/0x65
+ init_page_owner+0x49/0x2d0
+ page_ext_init+0x334/0x370
+ mm_core_init+0x23f/0x270
+
+$ cat /sys/kernel/debug/page_owner > /tmp/po.txt; page_owner_sort -t /tmp/po.txt /tmp/po_sorted.txt
+$ grep -B1 -A6 md_pages /tmp/po_sorted.txt | head -10
+ alloc_pages_noprof+0x4b/0xc0
+ md_pages+0x5f/0x70 [memdebug_demo]
+ cmd_write+0x261/0x2f0 [memdebug_demo]
+ vfs_write+0xd2/0x580
+ ksys_write+0x71/0xf0
+ do_syscall_64+0x100/0x5e0
+ entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+-- pages per allocating module, from the raw file
+$ grep -c memdebug_demo /tmp/po.txt
+892
+$ sh -c cat /sys/kernel/debug/page_owner_stacks/show_stacks 2>/dev/null | grep -B2 -A6 md_pages | head -12
+ alloc_pages_mpol+0xaa/0x1b0
+ alloc_pages_noprof+0x4b/0xc0
+ md_pages+0x5f/0x70 [memdebug_demo]
+ cmd_write+0x261/0x2f0 [memdebug_demo]
+ vfs_write+0xd2/0x580
+ ksys_write+0x71/0xf0
+ do_syscall_64+0x100/0x5e0
+ entry_SYSCALL_64_after_hwframe+0x77/0x7f
+nr_base_pages: 300
+$ grep -ow slub_debug[^ ]* /proc/cmdline
+slub_debug=FZPU
+$ echo redzone > /sys/kernel/debug/memdebug_demo/cmd
+[   15.616902] memdebug_demo: wrote p[24] of a 24-byte object, freeing it
+[   15.616905] [kmalloc Redzone overwritten] 0xffff8e3c1462f038-0xffff8e3c1462f038 @offset=56. First byte 0x42 instead of 0xcc
+[   15.616908] =============================================================================
+[   15.616908] BUG kmalloc-32 (Tainted: G    B   W  O       ): Object corrupt
+[   15.616909] -----------------------------------------------------------------------------
+
+[   15.616910] Allocated in md_redzone+0x60/0x70 [memdebug_demo] age=0 cpu=1 pid=198
+[   15.616913]  md_redzone+0x60/0x70 [memdebug_demo]
+[   15.616914]  cmd_write+0x23c/0x2f0 [memdebug_demo]
+[   15.616915]  vfs_write+0xd2/0x580
+[   15.616917]  ksys_write+0x71/0xf0
+[   15.616918]  do_syscall_64+0x100/0x5e0
+[   15.616920]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   15.616921] Freed in p9_req_put+0xcd/0xf0 age=1 cpu=1 pid=198
+[   15.616922]  p9_req_put+0xcd/0xf0
+[   15.616923]  p9_client_walk+0x135/0x390
+[   15.616924]  v9fs_file_open+0x112/0x310
+[   15.616926]  do_dentry_open+0x134/0x4a0
+[   15.616927]  vfs_open+0x34/0xf0
+[   15.616928]  backing_file_open+0x9f/0x100
+[   15.616929]  ovl_open_realfile+0x149/0x180
+[   15.616930]  ovl_open+0xae/0x100
+[   15.616931]  do_dentry_open+0x134/0x4a0
+[   15.616933]  vfs_open+0x34/0xf0
+[   15.616933]  path_openat+0x452/0x960
+[   15.616934]  do_file_open+0xe4/0x1a0
+[   15.616936]  do_sys_openat2+0x80/0xe0
+[   15.616936]  __x64_sys_openat+0x54/0xa0
+[   15.616937]  do_syscall_64+0x100/0x5e0
+[   15.616938]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   15.616939] Slab 0xfffff275c0518bc0 objects=25 used=23 fp=0xffff8e3c1462fb60 flags=0x80000000000200(workingset|node=0|zone=1)
+[   15.616941] Object 0xffff8e3c1462f020 @offset=32 fp=0xffff8e3c1462fb60
+
+[   15.616942] Redzone  ffff8e3c1462f000: cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc  ................
+[   15.616943] Redzone  ffff8e3c1462f010: cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc  ................
+[   15.616943] Object   ffff8e3c1462f020: 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkkkkkkkkk
+[   15.616944] Object   ffff8e3c1462f030: 6b 6b 6b 6b 6b 6b 6b a5 42 cc cc cc cc cc cc cc  kkkkkkk.B.......
+[   15.616944] Redzone  ffff8e3c1462f040: cc cc cc cc cc cc cc cc                          ........
+[   15.616944] Padding  ffff8e3c1462f098: 5a 5a 5a 5a 5a 5a 5a 5a                          ZZZZZZZZ
+[   15.616959] ------------[ cut here ]------------
+$ echo poison > /sys/kernel/debug/memdebug_demo/cmd
+$ echo 1 > /sys/kernel/slab/kmalloc-64/validate
+[   15.639546] memdebug_demo: wrote into a freed 64-byte object
+[   15.639864] [Poison overwritten] 0xffff8e3c143ac748-0xffff8e3c143ac748 @offset=1864. First byte 0x42 instead of 0x6b
+[   15.639866] =============================================================================
+[   15.639867] BUG kmalloc-64 (Tainted: G    B   W  O       ): Object corrupt
+[   15.639868] -----------------------------------------------------------------------------
+
+[   15.639868] Allocated in md_poison+0x7a/0x90 [memdebug_demo] age=0 cpu=1 pid=202
+[   15.639872]  md_poison+0x7a/0x90 [memdebug_demo]
+[   15.639873]  cmd_write+0x285/0x2f0 [memdebug_demo]
+[   15.639874]  vfs_write+0xd2/0x580
+[   15.639876]  ksys_write+0x71/0xf0
+[   15.639877]  do_syscall_64+0x100/0x5e0
+[   15.639879]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   15.639880] Freed in md_poison+0x31/0x90 [memdebug_demo] age=0 cpu=1 pid=202
+[   15.639881]  md_poison+0x31/0x90 [memdebug_demo]
+[   15.639882]  cmd_write+0x285/0x2f0 [memdebug_demo]
+[   15.639883]  vfs_write+0xd2/0x580
+[   15.639884]  ksys_write+0x71/0xf0
+[   15.639885]  do_syscall_64+0x100/0x5e0
+[   15.639886]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   15.639886] Slab 0xfffff275c050eb00 objects=16 used=16 fp=0x0000000000000000 flags=0x80000000000200(workingset|node=0|zone=1)
+[   15.639888] Object 0xffff8e3c143ac740 @offset=1856 fp=0x0000000000000000
+
+[   15.639889] Redzone  ffff8e3c143ac700: bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb  ................
+[   15.639890] Redzone  ffff8e3c143ac710: bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb  ................
+[   15.639891] Redzone  ffff8e3c143ac720: bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb  ................
+[   15.639891] Redzone  ffff8e3c143ac730: bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb bb  ................
+[   15.639892] Object   ffff8e3c143ac740: 6b 6b 6b 6b 6b 6b 6b 6b 42 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkBkkkkkkk
+[   15.639892] Object   ffff8e3c143ac750: 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkkkkkkkkk
+[   15.639892] Object   ffff8e3c143ac760: 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b  kkkkkkkkkkkkkkkk
+[   15.639893] Object   ffff8e3c143ac770: 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b 6b a5  kkkkkkkkkkkkkkk.
+[   15.639893] Redzone  ffff8e3c143ac780: bb bb bb bb bb bb bb bb                          ........
+$ echo refcount > /sys/kernel/debug/memdebug_demo/cmd
+[   15.708115] memdebug_demo: last reference dropped
+[   15.708126] refcount_t: decrement hit 0; leaking memory.
+[   15.708127] WARNING: lib/refcount.c:31 at refcount_warn_saturate+0x22/0x90, CPU#0: sh/213
+[   15.708134] Modules linked in: memdebug_demo(O) [last unloaded: memdebug_demo(O)]
+[   15.708161]  md_refcount+0xd0/0xe0 [memdebug_demo]
+[   15.708164]  cmd_write+0x29a/0x2f0 [memdebug_demo]
+[   15.708166]  vfs_write+0xd2/0x580
+[   15.708189]  ksys_write+0x71/0xf0
+[   15.708192]  do_syscall_64+0x100/0x5e0
+[   15.708194]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[   15.708213] memdebug_demo: refcount now 3221225472 (saturated, the object is leaked not freed)
+[   15.708216] refcount_t: addition on 0; use-after-free.
+[   15.708217] WARNING: lib/refcount.c:25 at refcount_warn_saturate+0x6a/0x90, CPU#0: sh/213
+[   15.708220] Modules linked in: memdebug_demo(O) [last unloaded: memdebug_demo(O)]
+$ echo odebug > /sys/kernel/debug/memdebug_demo/cmd
+[   15.731723] ODEBUG: free active (active state 0) object: ffff8e3c169a4720 object type: timer_list hint: md_timer_fn+0x0/0x15 [memdebug_demo]
+[   15.731728] WARNING: lib/debugobjects.c:629 at debug_print_object+0x82/0x100, CPU#1: sh/218
+[   15.731766]  debug_check_no_obj_freed+0x2b6/0x310
+[   15.731770]  kfree+0x39c/0x520
+[   15.731772]  cmd_write+0x2b2/0x2f0 [memdebug_demo]
+[   15.731774]  vfs_write+0xd2/0x580
+[   15.731780]  ksys_write+0x71/0xf0
+[   15.731782]  do_syscall_64+0x100/0x5e0
+[   15.731784]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+$ cat /sys/kernel/debug/debug_objects/stats
+max_chain     : 12
+max_checked   : 156
+warnings      : 1
+fixups        : 1
+pool_free     : 464
+pool_pcp_free : 176
+pool_min_free : 272
+pool_used     : 1568
+pool_max_used : 1744
+on_free_list  : 0
+objs_allocated: 2032
+objs_freed    : 0
+$ ls /sys/kernel/debug/failslab
+cache-filter
+ignore-gfp-wait
+interval
+probability
+space
+task-filter
+times
+verbose
+verbose_ratelimit_burst
+verbose_ratelimit_interval_ms
+$ echo Y > /sys/kernel/debug/failslab/task-filter
+$ echo Y > /sys/kernel/debug/failslab/cache-filter
+$ echo 1 > /sys/kernel/slab/kmalloc-512/failslab
+$ echo 100 > /sys/kernel/debug/failslab/probability
+$ echo 0 > /sys/kernel/debug/failslab/interval
+$ echo 1 > /sys/kernel/debug/failslab/times
+$ echo 1500 > /sys/kernel/debug/failslab/space
+$ echo 1 > /sys/kernel/debug/failslab/verbose
+$ echo N > /sys/kernel/debug/failslab/ignore-gfp-wait
+$ echo alloc 10 > /sys/kernel/debug/memdebug_demo/cmd
+$ sh -c 'echo 1 > /proc/self/make-it-fail; echo alloc 10 > /sys/kernel/debug/memdebug_demo/cmd'
+sh: 1: echo: echo: I/O error
+  -> write returned an error (ENOMEM expected)
+[   15.865628] memdebug_demo: 10 allocations succeeded
+[   15.873190] FAULT_INJECTION: forcing a failure.
+[   15.873193] memdebug_demo: allocation 3/10 failed: unwinding
+$ echo 0 > /sys/kernel/debug/failslab/probability
+$ echo 0 > /sys/kernel/slab/kmalloc-512/failslab
+$ cat /sys/kernel/debug/failslab/times
+0
+$ memleak-bpfcc -o 1000 -z 200 -Z 1024 --top 2 5 1   # older than 1 s, 200 B-1 KiB
+Attaching to kernel allocators, Ctrl+C to quit.
+[13:21:28] Top 2 stacks with outstanding allocations:
+	80360 bytes in 287 allocations from stack
+		0xffffffff9ca73586	kmem_cache_alloc_noprof+0x346 [kernel]
+		0xffffffff9caca5b0	__alloc_object+0x30 [kernel]
+		0xffffffff9cacc902	__create_object+0x22 [kernel]
+		0xffffffff9ca743ba	__kmalloc_cache_noprof+0x52a [kernel]
+		0xffffffffc08002ba	md_leak_kmalloc+0x8a [memdebug_demo]
+		0xffffffffc0800a03	cmd_write+0x1b3 [memdebug_demo]
+		0xffffffff9caf6382	vfs_write+0xd2 [kernel]
+		0xffffffff9caf6a11	ksys_write+0x71 [kernel]
+		0xffffffff9d5ed1b0	do_syscall_64+0x100 [kernel]
+		0xffffffff9c200130	entry_SYSCALL_64_after_hwframe+0x77 [kernel]
+	259584 bytes in 338 allocations from stack
+		0xffffffff9ca741f0	__kmalloc_cache_noprof+0x360 [kernel]
+		0xffffffffc08002ba	md_leak_kmalloc+0x8a [memdebug_demo]
+		0xffffffffc0800a03	cmd_write+0x1b3 [memdebug_demo]
+		0xffffffff9caf6382	vfs_write+0xd2 [kernel]
+		0xffffffff9caf6a11	ksys_write+0x71 [kernel]
+		0xffffffff9d5ed1b0	do_syscall_64+0x100 [kernel]
+		0xffffffff9c200130	entry_SYSCALL_64_after_hwframe+0x77 [kernel]
+$ grep -ow debug_pagealloc[^ ]* /proc/cmdline
+debug_pagealloc=on
+$ echo pageuaf > /sys/kernel/debug/memdebug_demo/cmd
+Killed
+  -> write failed or writer died (137)
+[  137.218706] memdebug_demo: reading a freed page at ffff8e3c12a22000
+[  137.218714] BUG: unable to handle page fault for address: ffff8e3c12a22000
+[  137.219392] #PF: supervisor read access in kernel mode
+[  137.219619] #PF: error_code(0x0000) - not-present page
+[  137.220227] Oops: Oops: 0000 [#1] SMP DEBUG_PAGEALLOC NOPTI
+[  137.221650] RIP: 0010:md_pageuaf+0x7c/0x90 [memdebug_demo]
+[  137.226233]  cmd_write+0x2d2/0x2f0 [memdebug_demo]
+[  137.226472]  vfs_write+0xd2/0x580
+[  137.227052]  ksys_write+0x71/0xf0
+[  137.227226]  do_syscall_64+0x100/0x5e0
+[  137.227415]  entry_SYSCALL_64_after_hwframe+0x77/0x7f
+[  137.230876] Modules linked in: memdebug_demo(O) [last unloaded: memdebug_demo(O)]
+[  137.231621] RIP: 0010:md_pageuaf+0x7c/0x90 [memdebug_demo]
+
+######## VM 6: user-space leak tools, profiling
+
+$ gcc -g -O1 -o leaky /work/examples/80-debug/userleak/leaky.c
+$ gcc -g -O1 -fsanitize=address -fno-omit-frame-pointer -o leaky-asan /work/examples/80-debug/userleak/leaky.c
+== valgrind memcheck (dynamic binary instrumentation, ~20-50x slower)
+==106==     in use at exit: 285 bytes in 6 blocks
+==106== 25 bytes in 1 blocks are definitely lost in loss record 1 of 2
+==106==    at 0x4844818: malloc (vg_replace_malloc.c:446)
+==106==    by 0x490A529: strdup (strdup.c:42)
+==106==    by 0x1091A1: dup_line (leaky.c:23)
+==106==    by 0x10923E: main (leaky.c:36)
+==106== 260 bytes in 5 blocks are definitely lost in loss record 2 of 2
+==106==    at 0x4844818: malloc (vg_replace_malloc.c:446)
+==106==    by 0x1091B8: make_record (leaky.c:14)
+==106==    by 0x109228: main (leaky.c:31)
+==106==    definitely lost: 285 bytes in 6 blocks
+==106==    indirectly lost: 0 bytes in 0 blocks
+==106==      possibly lost: 0 bytes in 0 blocks
+==106==    still reachable: 0 bytes in 0 blocks
+== AddressSanitizer + LeakSanitizer (compiler instrumentation, ~2x)
+=================================================================
+==109==ERROR: LeakSanitizer: detected memory leaks
+Direct leak of 260 byte(s) in 5 object(s) allocated from:
+    #0 0x7f38a8654c57 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0x55b50dbaf217 in make_record /work/examples/80-debug/userleak/leaky.c:14
+    #2 0x55b50dbaf2c2 in main /work/examples/80-debug/userleak/leaky.c:31
+    #3 0x7f38a8395ca7 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+Direct leak of 25 byte(s) in 1 object(s) allocated from:
+    #0 0x7f38a864ed60 in strdup ../../../../src/libsanitizer/asan/asan_interceptors.cpp:578
+    #1 0x55b50dbaf201 in dup_line /work/examples/80-debug/userleak/leaky.c:23
+    #2 0x55b50dbaf2d8 in main /work/examples/80-debug/userleak/leaky.c:36
+    #3 0x7f38a8395ca7 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+SUMMARY: AddressSanitizer: 285 byte(s) leaked in 6 allocation(s).
+== heaptrack (LD_PRELOAD malloc tracer, records every allocation)
+MOST CALLS TO ALLOCATION FUNCTIONS
+10 calls to allocation functions with 260B peak consumption from
+make_record
+  at /work/examples/80-debug/userleak/leaky.c:14
+PEAK MEMORY CONSUMERS
+73.73K peak memory consumed over 1 calls from
+0x7f659fd46b8d
+  in /lib/x86_64-linux-gnu/libstdc++.so.6
+total memory leaked: 4.38K
+== memleak-bpfcc -p PID (eBPF uprobes on malloc/free, attach to a live process)
+[13:23:35] Top 10 stacks with outstanding allocations:
+	260 bytes in 5 allocations from stack
+		0x0000559097ba91b9	make_record+0x12 [leaky]
+Terminated
+$ perf version
+perf version 6.12.121
+$ cat /proc/sys/kernel/perf_event_paranoid /proc/sys/kernel/kptr_restrict
+2
+0
+== perf stat: counters for one command
+$ perf stat -e task-clock,context-switches,cpu-migrations,page-faults,cycles,instructions -- dd if=/dev/zero of=/dev/null bs=4k count=200000 status=none
+
+ Performance counter stats for 'dd if=/dev/zero of=/dev/null bs=4k count=200000 status=none':
+
+             87.23 msec task-clock                       #    0.919 CPUs utilized             
+                53      context-switches                 #  607.589 /sec                      
+                 0      cpu-migrations                   #    0.000 /sec                      
+                73      page-faults                      #  836.867 /sec                      
+   <not supported>      cycles                                                                
+   <not supported>      instructions                                                          
+
+       0.094929583 seconds time elapsed
+
+       0.023878000 seconds user
+       0.064549000 seconds sys
+
+
+== perf stat -a: system wide, by syscall tracepoint
+$ perf stat -a -e syscalls:sys_enter_read,syscalls:sys_enter_write,sched:sched_switch -- sleep 1
+
+ Performance counter stats for 'system wide':
+
+                 1      syscalls:sys_enter_read                                               
+                 1      syscalls:sys_enter_write                                              
+               142      sched:sched_switch                                                    
+
+       1.006162023 seconds time elapsed
+
+== perf record -g: where does the kernel spend time? (kernel call graphs)
+$ perf record -q -g -o perf.data -- dd if=/dev/urandom of=/dev/null bs=64k count=3000 status=none
+$ perf report --stdio --no-children --sort sym | grep -v '^$' | head -40
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'task-clock:ppp'
+# Event count (approx.): 717000000
+#
+# Overhead  Symbol                         
+# ........  ...............................
+#
+    33.75%  [k] chacha_permute
+            |
+            ---chacha_block_generic
+               get_random_bytes_user
+               vfs_read
+               ksys_read
+               do_syscall_64
+               entry_SYSCALL_64_after_hwframe
+               __internal_syscall_cancel
+    24.20%  [k] lock_acquire
+            |          
+             --24.13%--__might_fault
+                       _copy_to_iter
+                       get_random_bytes_user
+                       vfs_read
+                       ksys_read
+                       do_syscall_64
+                       entry_SYSCALL_64_after_hwframe
+                       __internal_syscall_cancel
+    14.23%  [k] lock_release
+            |
+            ---_copy_to_iter
+               get_random_bytes_user
+               vfs_read
+               ksys_read
+               do_syscall_64
+               entry_SYSCALL_64_after_hwframe
+               __internal_syscall_cancel
+     7.91%  [k] _copy_to_iter
+$ perf report --stdio --children --sort sym -g none | grep '%' | head -12
+    99.76%     0.03%  [k] do_syscall_64
+    99.76%     0.00%  [k] entry_SYSCALL_64_after_hwframe
+    99.65%     0.10%  [.] __internal_syscall_cancel
+    99.51%     0.17%  [k] get_random_bytes_user
+    99.51%     0.00%  [k] ksys_read
+    99.51%     0.00%  [k] vfs_read
+    58.09%     7.91%  [k] _copy_to_iter
+    40.90%     7.15%  [k] chacha_block_generic
+    35.77%     0.73%  [k] __might_fault
+    33.75%    33.75%  [k] chacha_permute
+    24.65%    24.20%  [k] lock_acquire
+    14.40%    14.23%  [k] lock_release
+$ perf annotate --stdio --no-source -k vmlinux -s chacha_permute   (hottest instructions)
+ Percent |	Source code & Disassembly of vmlinux for task-clock:ppp (968 samples, percent: local period)
+------------------------------------------------------------------------------------------------------------
+    3.10 :   ffffffff81c56bad:       mov    0x8(%rsp),%edx
+    2.58 :   ffffffff81c56b4e:       mov    0x8(%rsp),%edx
+    2.38 :   ffffffff81c56be0:       mov    0x4(%rsp),%r8d
+    2.17 :   ffffffff81c56bc6:       rol    $0x7,%eax
+    1.96 :   ffffffff81c56b69:       rol    $0xc,%r9d
+    1.96 :   ffffffff81c56a82:       rol    $0x10,%ecx
+    1.86 :   ffffffff81c56b98:       xor    %r13d,%ebp
+    1.76 :   ffffffff81c56b80:       xor    %ebx,%ecx
+== flame graph: perf script -> folded stacks -> SVG
+$ sort -k2 -n dd.folded | tail -3 | cut -c1-200
+dd;__internal_syscall_cancel;entry_SYSCALL_64_after_hwframe_[k];do_syscall_64_[k];ksys_read_[k];vfs_read_[k];get_random_bytes_user_[k];_copy_to_iter_[k];lock_release_[k] 408
+dd;__internal_syscall_cancel;entry_SYSCALL_64_after_hwframe_[k];do_syscall_64_[k];ksys_read_[k];vfs_read_[k];get_random_bytes_user_[k];_copy_to_iter_[k];__might_fault_[k];lock_acquire_[k] 692
+dd;__internal_syscall_cancel;entry_SYSCALL_64_after_hwframe_[k];do_syscall_64_[k];ksys_read_[k];vfs_read_[k];get_random_bytes_user_[k];chacha_block_generic_[k];chacha_permute_[k] 968
+$ ls -l /work/flamegraph-dd.svg
+5811
+== perf sched: scheduler latency of a workload
+$ perf sched record -q -o sched.data -- sh -c for i in $(seq 20); do sleep 0.01; done
+$ perf sched latency -i sched.data | head -12
+
+ -------------------------------------------------------------------------------------------------------------------------------------------
+  Task                  |   Runtime ms  |  Count   | Avg delay ms    | Max delay ms    | Max delay start           | Max delay end          |
+ -------------------------------------------------------------------------------------------------------------------------------------------
+  kworker/u10:1-e:48    |      3.345 ms |      183 | avg:   0.068 ms | max:   0.569 ms | max start:    22.318491 s | max end:    22.319059 s
+  ksoftirqd/0:16        |      0.045 ms |        2 | avg:   0.067 ms | max:   0.122 ms | max start:    22.319042 s | max end:    22.319164 s
+  kcompactd0:39         |      0.042 ms |        1 | avg:   0.062 ms | max:   0.062 ms | max start:    22.275969 s | max end:    22.276031 s
+  rcu_preempt:17        |      7.938 ms |      186 | avg:   0.047 ms | max:   0.342 ms | max start:    22.310998 s | max end:    22.311340 s
+  perf:190              |      0.451 ms |        2 | avg:   0.041 ms | max:   0.060 ms | max start:    22.357576 s | max end:    22.357636 s
+  kworker/1:2-mm_:149   |      0.695 ms |       18 | avg:   0.037 ms | max:   0.088 ms | max start:    21.983970 s | max end:    21.984058 s
+  kdamond.0:50          |      0.116 ms |        2 | avg:   0.031 ms | max:   0.034 ms | max start:    21.955985 s | max end:    21.956019 s
+  sleep:(20)            |     78.632 ms |      818 | avg:   0.030 ms | max:   0.586 ms | max start:    22.050564 s | max end:    22.051150 s
+== perf lock contention -b (BPF-based, no lockdep needed)
+ Error: switch `b' is not available because no BUILD_BPF_SKEL=1
+ Usage: perf lock contention [<options>]
+
+    -b, --use-bpf         use BPF program to collect lock contention stats
+                          (not built-in because no BUILD_BPF_SKEL=1)
+== perf trace: strace-like, through tracepoints (no ptrace)
+$ perf trace -s -- cat /etc/hostname
+768309c7b686
+
+ Summary of events:
+
+ cat (219), 88 events, 93.6%
+
+   syscall            calls  errors  total       min       avg       max       stddev
+                                     (msec)    (msec)    (msec)    (msec)        (%)
+   --------------- --------  ------ -------- --------- --------- ---------     ------
+   openat                 3      0     1.487     0.300     0.496     0.622     20.03%
+   read                   3      0     0.605     0.087     0.202     0.425     55.31%
+   fstat                  4      0     0.224     0.003     0.056     0.076     31.90%
+   pread64                2      0     0.176     0.087     0.088     0.090      1.65%
+   munmap                 2      0     0.061     0.009     0.030     0.052     70.90%
+   mmap                   9      0     0.057     0.004     0.006     0.012     11.44%
+   mprotect               3      0     0.022     0.007     0.007     0.008      6.68%
+   close                  5      0     0.015     0.002     0.003     0.004     15.01%
+   write                  1      0     0.009     0.009     0.009     0.009      0.00%
+   brk                    3      0     0.008     0.002     0.003     0.004     19.74%
+   access                 1      1     0.006     0.006     0.006     0.006      0.00%
+   fadvise64              1      0     0.003     0.003     0.003     0.003      0.00%
+   getrandom              1      0     0.003     0.003     0.003     0.003      0.00%
+   prlimit64              1      0     0.002     0.002     0.002     0.002      0.00%
+   rseq                   1      0     0.002     0.002     0.002     0.002      0.00%
+   set_tid_address        1      0     0.002     0.002     0.002     0.002      0.00%
+   arch_prctl             1      0     0.002     0.002     0.002     0.002      0.00%
+   set_robust_list        1      0     0.002     0.002     0.002     0.002      0.00%
+   execve                 1      0     0.000     0.000     0.000     0.000      0.00%
+
+
+$ perf trace -e openat -- cat /etc/hostname
+     0.000 ( 0.321 ms): cat/222 openat(dfd: CWD, filename: 0x2bd362b2, flags: RDONLY|CLOEXEC)         = 6
+     0.430 ( 0.579 ms): cat/222 openat(dfd: CWD, filename: 0x2bd017d0, flags: RDONLY|CLOEXEC, __filename_val: "") = 6
+     1.744 ( 0.281 ms): cat/222 openat(dfd: CWD, filename: 0x3a505eed)                                = 6
+768309c7b686
+== perf probe: dynamic probes with source lines (vmlinux DWARF)
+$ perf probe -k /opt/linux/vmlinux -L do_sys_openat2
+<do_sys_openat2@/opt/linux/fs/open.c:0>
+      0  static int do_sys_openat2(int dfd, const char __user *filename,
+         			  struct open_how *how)
+         {
+      3  	struct open_flags op;
+      4  	int err = build_open_flags(how, &op);
+      5  	if (unlikely(err))
+         		return err;
+         
+      8  	CLASS(filename_flags, name)(filename, op.lookup_flags);
+      9  	return FD_ADD(how->flags, do_file_open(dfd, name, &op));
+         }
+         
+$ perf probe -k vmlinux -a 'do_sys_openat2 dfd filename:string'
+$ perf record -q -e probe:do_sys_openat2 -o probe.data -- cat /etc/hostname
+768309c7b686
+             cat     229 [000]    35.021357: probe:do_sys_openat2: (ffffffff89af2060) dfd=-100 filename_string="/etc/ld.so.cache"
+             cat     229 [000]    35.021917: probe:do_sys_openat2: (ffffffff89af2060) dfd=-100 filename_string="/lib/x86_64-linux-gnu/libc.so.6"
+             cat     229 [000]    35.023948: probe:do_sys_openat2: (ffffffff89af2060) dfd=-100 filename_string="/etc/hostname"
+== perf mem / c2c need PEBS/IBS memory sampling: usually absent in a VM
+failed: no PMU supports the memory events
+== profile: on-CPU stack sampling (49 Hz) - fails on 7.3
+$ profile-bpfcc -K -F 49 -f 3
+include/linux/fs.h:2465:15: error: static assertion failed due to requirement 'sizeof(struct filename) % 64 == 0': sizeof(struct filename) % 64 == 0
+include/linux/ns_common.h:25:23: error: no member named 'ns_id' in 'struct ns_common'
+== offcputime: where tasks block (off-CPU), folded, 3 s
+$ offcputime-bpfcc -K -f 3 | grep sleep | sort -k2 -n | tail -3
+sleep;entry_SYSCALL_64_after_hwframe;do_syscall_64;__x64_sys_clock_nanosleep;common_nsleep;hrtimer_nanosleep;do_nanosleep;schedule;__schedule;finish_task_switch.isra.0 50269
+sleep;entry_SYSCALL_64_after_hwframe;do_syscall_64;__x64_sys_clock_nanosleep;common_nsleep;hrtimer_nanosleep;do_nanosleep;schedule;__schedule;finish_task_switch.isra.0 50269
+sleep;entry_SYSCALL_64_after_hwframe;do_syscall_64;__x64_sys_clock_nanosleep;common_nsleep;hrtimer_nanosleep;do_nanosleep;schedule;__schedule;finish_task_switch.isra.0 50396
+== funclatency: latency histogram of one kernel function
+$ funclatency-bpfcc -u -d 3 do_sys_openat2
+     usecs               : count     distribution
+         0 -> 1          : 0        |                                        |
+         2 -> 3          : 0        |                                        |
+         4 -> 7          : 189      |*********                               |
+         8 -> 15         : 114      |*****                                   |
+        16 -> 31         : 2        |                                        |
+        32 -> 63         : 2        |                                        |
+        64 -> 127        : 0        |                                        |
+       128 -> 255        : 216      |**********                              |
+       256 -> 511        : 812      |****************************************|
+       512 -> 1023       : 509      |*************************               |
+avg = 336 usecs, total: 619773 usecs, count: 1844
+Detaching...
+== runqlat.bt: run-queue (scheduler) latency, 10 s
+$ bpftrace /usr/sbin/runqlat.bt   # Ctrl-C after 10 s
+@usecs:
+[0]                 3275 |@@@@@@@@@@@@@@@                                     |
+[1]                 6063 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@                        |
+[2, 4)              6284 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[4, 8)              2248 |@@@@@@@@@@                                          |
+[8, 16)             1103 |@@@@@                                               |
+[16, 32)             607 |@@                                                  |
+[32, 64)             192 |                                                    |
+[64, 128)             93 |                                                    |
+[128, 256)            42 |                                                    |
+[256, 512)            32 |                                                    |
+[512, 1K)            387 |@                                                   |
+[1K, 2K)           11115 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[2K, 4K)             159 |                                                    |
+== biolatency.bt: block I/O latency on null_blk, 5 s
+$ bpftrace /usr/sbin/biolatency.bt
+@usecs:
+[0]               491679 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@          |
+[1]               602031 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[2, 4)              2038 |                                                    |
+[4, 8)              2140 |                                                    |
+[8, 16)             1344 |                                                    |
+[16, 32)             225 |                                                    |
+[32, 64)              51 |                                                    |
+[64, 128)              4 |                                                    |
+[128, 256)             2 |                                                    |
+== execsnoop.bt: new processes, 5 s
+$ bpftrace /usr/sbin/execsnoop.bt
+TIME            PID     PPID    ARGS
+13:24:32.319508 1533    1522    cat /etc/hostname
+13:24:32.327275 1534    1517    sh -c sleep 1; cat /etc/hostname
+13:24:32.335423 1535    1534    sleep 1
+13:24:33.345125 1536    1534    cat /etc/hostname
+== tcplife.bt: TCP sessions with duration and bytes (loopback iperf3)
+$ bpftrace /usr/sbin/tcplife.bt
+PID   COMM       LADDR           LPORT RADDR           RPORT TX_KB RX_KB MS
+1571  iperf3     127.0.0.1       44816 127.0.0.1       5201   3097600     0 1008
+1561  iperf3     ::ffff:127.0.0.1 5201  ::ffff:127.0.0.1 44816      0 3097600 1008
+1571  iperf3     127.0.0.1       44806 127.0.0.1       5201       0     0 1021
+1561  iperf3     ::ffff:127.0.0.1 5201  ::ffff:127.0.0.1 44806      0     0 1018
+$ ls /sys/kernel/mm/damon/admin/kdamonds
+nr_kdamonds
+$ damo version
+3.4.8
+-- DAMON_STAT: a system-wide access estimate, as module parameters
+enabled: Y
+estimated_memory_bandwidth: 17449443
+memory_idle_ms_percentiles: -53311,-53311,-53311,-53311,-53311,-53311,-53311,-53311,-53311,-26655,-26655,-26655,-26655
+$ sh -c echo N > /sys/module/damon_stat/parameters/enabled
+$ damo start 1606
+$ damo report access --style temperature-sz-hist
+<temperature> <total size>
+[-720,000,000, -599,998,999) 454.148 MiB |********************|
+[-599,998,999, -479,997,998) 45.996 MiB  |***                 |
+[-479,997,998, -359,996,997) 0 B         |                    |
+[-359,996,997, -239,995,996) 0 B         |                    |
+[-239,995,996, -119,994,995) 0 B         |                    |
+[-119,994,995, 6,006)        132.000 KiB |*                   |
+[6,006, 120,007,007)         63.887 MiB  |***                 |
+[120,007,007, 240,008,008)   0 B         |                    |
+[240,008,008, 360,009,009)   0 B         |                    |
+[360,009,009, 480,010,010)   116.000 KiB |*                   |
+memory bw estimate: 3.135 GiB per second
+total size: 564.273 MiB
+record DAMON intervals: sample 5 ms, aggr 100 ms
+$ damo stop
+== PSI: share of time tasks were stalled on cpu, memory, io
+$ cat /proc/pressure/cpu
+some avg10=0.59 avg60=7.30 avg300=3.12 total=11521394
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+$ cat /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io
+some avg10=30.94 avg60=12.76 avg300=4.33 total=15528009
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+some avg10=0.00 avg60=0.00 avg300=0.00 total=0
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+some avg10=1.84 avg60=8.63 avg300=4.87 total=19353036
+full avg10=1.83 avg60=8.34 avg300=4.73 total=18788426
+== delay accounting: per-task wait times (sysctl kernel.task_delayacct)
+$ sysctl -w kernel.task_delayacct=1
+kernel.task_delayacct = 1
+$ /work/getdelays -d -p 1645
+print delayacct stats ON
+PID	1645
+
+
+CPU                 count     real total  virtual total    delay total  delay average      delay max      delay min      delay max timestamp
+                      594      773724353      752229141      764528289          1.287ms     2.812338ms     0.001397ms    2026-12-08T13:25:16
+IO                  count    delay total  delay average      delay max      delay min      delay max timestamp
+                        4         438612          0.110ms     0.223776ms     0.068072ms    2026-12-08T13:25:16
+SWAP                count    delay total  delay average      delay max      delay min      delay max timestamp
+                        0              0          0.000ms     0.000000ms     0.000000ms                    N/A
+RECLAIM             count    delay total  delay average      delay max      delay min      delay max timestamp
+                        0              0          0.000ms     0.000000ms     0.000000ms                    N/A
+THRASHING           count    delay total  delay average      delay max      delay min      delay max timestamp
+                        0              0          0.000ms     0.000000ms     0.000000ms                    N/A
+COMPACT             count    delay total  delay average      delay max      delay min      delay max timestamp
+                        0              0          0.000ms     0.000000ms     0.000000ms                    N/A
+WPCOPY              count    delay total  delay average      delay max      delay min      delay max timestamp
+                       13          28852          0.002ms     0.007021ms     0.001327ms    2026-12-08T13:25:16
+IRQ                 count    delay total  delay average      delay max      delay min      delay max timestamp
+                        0              0          0.000ms     0.000000ms     0.000000ms                    N/A
+== schedstats: run time, run-queue wait, timeslices of a task
+914794 14664 37
+$ sh -c grep -E "^(se.sum_exec_runtime|se.nr_migrations|nr_switches|nr_voluntary|nr_involuntary)" /proc/1/sched
+se.sum_exec_runtime                          :           281.728768
+se.nr_migrations                             :                    3
+nr_switches                                  :                  860
+nr_voluntary_switches                        :                  586
+nr_involuntary_switches                      :                  274
+== lock_stat: contention and hold times per lock class
+$ sysctl -w kernel.lock_stat=1
+kernel.lock_stat = 1
+$ sysctl -w kernel.lock_stat=0
+kernel.lock_stat = 0
+$ head -4 /proc/lock_stat; grep -A0 ':' /proc/lock_stat | sort -k3 -nr | head -6
+lock_stat version 0.4
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+                              class name    con-bounces    contentions   waittime-min   waittime-max waittime-total   waittime-avg    acq-bounces   acquisitions   holdtime-min   holdtime-max holdtime-total   holdtime-avg
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+           &ovl_i_mutex_dir_key[depth]-W:          6301          56199           0.06       58208.40    16767223.66         298.35          22892             55
+           &ovl_i_mutex_dir_key[depth]-R:         21755          54555           0.11       68538.36    20937717.69         383.79          38164         218121
+                             &chan->lock:         22253          22257           0.05         120.61       39326.75           1.77         726310        1418096
+                          slock-AF_INET6:         13550          13553           0.04          78.21        9285.74           0.69         283118        1018923
+                             &clnt->lock:          7683           7690           0.04          66.75        1838.89           0.24         374525        1724970
+                           slock-AF_INET:          3239           3245           0.04         136.74       21673.30           6.68         139085         336936
+$ bpftrace --version
+bpftrace v0.23.2
+$ bpftrace -l 'kprobe:do_sys_open*'
+kprobe:do_sys_open
+kprobe:do_sys_openat2
+$ bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); } interval:s:3 { exit(); }'
+@[seq]: 35
+@[bpftrace]: 66
+@[sh]: 276
+@[cat]: 1320
+@[dd]: 6044
+$ bpftrace -e 'fentry:do_sys_openat2 /comm == "cat"/ { @[str(uptr(args.filename))] = count(); } interval:s:3 { exit(); }'
+
+
+@[/lib/x86_64-linux-gnu/libc.so.6]: 30
+@[/etc/ld.so.cache]: 30
+@[/etc/hostname]: 30
+$ bpftrace /work/examples/80-debug/bpftrace/vfs_read_lat.bt
+Attaching 3 probes...
+
+
+@bytes: 12290512
+
+@usecs:
+[0]                 2990 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[1]                    4 |                                                    |
+[2, 4)                 2 |                                                    |
+[4, 8)                 2 |                                                    |
+[8, 16)                1 |                                                    |
+[16, 32)               0 |                                                    |
+[32, 64)               1 |                                                    |
+[64, 128)              3 |                                                    |
+
+flame graph: 5811 bytes
+
+######## VM 7: SystemTap
+
+== Debian's SystemTap 5.1
+$ /usr/bin/stap -V
+Systemtap translator/driver (version 5.1/0.192, Debian version 5.1-5)
+tested kernel versions: 2.6.32 ... 6.9-rc0
+$ /usr/bin/stap -e 'probe begin { printf("hello from pid %d\n", pid()) exit() }'
+stap_17094b9a44b170175273d5e7fd8bc1be_1016_src.c:12:10: fatal error: runtime_defines.h: No such file or directory
+stap_symbols.c:3:10: fatal error: sym.h: No such file or directory
+Pass 4: compilation failed.  [man error::pass4]
+== SystemTap 5.6 (/usr/local/bin first in PATH)
+$ stap -V
+Systemtap translator/driver (version 5.6/0.192, non-git sources)
+tested kernel versions: 3.10 ... 7.3.0-rc3
+$ stap -v -e 'probe begin { printf("hello from pid %d\n", pid()) exit() }'
+Pass 1: parsed user script and 486 library scripts using 181936virt/114956res/3136shr/129164data kb, in 150usr/260sys/75
+Pass 2: analyzed script: 1 probe, 2 functions, 0 embeds, 0 globals using 182992virt/117216res/3524shr/130220data kb, in 
+Pass 3: translated to C into "/tmp/stapaNtKFE/stap_3fa2f724584218bce6a03368aeb569d2_1041_src.c" using 183124virt/117576r
+Pass 4: compiled C into "stap_3fa2f724584218bce6a03368aeb569d2_1041.ko" in 24920usr/14240sys/40703real ms.
+Pass 5: starting run.
+hello from pid 1004
+Pass 5: run completed in 10usr/70sys/1081real ms.
+$ stap -p3 -e 'probe begin { printf("hello from pid %d\n", pid()) exit() }' | grep -A12 '^static void probe_'   (pass 3: the C)
+static void probe_6428 (struct context * __restrict__ c) {
+  __label__ deref_fault;
+  __label__ out;
+  struct probe_6428_locals * __restrict__ l = & c->probe_locals.probe_6428;
+  (void) l;
+  #define STAP_LAST_STMT (c->last_stmt[c->nesting+1])
+  if (c->actionremaining < 3) { c->last_error = "MAXACTION exceeded"; goto out; }
+  #ifdef STP_EXECTRACE
+  __stp_exectrace(__FILE__ ":" _STRINGIFY(__LINE__) " <input>:1:13");
+  #endif
+  {
+    #ifdef STP_EXECTRACE
+    __stp_exectrace(__FILE__ ":" _STRINGIFY(__LINE__) " <input>:1:15");
+$ stap syscalls.stp
+systemd-udevd    openat            256
+cat              mmap              234
+systemd-udevd    close             227
+sleep            mmap              208
+sh               rt_sigprocmask    158
+systemd-udevd    fstat             130
+cat              close             130
+sleep            close             106
+$ stap vfs_read_lat.stp cat
+vfs_read latency for cat (ns): count 180, avg 582048, max 3297732
+  value |-------------------------------------------------- count
+  16384 |                                                    0
+  32768 |                                                    0
+  65536 |@@@@@@@@                                           16
+ 131072 |@@@@@@@@@@@@@@@@@@@@@@@@                           48
+ 262144 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                    63
+ 524288 |@@@@@@@@@@@                                        23
+1048576 |@@@@@@@@@@                                         20
+2097152 |@@@@@                                              10
+4194304 |                                                    0
+8388608 |                                                    0
+
+$ stap module.stp $D/tev_demo/tev_demo.ko   # loaded from /work, not /lib/modules
+tev_work(seq=4374) called from tev_thread
+  returned 2153 ns
+tev_work(seq=4375) called from tev_thread
+  returned 3236 ns
+tev_work(seq=4376) called from tev_thread
+  returned 960 ns
+tev_work(seq=4377) called from tev_thread
+  returned 1343 ns
+== the BPF back end (stapbpf): no kernel module, restricted language
+$ stap --runtime=bpf -e 'global n probe kernel.function("vfs_read") { n++ } probe timer.s(1) { printf("vfs_read: %d calls in 1 s\n", n) exit() }'
+vfs_read: 112 calls in 1 s
+
+######## QEMU gdbstub: gdb + vmlinux + scripts/gdb (lx-*)
+
+$ gdb -q -batch -x gdb/gdbstub.gdb
+0xffffffff823f519f in pv_native_safe_halt () at arch/x86/kernel/paravirt.c:64
+64	}
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 11:40:08 UTC 2026
+virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 -a nokaslr console=ttyS0 earlyprintk=serial,ttyS0,115200 quiet loglevel=0 panic=-1 virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvODAtZGVidWcvZ2RiL2dkYnN0dWItZ3Vlc3Quc2g=` virtme_chdir=work/examples/80-debug virtme_root_user=1 rootfstype=9p rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 raid=noautodetect ro quiet loglevel=1 init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init
+[    2.048132] **                                                      **
+[    2.048132] **   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    2.048133] **********************************************************
+Address            Module                  Size  Used by
+0xffffffffc0400000 tev_demo               20480  0
+loading vmlinux
+scanning for modules in /work/examples/80-debug/tev_demo
+scanning for modules in /work/examples/80-debug
+loading @0xffffffffc0400000: /work/examples/80-debug/tev_demo/tev_demo.ko
+$1 = 4294670320
+$2 = {
+  sysname = "Linux", '\000' <repeats 59 times>,
+  nodename = "virtme-ng", '\000' <repeats 55 times>,
+  release = "7.3.8", '\000' <repeats 59 times>,
+  version = "#1 SMP PREEMPT_DYNAMIC Tue Dec  8 11:40:08 UTC 2026", '\000' <repeats 13 times>,
+  machine = "x86_64", '\000' <repeats 58 times>,
+  domainname = "(none)", '\000' <repeats 58 times>
+}
+$3 = "swapper/0\000\000\000\000\000\000"
+      TASK          PID    COMM
+0xffffffff8362b4c0   0   swapper/0
+0xffff888005ab0000   1   virtme-ng-init
+0xffff888005aac100   2   kthreadd
+0xffff888005aaa080   3   pool_workqueue_
+Hardware assisted breakpoint 1 at 0xffffffffc04003e0: file tev_demo.c, line 21.
+
+Thread 1 hit Breakpoint 1, tev_work (seq=seq@entry=21) at tev_demo.c:21
+21	{
+#0  tev_work (seq=seq@entry=21) at tev_demo.c:21
+#1  0xffffffffc04004d8 in tev_thread (unused=<optimized out>) at tev_demo.c:36
+#2  0xffffffff8148c353 in kthread (_create=0xffff88800d820f40) at kernel/kthread.c:436
+#3  0xffffffff813e446f in ret_from_fork (prev=<optimized out>, regs=0xffffc90000a9bf48, fn=0xffffffff8148c250 <kthread>, fn_arg=0xffff88800d820f40) at arch/x86/kernel/process.c:158
+#4  0xffffffff812c7bea in ret_from_fork_asm () at arch/x86/entry/entry_64.S:245
+#5  0x0000000000000000 in ?? ()
+$4 = 21
+tev_thread (unused=<optimized out>) at tev_demo.c:39
+39			trace_tev_tick(seq, seq & 1 ? "odd" : "even", ns);
+Value returned is $5 = 1270
+Hardware assisted breakpoint 2 at 0xffffffff818f2060: file fs/open.c, line 1411.
+
+Thread 1 hit Breakpoint 2, do_sys_openat2 (dfd=-100, filename=0x556824cfd8f8 "/dev/null", how=how@entry=0xffffc90000aa3ef0) at fs/open.c:1411
+1411	{
+$6 = "sh", '\000' <repeats 13 times>
+$7 = 0x556824cfd8f8 "/dev/null"
+0x556824cfd8f8:	"/dev/null"
+$8 = {
+  flags = 33345,
+  mode = 438,
+  resolve = 0
+}
+[Inferior 1 (process 1) detached]
+guest: debugger finished after 10 loops
+
+######## KDB and KGDB over a (virtual) serial line
+
+== round 1: kdb
+
+Entering kdb (current=0xffff88800bada080, pid 91) on processor 1 due to NonMaskable Interrupt @ 0xffffffff815ffd34
+[1]kdb> set LINES 10000
+[1]kdb> summary
+sysname    Linux
+release    7.3.8
+version    #1 SMP PREEMPT_DYNAMIC Tue Dec  8 11:40:08 UTC 2026
+machine    x86_64
+nodename   virtme-ng
+domainname (none)
+date       2026-12-08 13:37:55 tz_minuteswest 0
+uptime     00:00
+load avg   0.00 0.00 0.00
+
+MemTotal:         959184 kB
+MemFree:          820664 kB
+Buffers:               0 kB
+[1]kdb> ps
+1 idle process (state -) and 
+66 sleeping system daemon (state [ims]) processes suppressed,
+use 'ps A' to see all.
+Task Addr               Pid   Parent [*] cpu State Thread             Command
+0xffff88800bada080       91       90  1    1   R  0xffff88800badbc50 *sh
+
+0xffff888005ab0000        1        0  0    1   S  0xffff888005ab1bd0  virtme-ng-init
+0xffff88800c570000       74        1  0    0   S  0xffff88800c571bd0  systemd-udevd
+0xffff8880062a0000       77       74  0    0   S  0xffff8880062a1bd0  (udev-worker)
+0xffff88800c56c100       78       74  0    0   S  0xffff88800c56dcd0  (udev-worker)
+0xffff88800c56a080       79       74  0    1   S  0xffff88800c56bc50  (udev-worker)
+0xffff88800c568000       80       74  0    1   S  0xffff88800c569bd0  (udev-worker)
+0xffff88800c5ca080       81       74  0    0   S  0xffff88800c5cbc50  (udev-worker)
+0xffff88800c5c8000       82       74  0    0   S  0xffff88800c5c9bd0  (udev-worker)
+0xffff88800c574100       84       74  0    0   S  0xffff88800c575cd0  (udev-worker)
+0xffff88800c572080       85       74  0    1   S  0xffff88800c573c50  (udev-worker)
+0xffff88800c5e4100       86       74  0    0   S  0xffff88800c5e5cd0  (udev-worker)
+0xffff88800c5e2080       87       74  0    1   S  0xffff88800c5e3c50  (udev-worker)
+0xffff88800c5e0000       90        1  0    0   S  0xffff88800c5e1bd0  sh
+0xffff88800bada080       91       90  1    1   R  0xffff88800badbc50 *sh
+[1]kdb> bt
+Stack traceback for pid 91
+0xffff88800bada080       91       90  1    1   R  0xffff88800badbc50 *sh
+CPU: 1 UID: 0 PID: 91 Comm: sh Not tainted 7.3.8 #1 PREEMPT(lazy) 
+Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+Call Trace:
+ <TASK>
+ dump_stack_lvl+0x5d/0x80
+ kdb_show_stack+0x71/0x90
+ kdb_bt1+0xbc/0x120
+ kdb_bt+0x377/0x3d0
+ kdb_parse+0x316/0x6e0
+ ? kdb_read+0x35e/0x7e0
+ kdb_main_loop+0x542/0xa80
+ kdb_stub+0x1be/0x3f0
+ kgdb_cpu_enter+0x490/0xc70
+ ? kgdb_cpu_enter+0x9f/0xc70
+ kgdb_handle_exception+0xb0/0xf0
+ __kgdb_notify+0x2e/0x70
+ notifier_call_chain+0x48/0x130
+ atomic_notifier_call_chain+0x61/0x140
+ notify_die+0x4b/0xc0
+ exc_int3+0x268/0x360
+ ? __wake_up_klogd+0x79/0xa0
+ asm_exc_int3+0x39/0x40
+RIP: 0010:kgdb_breakpoint+0x14/0x30
+Code: c0 c3 cc cc cc cc 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 f3 0f 1e fa 0f 1f 44 00 00 f0 ff 05 08 e8 b3 03 0f ae f8 cc <0f> ae f8 f0 ff 0d fa e7 b3 03 c3 cc cc cc cc 66 66 2e 0f 1f 84 00
+RSP: 0018:ffffc90000b03dc0 EFLAGS: 00000202
+RAX: 0000000000000001 RBX: ffffffff8263dea0 RCX: 000000010204dc23
+RDX: 0000000000000000 RSI: ffffffff8153d5a9 RDI: 0000000000000067
+RBP: 0000000000000000 R08: 0000000000000001 R09: 0000000000000001
+R10: 0000000000000200 R11: ffffffff837c1fd8 R12: 0000000000000000
+R13: 0000000000000067 R14: ffffc90000b03ee0 R15: 0000000000000000
+ ? __wake_up_klogd+0x79/0xa0
+ ? kgdb_breakpoint+0x14/0x30
+ __handle_sysrq.cold+0x7c/0x14a
+ write_sysrq_trigger+0x6a/0x90
+ proc_reg_write+0x59/0xa0
+ vfs_write+0xd2/0x580
+ ksys_write+0x71/0xf0
+ do_syscall_64+0x100/0x5e0
+ entry_SYSCALL_64_after_hwframe+0x77/0x7f
+RIP: 0033:0x7f54364443a7
+Code: 48 89 fa 4c 89 df e8 78 b3 00 00 8b 93 08 03 00 00 59 5e 48 83 f8 fc 74 1a 5b c3 0f 1f 84 00 00 00 00 00 48 8b 44 24 10 0f 05 <5b> c3 0f 1f 80 00 00 00 00 83 e2 39 83 fa 08 75 de e8 23 ff ff ff
+RSP: 002b:00007fff1b43dac0 EFLAGS: 00000202 ORIG_RAX: 0000000000000001
+RAX: ffffffffffffffda RBX: 00007f54363b2780 RCX: 00007f54364443a7
+RDX: 0000000000000002 RSI: 00005612fbb1b460 RDI: 0000000000000001
+RBP: 00005612fbb1b460 R08: 0000000000000000 R09: 0000000000000000
+R10: 0000000000000000 R11: 0000000000000202 R12: 0000000000000001
+R13: 0000000000000002 R14: 0000000000000000 R15: 00005612fbb1d7d8
+ </TASK>
+[1]kdb> lsmod
+Module                  Size  modstruct     Used by
+[1]kdb> dmesg 4
+<4>[    4.141466] RBP: 00005612fbb1b460 R08: 0000000000000000 R09: 0000000000000000
+<4>[    4.141785] R10: 0000000000000000 R11: 0000000000000202 R12: 0000000000000001
+<4>[    4.142167] R13: 0000000000000002 R14: 0000000000000000 R15: 00005612fbb1d7d8
+<4>[    4.142504]  </TASK>
+[1]kdb> md4c4 jiffies
+0xffffffff8360bb80 fffb7bd2 00000000 00000000 00000000   .{..............
+[1]kdb> rd
+ax: 0000000000000001  bx: ffffffff8263dea0  cx: 000000010204dc23
+dx: 0000000000000000  si: ffffffff8153d5a9  di: 0000000000000067
+bp: 0000000000000000  sp: ffffc90000b03dc0  r8: 0000000000000001
+r9: 0000000000000001  r10: 0000000000000200  r11: ffffffff837c1fd8
+r12: 0000000000000000  r13: 0000000000000067  r14: ffffc90000b03ee0
+r15: 0000000000000000  ip: ffffffff815ffd34  flags: 00000202  cs: 00000010
+ss: 00000018  ds: 00000018  es: 00000018  fs: 00000018  gs: 00000018
+[1]kdb> go
+
+
+== round 2: kdb -> kgdb -> gdb
+
+Entering kdb (current=0xffff88800bada080, pid 91) on processor 1 due to NonMaskable Interrupt @ 0xffffffff815ffd34
+[1]kdb>
+$ gdb -q -batch -x kdb/kgdb.gdb
+kgdb_breakpoint () at kernel/debug/debug_core.c:1214
+1214		wmb(); /* Sync point after breakpoint */
+  Id   Target Id                      Frame 
+  1    Thread 4294967294 (shadowCPU0) 0xffffffff823f519f in pv_native_safe_halt () at arch/x86/kernel/paravirt.c:64
+  2    Thread 4294967293 (shadowCPU1) kgdb_breakpoint () at kernel/debug/debug_core.c:1214
+  3    Thread 1 (virtme-ng-init)      0x0000000000000000 in ?? ()
+  4    Thread 2 (kthreadd)            0x0000000000000000 in ?? ()
+  5    Thread 3 (pool_workqueue_)     0x0000000000000000 in ?? ()
+#0  kgdb_breakpoint () at kernel/debug/debug_core.c:1214
+#1  0xffffffff81274338 in __handle_sysrq (key=<optimized out>, check_mask=check_mask@entry=false) at drivers/tty/sysrq.c:611
+#2  0xffffffff81de571a in write_sysrq_trigger (file=<optimized out>, buf=<optimized out>, count=2, ppos=<optimized out>) at drivers/tty/sysrq.c:1221
+#3  0xffffffff819c5bd9 in pde_write (pde=0xffff8880068ee300, file=<optimized out>, buf=<optimized out>, count=<optimized out>, ppos=<optimized out>) at fs/proc/inode.c:330
+#4  proc_reg_write (file=<optimized out>, buf=<optimized out>, count=<optimized out>, ppos=<optimized out>) at fs/proc/inode.c:342
+#5  0xffffffff818f6382 in vfs_write (file=file@entry=0xffff8880060cf380, buf=buf@entry=0x5612fbb1b460 <error: Cannot access memory at address 0x5612fbb1b460>, count=count@entry=2, pos=pos@entry=0xffffc90000b03ee0) at fs/read_write.c:687
+$1 = 4294679497
+$2 = "swapper/0\000\000\000\000\000\000"
+[Inferior 1 (Remote target) detached]
+guest: echo ttyS1 > /sys/module/kgdboc/parameters/kgdboc
+guest: kgdboc=ttyS1
+guest: echo g > /proc/sysrq-trigger   (round 1)
+guest: running again after the debugger
+guest: echo g > /proc/sysrq-trigger   (round 2)
+guest: running again after the debugger
+
+######## QEMU memory dump + drgn
+
+$ vng --dump /work/vmcore.elf
+$ file vmcore.elf; size
+/work/vmcore.elf: ELF 64-bit LSB core file, x86-64
+516
+$ drgn -c vmcore.elf -s vmlinux -s memdebug_demo.ko drgn_demo.py PID
+release : 7.3.8
+jiffies : 4294669549
+modules : ['memdebug_demo']
+tasks   : 80
+  pid     2 S kthreadd
+  pid    91 S sleep
+  pid    95 S sleep
+stack of pid 91:
+#0  context_switch (kernel/sched/core.c:5547:2)
+#1  __schedule (kernel/sched/core.c:7321:8)
+#2  __schedule_loop (kernel/sched/core.c:7398:3)
+#3  schedule (kernel/sched/core.c:7413:2)
+#4  do_nanosleep (kernel/time/hrtimer.c:2440:4)
+#5  hrtimer_nanosleep (kernel/time/hrtimer.c:2486:8)
+#6  common_nsleep (kernel/time/posix-timers.c:1359:9)
+#7  __do_sys_clock_nanosleep (kernel/time/posix-timers.c:1405:9)
+#8  __se_sys_clock_nanosleep (kernel/time/posix-timers.c:1382:1)
+#9  __x64_sys_clock_nanosleep (kernel/time/posix-timers.c:1382:1)
+#10 do_syscall_x64 (arch/x86/entry/syscall_64.c:61:14)
+#11 do_syscall_64 (arch/x86/entry/syscall_64.c:89:7)
+#12 entry_SYSCALL_64+0xb0/0x14d (arch/x86/entry/entry_64.S:121)
+#13 0x7fb0d36723a7
+memdebug_demo: 25 kept objects, seq of the first 5: [24, 23, 22, 21, 20]
+slab kmalloc-4k                  49864 KiB
+slab kernfs_node_cache            2340 KiB
+slab inode_cache                  2318 KiB
+
+######## VM 8: kexec and kdump
+
+$ grep -o crashkernel=[^ ]* /proc/cmdline
+crashkernel=256M
+$ grep -i 'crash kernel' /proc/iomem
+  2a000000-39ffffff : Crash kernel
+$ cat /sys/kernel/kexec_crash_size
+268435456
+== kexec -l: stage a kernel for a fast reboot (kexec -e would jump to it)
+$ kexec -l /opt/linux/arch/x86/boot/bzImage --reuse-cmdline
+$ cat /sys/kernel/kexec_loaded
+1
+$ kexec -u
+$ cat /sys/kernel/kexec_loaded
+0
+== kexec -p: the capture kernel, with a command line that runs kdump-capture.sh
+$ kexec -p /opt/linux/arch/x86/boot/bzImage --append=virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 console=ttyS0 earlyprintk=serial,ttyS0,115200 quiet loglevel=0 panic=-1 virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvODAtZGVidWcvZGVidWcva2R1bXAtY2FwdHVyZS5zaA==` virtme_chdir=work/examples/80-debug virtme_root_user=1 rootfstype=9p rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 raid=noautodetect ro quiet loglevel=1  init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init irqpoll nr_cpus=1 reset_devices
+$ cat /sys/kernel/kexec_crash_loaded
+1
+== crash: echo c > /proc/sysrq-trigger (the capture kernel takes over)
+== capture kernel: 7.3.8, cmdline has:
+nr_cpus=1
+reset_devices
+elfcorehdr=949620K
+-r-------- 1 root root 879403008 Dec  8 13:38 /proc/vmcore
+$ vmcore-dmesg /proc/vmcore | tail -12
+[    4.265526] sysrq: Trigger a crash
+[    4.265530] Kernel panic - not syncing: sysrq triggered crash
+[    4.266989] CPU: 1 UID: 0 PID: 91 Comm: sh Kdump: loaded Not tainted 7.3.8 #1 PREEMPT(lazy) 
+[    4.268284] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    4.269943] Call Trace:
+[    4.270343]  <TASK>
+[    4.270708]  dump_stack_lvl+0x5d/0x80
+[    4.271295]  vpanic+0x181/0x3b0
+[    4.271815]  panic+0x6b/0x70
+[    4.272281]  sysrq_handle_crash+0x1a/0x20
+[    4.272914]  __handle_sysrq.cold+0x7c/0x14a
+[    4.273577]  write_sysrq_trigger+0x6a/0x90
+$ cp /proc/vmcore /work/kdump.vmcore
+879403008 /work/kdump.vmcore
+$ drgn -c /work/kdump.vmcore -s vmlinux -e '...panic_task...'
+panic message: b'Kernel panic - not syncing: sysrq triggered crash'
+crashed task : sh pid 91
+#0  crash_setup_regs (./arch/x86/include/asm/kexec.h:117:15)
+#1  __crash_kexec (kernel/crash_core.c:141:4)
+#2  vpanic (kernel/panic.c:679:3)
+#3  panic (kernel/panic.c:796:2)
+#4  sysrq_handle_crash (drivers/tty/sysrq.c:154:2)
+#5  __handle_sysrq (drivers/tty/sysrq.c:611:4)
+#6  write_sysrq_trigger (drivers/tty/sysrq.c:1221:4)
+#7  pde_write (fs/proc/inode.c:330:10)
+#8  proc_reg_write (fs/proc/inode.c:342:8)
+#9  vfs_write (fs/read_write.c:687:9)
+#10 ksys_write (fs/read_write.c:741:9)
+#11 do_syscall_x64 (arch/x86/entry/syscall_64.c:61:14)
+#12 do_syscall_64 (arch/x86/entry/syscall_64.c:89:7)
+#13 entry_SYSCALL_64+0xb0/0x14d (arch/x86/entry/entry_64.S:121)
+#14 0x7f553d8c73a7
+
+######## done
+

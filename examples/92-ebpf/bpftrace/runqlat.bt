@@ -1,0 +1,26 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// runqlat.bt - run-queue (scheduler) latency: time from wakeup to running, in usecs.
+// prev_state 0 is TASK_RUNNING (preempted
+// tasks go back to the run queue: their wait counts too).
+BEGIN { printf("Tracing CPU scheduler run queue latency... Ctrl-C to end.\n"); }
+
+tracepoint:sched:sched_wakeup,
+tracepoint:sched:sched_wakeup_new
+{
+	@qtime[args.pid] = nsecs;
+}
+
+tracepoint:sched:sched_switch
+{
+	if (args.prev_state == 0) {
+		@qtime[args.prev_pid] = nsecs;		// preempted: back to the queue
+	}
+	$ns = @qtime[args.next_pid];
+	if ($ns) {
+		@usecs = hist((nsecs - $ns) / 1000);
+		delete(@qtime, args.next_pid);	// only existing keys: no warning
+	}
+}
+
+END { clear(@qtime); }

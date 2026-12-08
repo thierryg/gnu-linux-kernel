@@ -1,0 +1,132 @@
+### 63-mfd: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/63-mfd KDIR=/opt/linux-kasan
+built: 63-mfd/vmfd_board.ko (351512 bytes)
+built: 63-mfd/vmfd_core.ko (475408 bytes)
+built: 63-mfd/vmfd_extcon.ko (369696 bytes)
+built: 63-mfd/vmfd_gpio.ko (391688 bytes)
+built: 63-mfd/vmfd_hwmon.ko (383624 bytes)
+built: 63-mfd/vmfd_led.ko (369960 bytes)
+
+### 63-mfd: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 63-mfd/test.sh
+### mfd: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load the cell drivers, the core, then the board ========
+$ insmod ./63-mfd/vmfd_gpio.ko
+$ insmod ./63-mfd/vmfd_led.ko
+$ insmod ./63-mfd/vmfd_hwmon.ko
+$ insmod ./63-mfd/vmfd_extcon.ko
+$ insmod ./63-mfd/vmfd_core.ko
+$ modinfo -F alias ./63-mfd/vmfd_gpio.ko
+platform:vmfd-gpio
+$ insmod ./63-mfd/vmfd_board.ko
+$ ls -d /sys/bus/platform/devices/vmfd/vmfd-*
+/sys/bus/platform/devices/vmfd/vmfd-extcon.4.auto
+/sys/bus/platform/devices/vmfd/vmfd-gpio.1.auto
+/sys/bus/platform/devices/vmfd/vmfd-hwmon.3.auto
+/sys/bus/platform/devices/vmfd/vmfd-led.2.auto
+$ for d in /sys/bus/platform/devices/vmfd-*; do echo ${d##*/} '->' 	$(basename $(readlink $d/driver)); done
+vmfd-extcon.4.auto -> vmfd-extcon
+vmfd-gpio.1.auto -> vmfd-gpio
+vmfd-hwmon.3.auto -> vmfd-hwmon
+vmfd-led.2.auto -> vmfd-led
+$ ls /sys/kernel/debug/regmap/
+vmfd-vmfd
+$ cat /sys/kernel/debug/regmap/vmfd-vmfd/registers
+0: 5a
+1: 00
+2: 00
+3: 05
+4: 00
+5: 1e
+6: 46
+7: 00
+8: fc
+9: 00
+
+======== GPIO cell (can_sleep chip behind the regmap) ========
+$ gpioinfo -c gpiochip0
+gpiochip0 - 4 lines:
+	line   0:	unnamed         	input
+	line   1:	unnamed         	input
+	line   2:	unnamed         	input
+	line   3:	unnamed         	input
+$ gpioget -c gpiochip0 0 1 2 3
+"0"=active "1"=inactive "2"=active "3"=inactive
+$ echo 0xa > /sys/kernel/debug/vmfd/gpio_in
+$ gpioget -c gpiochip0 0 1 2 3
+"0"=inactive "1"=active "2"=inactive "3"=active
+$ gpioset -c gpiochip0 -t 0 0=1
+$ grep -E '^[123]:' /sys/kernel/debug/regmap/vmfd-vmfd/registers
+1: 01
+2: 01
+3: 0b
+
+======== LED cell ========
+$ cat /sys/class/leds/vmfd:green:status/max_brightness /sys/class/leds/vmfd:green:status/brightness
+255
+0
+$ echo 128 > /sys/class/leds/vmfd:green:status/brightness
+$ grep '^4:' /sys/kernel/debug/regmap/vmfd-vmfd/registers
+4: 80
+check: LED register is 0x80: ok
+
+======== hwmon cell with alarm interrupt ========
+$ grep . /sys/class/hwmon/hwmon0/name /sys/class/hwmon/hwmon0/temp1_input /sys/class/hwmon/hwmon0/temp1_max /sys/class/hwmon/hwmon0/temp1_max_alarm
+/sys/class/hwmon/hwmon0/name:vmfd
+/sys/class/hwmon/hwmon0/temp1_input:30000
+/sys/class/hwmon/hwmon0/temp1_max:70000
+/sys/class/hwmon/hwmon0/temp1_max_alarm:0
+$ echo 40000 > /sys/class/hwmon/hwmon0/temp1_max
+$ echo 35 > /sys/kernel/debug/vmfd/temp
+$ cat /sys/class/hwmon/hwmon0/temp1_input /sys/class/hwmon/hwmon0/temp1_max_alarm
+35000
+0
+$ echo 45 > /sys/kernel/debug/vmfd/temp
+$ cat /sys/class/hwmon/hwmon0/temp1_input /sys/class/hwmon/hwmon0/temp1_max_alarm
+45000
+1
+check: alarm cleared on read: ok
+$ grep -E 'vmfd' /proc/interrupts
+  40:          0          1  vmfd                     0  vmfd-temp-alert
+  41:          0          0  vmfd                     1  vmfd-vbus
+
+======== extcon cell: USB cable detection ========
+$ grep . /sys/class/extcon/extcon0/name /sys/class/extcon/extcon0/state /sys/class/extcon/extcon0/cable.0/name /sys/class/extcon/extcon0/cable.0/state
+/sys/class/extcon/extcon0/name:vmfd-extcon.4.auto
+/sys/class/extcon/extcon0/state:USB=0
+/sys/class/extcon/extcon0/cable.0/name:USB
+/sys/class/extcon/extcon0/cable.0/state:0
+$ udevadm monitor --kernel --property --subsystem-match=extcon &
+$ echo 1 > /sys/kernel/debug/vmfd/vbus
+$ cat /sys/class/extcon/extcon0/state /sys/class/extcon/extcon0/cable.0/state
+USB=1
+1
+check: USB attached: ok
+$ echo 0 > /sys/kernel/debug/vmfd/vbus
+$ cat /sys/class/extcon/extcon0/state
+USB=0
+$ grep -E '^(KERNEL|ACTION|STATE|NAME)' /tmp/extcon.txt
+KERNEL - the kernel uevent
+KERNEL[6.587039] change   /devices/platform/vmfd/vmfd-extcon.4.auto/extcon/extcon0 (extcon)
+ACTION=change
+NAME=vmfd-extcon.4.auto
+STATE=USB=1
+KERNEL[6.632510] change   /devices/platform/vmfd/vmfd-extcon.4.auto/extcon/extcon0 (extcon)
+ACTION=change
+NAME=vmfd-extcon.4.auto
+STATE=USB=0
+
+======== unload: board (removes the core and its cells), then the drivers ========
+$ rmmod vmfd_board
+check: cells removed: ok
+$ rmmod vmfd_core
+$ rmmod vmfd_extcon
+$ rmmod vmfd_hwmon
+$ rmmod vmfd_led
+$ rmmod vmfd_gpio
+
+======== kernel log (dmesg | grep -E 'vmfd') ========
+[    5.055895] vmfd_gpio: loading out-of-tree module taints kernel.
+[    5.298089] vmfd vmfd: chip 0x5a, 4 cells
+SDK-RESULT: PASS mfd

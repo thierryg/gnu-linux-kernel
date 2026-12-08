@@ -1,0 +1,143 @@
+### 45-usb-userspace: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/45-usb-userspace KDIR=/opt/linux
+
+### 45-usb-userspace: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 45-usb-userspace/test.sh
+### sdkuusb: test on 7.3.8, 2 CPU(s)
+
+======== backing file: MBR with one partition, a label in the boot code area ========
+$ dd if=/dev/zero of=/tmp/disk.img bs=1M count=16 status=none
+$ echo 'start=2048, type=83' | sfdisk -q /tmp/disk.img
+$ printf 'SDK-USB-DISK-v1.' | dd of=/tmp/disk.img conv=notrunc status=none
+$ sfdisk -l /tmp/disk.img | grep -E 'Disk /tmp|disk.img1'
+Disk /tmp/disk.img: 16 MiB, 16777216 bytes, 32768 sectors
+/tmp/disk.img1       2048 32767   30720  15M 83 Linux
+
+======== gadget: mass_storage function ========
+$ usb_bench_start
+$ modprobe usb-storage
+$ gadget_create disk 0x1209 0x0007 "SDK mass storage"
+$ gadget_function disk mass_storage.0
+$ echo /tmp/disk.img > /sys/kernel/config/usb_gadget/disk/functions/mass_storage.0/lun.0/file
+$ echo 1 > /sys/kernel/config/usb_gadget/disk/functions/mass_storage.0/lun.0/removable
+$ echo 'SDK     USB disk        0001' > /sys/kernel/config/usb_gadget/disk/functions/mass_storage.0/lun.0/inquiry_string
+$ gadget_link disk mass_storage.0
+$ gadget_bind disk
+check: device enumerated: ok
+$ echo block device: sda
+block device: sda
+check: SCSI disk attached: ok
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    1209:0007  480 Mb/s  SDK mass storage           pm=on/active
+  1-1:1.0      class 08/06/50  ep_02 ep_81  driver=usb-storage
+usb1   1d6b:0002  480 Mb/s  Dummy host controller      pm=auto/active
+
+======== host: the kernel path (usb-storage -> SCSI -> sd -> block) ========
+$ cat /sys/block/sda/device/vendor /sys/block/sda/device/model /sys/block/sda/size
+SDK     
+USB disk        
+32768
+$ cat /proc/partitions | grep -E 'major|sda'
+major minor  #blocks  name
+   8        0      16384 sda
+   8        1      15360 sda1
+$ dd if=/dev/urandom of=/tmp/pattern bs=4k count=64 status=none
+$ dd if=/tmp/pattern of=/dev/sda1 bs=4k oflag=direct status=none
+$ dd if=/dev/sda1 of=/tmp/back bs=4k count=64 iflag=direct status=none
+check: data written through USB reads back: ok
+$ sync; dd if=/tmp/disk.img bs=512 skip=2048 count=512 status=none | cmp - /tmp/pattern && echo backing file holds the data
+backing file holds the data
+
+======== user space: enumerate with usbdevfs ========
+$ ./45-usb-userspace/user/sdkuusb_list
+/dev/bus/usb/001/001: 1d6b:0002 USB 2.00, high speed, "Linux 7.3.8 dummy_hcd" "Dummy host controller"
+    interface 0 alt 0: class 09/00/00
+      endpoint 0x81 int  maxpacket 4
+/dev/bus/usb/001/002: 1209:0007 USB 2.00, high speed, "Linux SDK" "SDK mass storage"
+    interface 0 alt 0: class 08/06/50
+      endpoint 0x81 bulk maxpacket 512
+      endpoint 0x02 bulk maxpacket 512
+
+======== user space: a Bulk-Only Transport driver (detach usb-storage, SCSI by hand) ========
+$ ./45-usb-userspace/user/sdkuusb_bot 1209:0007
+/dev/bus/usb/001/002: interface 0, bulk IN 0x81 OUT 0x02, capabilities 0x1ff
+kernel driver on interface 0: usb-storage -> detaching it
+interface 0 claimed by user space
+TEST UNIT READY:
+  CBW tag 1 op 0x00 -> 0 data bytes, CSW status 0 residue 0
+INQUIRY:
+  CBW tag 2 op 0x12 -> 36 data bytes, CSW status 0 residue 0
+  vendor "SDK     " product "USB disk        " revision "0001"
+READ CAPACITY(10):
+  CBW tag 3 op 0x25 -> 8 data bytes, CSW status 0 residue 0
+  last LBA 32767, block size 512: 16384 KiB
+READ(10) LBA 0, 1 block (asynchronous URB):
+  async URB reaped: context 0x5d4, status 0, 512 bytes
+  CBW tag 4 op 0x28 -> 512 data bytes, CSW status 0 residue 0
+  bytes 0-15: SDK-USB-DISK-v1.  signature at 510: 55 aa
+interface 0 released, kernel driver reattached
+$ grep -E '55534243|55534253' /tmp/usbmon.txt | head -6 | cut -d' ' -f3-
+S Bo:1:002:2 -115 31 = 55534243 4d010000 00000000 00000a35 00000000 00000000 00000000 000000
+C Bi:1:002:1 0 13 = 55534253 4d010000 00000000 00
+S Bo:1:002:2 -115 31 = 55534243 01000000 00000000 00000600 00000000 00000000 00000000 000000
+C Bi:1:002:1 0 13 = 55534253 01000000 00000000 00
+S Bo:1:002:2 -115 31 = 55534243 02000000 24000000 80000612 00000024 00000000 00000000 000000
+C Bi:1:002:1 0 13 = 55534253 02000000 00000000 00
+$ echo block device after reattach: sda
+block device after reattach: sda
+check: usb-storage rebound: ok
+
+======== the same with libusb-1.0 (auto-detach of the kernel driver) ========
+$ ./45-usb-userspace/user/sdkuusb_libusb 1209:0007
+bus 1 device 2: 1209:0007
+bus 1 device 1: 1d6b:0002
+kernel driver active on interface 0: 1
+INQUIRY: vendor "SDK     " product "USB disk        "
+CSW: signature USBS tag 7 status 0
+check: usb-storage rebound after libusb: ok
+
+======== teardown ========
+$ gadget_remove disk
+$ rmmod_retry usb-storage
+
+======== kernel log (dmesg | grep -E 'usb-storage|scsi|sd [0-9]|sd[a-z]|Mass Storage|usb 1-1') ========
+[   10.465397] usbcore: registered new interface driver usb-storage
+[   11.257970] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[   11.402002] usb-storage 1-1:1.0: USB Mass Storage device detected
+[   11.408977] scsi host2: usb-storage 1-1:1.0
+[   12.472906] scsi 2:0:0:0: Direct-Access     SDK      USB disk         0001 PQ: 0 ANSI: 2
+[   12.478393] sd 2:0:0:0: Attached scsi generic sg1 type 0
+[   12.481769] sd 2:0:0:0: Power-on or device reset occurred
+[   12.491405] sd 2:0:0:0: [sda] 32768 512-byte logical blocks: (16.8 MB/16.0 MiB)
+[   12.493146] sd 2:0:0:0: [sda] Write Protect is off
+[   12.493155] sd 2:0:0:0: [sda] Mode Sense: 0f 00 00 00
+[   12.494161] sd 2:0:0:0: [sda] Write cache: enabled, read cache: enabled, doesn't support DPO or FUA
+[   12.522619]  sda: sda1
+[   12.523886] sd 2:0:0:0: [sda] Attached SCSI removable disk
+[   14.640707] sd 2:0:0:0: [sda] Synchronizing SCSI cache
+[   14.701895] usb-storage 1-1:1.0: USB Mass Storage device detected
+[   14.704308] scsi host2: usb-storage 1-1:1.0
+[   15.740567] scsi 2:0:0:0: Direct-Access     SDK      USB disk         0001 PQ: 0 ANSI: 2
+[   15.760095] sd 2:0:0:0: Attached scsi generic sg1 type 0
+[   15.767867] sd 2:0:0:0: [sda] 32768 512-byte logical blocks: (16.8 MB/16.0 MiB)
+[   15.785989] sd 2:0:0:0: [sda] Write Protect is off
+[   15.785999] sd 2:0:0:0: [sda] Mode Sense: 0f 00 00 00
+[   15.790626] sd 2:0:0:0: [sda] Write cache: enabled, read cache: enabled, doesn't support DPO or FUA
+[   15.851238]  sda: sda1
+[   15.852967] sd 2:0:0:0: [sda] Attached SCSI removable disk
+[   16.277794] device offline error, dev sda, sector 32760 op 0x0:(READ) flags 0x880700 phys_seg 1 prio class 2
+[   16.278114] device offline error, dev sda, sector 32760 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+[   16.278152] Buffer I/O error on dev sda1, logical block 3839, async page read
+[   16.337687] usb-storage 1-1:1.0: USB Mass Storage device detected
+[   16.340249] scsi host2: usb-storage 1-1:1.0
+[   17.401925] scsi 2:0:0:0: Direct-Access     SDK      USB disk         0001 PQ: 0 ANSI: 2
+[   17.412702] sd 2:0:0:0: Attached scsi generic sg1 type 0
+[   17.425383] sd 2:0:0:0: [sda] 32768 512-byte logical blocks: (16.8 MB/16.0 MiB)
+[   17.564381] usbcore: deregistering interface driver usb-storage
+[   18.176216] usb 1-1: USB disconnect, device number 2
+[   18.183433] sd 2:0:0:0: [sda] Write Protect is off
+[   18.183442] sd 2:0:0:0: [sda] Mode Sense: 00 00 00 00
+[   18.183464] sd 2:0:0:0: [sda] Asking for cache data failed
+[   18.183467] sd 2:0:0:0: [sda] Assuming drive cache: write through
+[   18.193364] sd 2:0:0:0: [sda] Attached SCSI removable disk
+SDK-RESULT: PASS sdkuusb

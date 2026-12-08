@@ -1,0 +1,14 @@
+#!/usr/bin/stap
+# SPDX-License-Identifier: BSD-3-Clause
+# syscalls.stp - count system calls per process name for 2 seconds.
+global calls
+
+probe syscall_any {		# tapset alias on the raw_syscalls tracepoint
+	calls[execname(), name] <<< 1	# name: set by the alias
+}
+
+probe timer.s(2) {
+	foreach ([name, sc] in calls- limit 8)	# '-': descending by count
+		printf("%-16s %-14s %6d\n", name, sc, @count(calls[name, sc]))
+	exit()
+}

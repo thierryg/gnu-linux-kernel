@@ -1,0 +1,102 @@
+### 42-usb-serial: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/42-usb-serial KDIR=/opt/linux
+built: 42-usb-serial/sdkserial.ko (470560 bytes)
+
+### 42-usb-serial: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 42-usb-serial/test.sh
+### sdkserial: test on 7.3.8, 2 CPU(s)
+
+======== bench: gadget serial function + the host driver ========
+$ usb_bench_start
+$ gadget_create ser 0x1209 0x0002 "SDK serial adapter"
+$ gadget_function ser gser.0
+$ cat /sys/kernel/config/usb_gadget/ser/functions/gser.0/port_num
+0
+$ gadget_link ser gser.0
+$ modprobe usbserial
+$ insmod ./42-usb-serial/sdkserial.ko dyndbg=+p
+$ gadget_bind ser
+check: device enumerated: ok
+check: ttyUSB0 created: ok
+check: ttyGS0 present: ok
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    1209:0002  480 Mb/s  SDK serial adapter         pm=on/active
+  1-1:1.0      class ff/00/00  ep_02 ep_81  driver=sdkserial
+usb1   1d6b:0002  480 Mb/s  Dummy host controller      pm=auto/active
+$ ls /sys/bus/usb-serial/drivers/ /sys/bus/usb-serial/devices/
+/sys/bus/usb-serial/devices/:
+ttyUSB0
+
+/sys/bus/usb-serial/drivers/:
+generic
+sdkserial
+$ cat /proc/tty/driver/usbserial
+usbserinfo:1.0 driver:2.0
+0: module:sdkserial name:"SDK USB serial adapter" vendor:1209 product:0002 num_ports:1 port:0 path:usb-dummy_hcd.0-1
+
+======== termios: default line settings and a change (stty) ========
+$ stty -F /dev/ttyUSB0 -a | head -1
+speed 115200 baud; rows 0; columns 0; line = 0;
+$ stty -F /dev/ttyUSB0 9600 cs7 parenb cstopb
+stty: /dev/ttyUSB0: unable to perform all requested operations
+[exit status 1, as expected]
+$ stty -F /dev/ttyUSB0 | head -1
+speed 9600 baud; line = 0;
+$ stty -F /dev/ttyUSB0 -a | grep -o 'cs[5-8]'
+cs8
+check: cs7 refused by the driver (8 data bits only): ok
+
+======== data: both directions through the gadget (raw mode on both ttys) ========
+$ ./42-usb-serial/user/sdkserial_xfer /dev/ttyUSB0 /dev/ttyGS0 100000
+A->B: 100000 bytes ok
+B->A: 100000 bytes ok
+modem lines after open: DTR=1 RTS=1 CTS=1 DSR=1 CD=1
+modem lines after TIOCMBIC DTR: DTR=0 RTS=1 CTS=1 DSR=1 CD=1
+$ cat /sys/bus/usb-serial/devices/ttyUSB0/sdkserial_stats
+baud 115200 dtr 0 rts 0 rx_bytes 100000 rx_urbs 196 tx_bytes 100000
+$ echo 'hello from the host' > /tmp/msg; stty -F /dev/ttyGS0 raw -echo; (timeout 2 head -1 /dev/ttyGS0 > /tmp/rx &); sleep 0.3; cat /tmp/msg > /dev/ttyUSB0; sleep 0.5; cat /tmp/rx
+hello from the host
+
+======== unplug while the tty is open ========
+$ gadget_unbind ser
+check: ttyUSB0 removed: ok
+$ echo x >&4
+42-usb-serial/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+$ gadget_remove ser
+$ rmmod sdkserial usbserial
+
+======== kernel log (dmesg | grep -E 'sdkserial|ttyUSB|usbserial|ttyGS') ========
+[   11.206482] usbcore: registered new interface driver usbserial_generic
+[   11.207639] usbserial: USB Serial support registered for generic
+[   11.301245] sdkserial: loading out-of-tree module taints kernel.
+[   11.323627] usbcore: registered new interface driver sdkserial
+[   11.323914] usbserial: USB Serial support registered for SDK USB serial adapter
+[   11.775182] sdkserial 1-1:1.0: SDK USB serial adapter converter detected
+[   11.775221] sdkserial 1-1:1.0: SDK serial adapter, 1 port(s), bulk in 512 bytes
+[   11.782357] usb 1-1: SDK USB serial adapter converter now attached to ttyUSB0
+[   12.679598] sdkserial ttyUSB0: open
+[   12.682988] sdkserial ttyUSB0: close
+[   12.712084] sdkserial ttyUSB0: open
+[   12.712285] sdkserial ttyUSB0: line: 9600 baud, even parity, 2 stop bit(s), crtscts off
+[   12.717746] sdkserial ttyUSB0: close
+[   12.746407] sdkserial ttyUSB0: open
+[   12.746855] sdkserial ttyUSB0: close
+[   12.776260] sdkserial ttyUSB0: open
+[   12.776666] sdkserial ttyUSB0: close
+[   12.844330] sdkserial ttyUSB0: open
+[   12.844708] sdkserial ttyUSB0: close
+[   12.878343] sdkserial ttyUSB0: open
+[   12.878538] sdkserial ttyUSB0: line: 115200 baud, no parity, 2 stop bit(s), crtscts off
+[   12.926450] sdkserial ttyUSB0: close
+[   13.328381] sdkserial ttyUSB0: open
+[   13.358212] sdkserial ttyUSB0: close
+[   13.901488] sdkserial ttyUSB0: open
+[   13.912152] sdkserial ttyUSB0: close
+[   13.915502] sdkserial ttyUSB0: SDK USB serial adapter converter now disconnected from ttyUSB0
+[   13.923021] sdkserial 1-1:1.0: device disconnected
+[   14.469740] usbcore: deregistering interface driver sdkserial
+[   14.470300] usbserial: USB Serial deregistering driver SDK USB serial adapter
+[   14.593502] usbcore: deregistering interface driver usbserial_generic
+[   14.593619] usbserial: USB Serial deregistering driver generic
+SDK-RESULT: PASS sdkserial

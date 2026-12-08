@@ -1,0 +1,1259 @@
+=== toolchains
+gcc (Debian 14.2.0-19) 14.2.0
+g++ (Debian 14.2.0-19) 14.2.0
+go version go1.24.4 linux/amd64
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo 1.85.1 (d73d2caf9 2024-12-31)
+Python 3.13.5
+scapy 2.6.1 pyroute2 0.7.7
+=== build (make): every compiler warning would appear below
+gcc -O2 -g -Wall -Wextra 01-tcp-echo/c/tcp_echo.c
+gcc -O2 -g -Wall -Wextra 02-concurrent/c/epoll_echo.c
+gcc -O2 -g -Wall -Wextra 03-udp/c/udp.c
+gcc -O2 -g -Wall -Wextra 03-udp/c/udp_batch.c
+gcc -O2 -g -Wall -Wextra 04-unix/c/unixsock.c
+gcc -O2 -g -Wall -Wextra 05-sockopt/c/tcpinfo.c
+gcc -O2 -g -Wall -Wextra 05-sockopt/c/reuseport.c
+gcc -O2 -g -Wall -Wextra 06-raw/c/ping.c
+gcc -O2 -g -Wall -Wextra 06-raw/c/sniff.c
+gcc -O2 -g -Wall -Wextra 07-netlink/c/nl_route.c
+gcc -O2 -g -Wall -Wextra 08-zerocopy/c/zc.c
+gcc -O2 -g -Wall -Wextra 10-pitfalls/c/pitfalls.c
+g++ -O2 -g -Wall -Wextra -std=c++20 01-tcp-echo/cpp/tcp_echo.cpp
+g++ -O2 -g -Wall -Wextra -std=c++20 05-sockopt/cpp/tcpinfo.cpp
+g++ -O2 -g -Wall -Wextra -std=c++20 10-pitfalls/cpp/sigpipe.cpp
+go build -o bin/go/tcp_echo ./01-tcp-echo/go
+go build -o bin/go/echo_server ./02-concurrent/go
+go build -o bin/go/udp ./03-udp/go
+go build -o bin/go/unixsock ./04-unix/go
+go build -o bin/go/tcpinfo ./05-sockopt/go
+go build -o bin/go/reuseport ./05-sockopt/go-reuseport
+go build -o bin/go/raw ./06-raw/go
+go build -o bin/go/nlroute ./07-netlink/go
+go build -o bin/go/gocopy ./08-zerocopy/go
+go build -o bin/go/sigpipe ./10-pitfalls/go
+   Compiling netprog v0.1.0 (/work/examples/95-netprog)
+    Finished `release` profile [optimized] target(s) in 3.25s
+   Compiling libc v0.2.191
+   Compiling pin-project-lite v0.2.19
+   Compiling bytes v1.12.2
+   Compiling mio v1.2.5
+   Compiling socket2 v0.6.5
+   Compiling tokio v1.47.1
+   Compiling tokio_echo v0.1.0 (/work/examples/95-netprog/02-concurrent/rust-tokio)
+    Finished `release` profile [optimized] target(s) in 20.88s
+python: 13 files compiled
+=== binaries
+./c/epoll_echo ./c/mnl_route ./c/nl_route ./c/ping ./c/pitfalls ./c/reuseport ./c/sniff ./c/tcp_echo ./c/tcpinfo ./c/udp ./c/udp_batch ./c/unixsock ./c/uring_echo ./c/zc ./cpp/asio_echo ./cpp/libnl_route ./cpp/sigpipe ./cpp/tcp_echo ./cpp/tcpinfo ./cpp/udp ./go/echo_server ./go/gocopy ./go/nlroute ./go/raw ./go/reuseport ./go/sigpipe ./go/tcp_echo ./go/tcpinfo ./go/udp ./go/unixsock ./loadgen ./rust/epoll_echo ./rust/filesend ./rust/nlroute ./rust/raw ./rust/sigpipe ./rust/tcp_echo ./rust/tcpinfo ./rust/thread_echo ./rust/tokio_echo ./rust/udp ./rust/unixsock 
+
+==================================================================
+=== t01-echo.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### servers in namespace srv (10.0.0.1, fd00::1)
+[srv] $ /work/examples/95-netprog/bin/c/tcp_echo server 7001
+  (background, log c)
+[srv] $ /work/examples/95-netprog/bin/cpp/tcp_echo server 7002
+  (background, log cpp)
+[srv] $ /work/examples/95-netprog/bin/go/tcp_echo server 7003
+  (background, log go)
+[srv] $ /work/examples/95-netprog/bin/rust/tcp_echo server 7004 2
+  (background, log rust)
+[srv] $ /usr/bin/python3 /work/examples/95-netprog/01-tcp-echo/python/tcp_echo.py server 7005
+  (background, log py)
+[srv] $ ss -ltn
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 0      4096               *:7001            *:*   
+LISTEN 0      4096               *:7002            *:*   
+LISTEN 0      4096               *:7003            *:*   
+LISTEN 0      128                *:7004            *:*   
+LISTEN 0      4096               *:7005            *:*   
+
+### clients in namespace cli
+[cli] $ /work/examples/95-netprog/bin/c/tcp_echo client 10.0.0.1 7002 'from C to C++'
+c client: 10.0.0.2:59936 -> 10.0.0.1:7002
+c client: echo "from C to C++" (13 bytes)
+[cli] $ /work/examples/95-netprog/bin/cpp/tcp_echo client 10.0.0.1 7003 'from C++ to Go'
+cpp client: connected to 10.0.0.1:7003
+cpp client: echo "from C++ to Go" (14 bytes)
+[cli] $ /work/examples/95-netprog/bin/go/tcp_echo client 10.0.0.1 7004 'from Go to Rust'
+go client: 10.0.0.2:32860 -> 10.0.0.1:7004
+go client: echo "from Go to Rust" (15 bytes)
+[cli] $ /work/examples/95-netprog/bin/rust/tcp_echo client 10.0.0.1 7005 'from Rust to Python'
+rust client: 10.0.0.2:57264 -> 10.0.0.1:7005
+rust client: echo "from Rust to Python" (19 bytes)
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/01-tcp-echo/python/tcp_echo.py client 10.0.0.1 7001 'from Python to C'
+py client: ('10.0.0.2', 59506) -> ('10.0.0.1', 7001)
+py client: echo 'from Python to C' (16 bytes)
+[cli] $ /work/examples/95-netprog/bin/c/tcp_echo client fd00::1 7004 'IPv6 from C to Rust'
+c client: [fd00::2]:54594 -> [fd00::1]:7004
+c client: echo "IPv6 from C to Rust" (19 bytes)
+[cli] $ /work/examples/95-netprog/bin/go/tcp_echo client fd00::1 7001 'IPv6 from Go to C'
+go client: [fd00::2]:35902 -> [fd00::1]:7001
+go client: echo "IPv6 from Go to C" (17 bytes)
+[cli] $ /work/examples/95-netprog/bin/c/tcp_echo client 10.0.0.1 7999 'nobody listens here'
+connect 10.0.0.1:7999: Connection refused
+[exit status 1]
+
+### graceful shutdown: SIGTERM (the Rust server stopped by itself after 2 clients)
+--- log of c:
+c server: listening on [::]:7001
+c server: connection from [::ffff:10.0.0.2]:59506 (IPv4-mapped)
+c server: connection from [fd00::2]:35902
+c server: signal received, exiting after 2 connection(s)
+--- log of cpp:
+cpp server: listening on [::]:7002
+cpp server: connection from [::ffff:10.0.0.2]:59936
+cpp server: signal received, exiting after 1 connection(s)
+--- log of go:
+go server: listening on [::]:7003
+go server: connection from 10.0.0.2:41600
+go server: signal received, exiting after 1 connection(s)
+--- log of py:
+py server: listening on [::]:7005
+py server: connection from [::ffff:10.0.0.2]:57264 (IPv4-mapped)
+py server: signal received, exiting after 1 connection(s)
+--- log of rust:
+rust server: listening on [::]:7004
+rust server: connection from [::ffff:10.0.0.2]:32860 (IPv4-mapped)
+rust server: connection from [fd00::2]:54594
+rust server: done after 2 connection(s)
+
+==================================================================
+=== t02-concurrent.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### 1. epoll: level-triggered vs edge-triggered, 16-byte reads, a 1000-byte message
+[srv] $ /work/examples/95-netprog/bin/c/epoll_echo -b 16 7100
+  (background, log eplt)
+c client: 10.0.0.2:53034 -> 10.0.0.1:7100
+c client: echo "x..." (1000 bytes)
+--- log of eplt:
+c epoll server (level-triggered, 16-byte reads) on port 7100
+stats: accepts=1 epoll_wait=66 events=65 reads=64 eagain=0
+[srv] $ /work/examples/95-netprog/bin/c/epoll_echo -e -b 16 7100
+  (background, log epet)
+c client: 10.0.0.2:53050 -> 10.0.0.1:7100
+c client: echo "x..." (1000 bytes)
+--- log of epet:
+c epoll server (edge-triggered, 16-byte reads) on port 7100
+stats: accepts=1 epoll_wait=3 events=2 reads=64 eagain=0
+
+### 2. the concurrent servers, 4 connections x 1 s each
+c-epoll-et        25248 req/s  p50   134 us  p90   240 us  p99   746 us  p99.9   3473 us  max   4081 us  errors 0
+c-io_uring        26771 req/s  p50   140 us  p90   192 us  p99   272 us  p99.9   1133 us  max   4205 us  errors 0
+cpp-asio          25283 req/s  p50   150 us  p90   207 us  p99   382 us  p99.9   1052 us  max   3367 us  errors 0
+go                23924 req/s  p50   119 us  p90   319 us  p99   761 us  p99.9   1662 us  max   3996 us  errors 0
+rust-threads      23737 req/s  p50   156 us  p90   228 us  p99   385 us  p99.9   2966 us  max  10085 us  errors 0
+rust-epoll        28831 req/s  p50   120 us  p90   204 us  p99   262 us  p99.9    442 us  max   1475 us  errors 0
+rust-tokio        25993 req/s  p50   141 us  p90   240 us  p99   347 us  p99.9   1460 us  max   8521 us  errors 0
+py-selectors      27537 req/s  p50   127 us  p90   242 us  p99   314 us  p99.9    940 us  max   1478 us  errors 0
+py-asyncio        15868 req/s  p50   233 us  p90   366 us  p99   817 us  p99.9   1430 us  max   1638 us  errors 0
+
+### 3. strace -f: one client, seen from each runtime
+
+#### c-epoll
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/c/epoll_echo -e 7300
+247   listen(6, 4096)                   = 0
+247   epoll_create1(EPOLL_CLOEXEC)      = 7
+247   epoll_ctl(7, EPOLL_CTL_ADD, 6, {events=EPOLLIN, data=0}) = 0
+247   write(1, "c epoll server (edge-triggered, "..., 63) = 63
+247   epoll_wait(7, [{events=EPOLLIN, data=0}], 64, -1) = 1
+247   accept4(6, NULL, NULL, SOCK_CLOEXEC|SOCK_NONBLOCK) = 8
+247   epoll_ctl(7, EPOLL_CTL_ADD, 8, {events=EPOLLIN|EPOLLRDHUP|EPOLLET, data=0x562c787ef2b0}) = 0
+247   accept4(6, NULL, NULL, SOCK_CLOEXEC|SOCK_NONBLOCK) = -1 EAGAIN (Resource temporarily unavailable)
+247   epoll_wait(7, [{events=EPOLLIN|EPOLLRDHUP, data=0x562c787ef2b0}], 64, -1) = 1
+247   read(8, "hello c-epoll", 65536)   = 13
+247   sendto(8, "hello c-epoll", 13, MSG_NOSIGNAL, NULL, 0) = 13
+247   read(8, "", 65536)                = 0
+247   close(8)                          = 0
+247   epoll_wait(7, 0x7ffd8fffb880, 64, -1) = -1 EINTR (Interrupted system call)
+247   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=252, si_uid=0} ---
+247   write(1, "stats: accepts=1 epoll_wait=3 ev"..., 56) = 56
+
+#### c-io_uring
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/c/uring_echo 7301
+263   listen(6, 4096)                   = 0
+263   write(1, "c io_uring server on port 7301\n", 31) = 31
+263   io_uring_enter(7, 1, 1, IORING_ENTER_GETEVENTS, NULL, 8) = 1
+263   io_uring_enter(7, 1, 1, IORING_ENTER_GETEVENTS, NULL, 8) = 1
+263   io_uring_enter(7, 1, 1, IORING_ENTER_GETEVENTS, NULL, 8) = 1
+263   io_uring_enter(7, 1, 1, IORING_ENTER_GETEVENTS, NULL, 8) = 1
+263   close(8)                          = 0
+263   io_uring_enter(7, 0, 1, IORING_ENTER_GETEVENTS, NULL, 8) = -1 EINTR (Interrupted system call)
+263   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=266, si_uid=0} ---
+263   close(7)                          = 0
+263   write(1, "stats: io_uring_enter=5 cqes=4 ("..., 47) = 47
+
+#### cpp-asio
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/cpp/asio_echo 7302
+277   listen(9, 4096)                   = 0
+277   epoll_ctl(7, EPOLL_CTL_ADD, 10, {events=EPOLLIN|EPOLLPRI|EPOLLERR|EPOLLHUP|EPOLLET, data=0x55f26aaf18a0}) = 0
+277   write(1, "cpp asio server on port 7302, 1 "..., 42) = 42
+277   epoll_wait(7, [{events=EPOLLIN, data=0x55f26aaf14d0}], 128, 0) = 1
+277   accept(9, NULL, NULL)             = -1 EAGAIN (Resource temporarily unavailable)
+277   epoll_wait(7, [{events=EPOLLIN, data=0x55f26aaf1540}], 128, -1) = 1
+277   accept(9, NULL, NULL)             = 12
+277   epoll_ctl(7, EPOLL_CTL_ADD, 12, {events=EPOLLIN|EPOLLPRI|EPOLLERR|EPOLLHUP|EPOLLET, data=0x55f26aaf3090}) = 0
+277   recvfrom(12, "hello cpp-asio", 65536, 0, NULL, NULL) = 14
+277   accept(9, NULL, NULL)             = -1 EAGAIN (Resource temporarily unavailable)
+277   epoll_wait(7, [{events=EPOLLIN, data=0x55f26aaf3090}], 128, 0) = 1
+277   sendto(12, "hello cpp-asio", 14, MSG_NOSIGNAL, NULL, 0) = 14
+277   epoll_wait(7, [], 128, 0)         = 0
+277   recvfrom(12, "", 65536, 0, NULL, NULL) = 0
+277   epoll_wait(7, [], 128, 0)         = 0
+277   epoll_ctl(7, EPOLL_CTL_DEL, 12, 0x7fff3dd0fd10) = 0
+277   close(12)                         = 0
+277   epoll_wait(7, 0x7fff3dd0fa40, 128, -1) = -1 EINTR (Interrupted system call)
+277   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=283, si_uid=0} ---
+277   write(11, "\17\0\0\0", 4)         = 4
+277   epoll_wait(7, [{events=EPOLLIN, data=0x55f26aaf18a0}], 128, -1) = 1
+277   read(10, "\17\0\0\0", 4)          = 4
+277   read(10, 0x7fff3dd0ff5c, 4)       = -1 EAGAIN (Resource temporarily unavailable)
+277   epoll_wait(7, [], 128, 0)         = 0
+277   epoll_ctl(7, EPOLL_CTL_DEL, 10, 0x7fff3dd10114) = 0
+277   close(10)                         = 0
+277   close(11)                         = 0
+277   close(9)                          = 0
+
+#### go
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/go/echo_server 7303
+294   listen(6, 4096)                   = 0
+294   epoll_ctl(8, EPOLL_CTL_ADD, 6, {events=EPOLLIN|EPOLLOUT|EPOLLRDHUP|EPOLLET, data=0x7f0cca099eb00002}) = 0
+294   write(1, "go server on [::]:7303, GOMAXPRO"..., 37) = 37
+296   epoll_pwait(8, [], 128, 0, NULL, 0) = 0
+297   accept4(6, 0xc00004fbd4, [112], SOCK_CLOEXEC|SOCK_NONBLOCK) = -1 EAGAIN (Resource temporarily unavailable)
+297   epoll_pwait(8,  <unfinished ...>
+299   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f0cc884a990, parent_tid=0x7f0cc884a990, exit_signal=0, stack=0x7f0cc804a000, stack_size=0x7fff40, tls=0x7f0cc884a6c0} <unfinished ...>
+297   <... epoll_pwait resumed>[], 128, 0, NULL, 0) = 0
+297   epoll_pwait(8,  <unfinished ...>
+299   <... clone3 resumed> => {parent_tid=[302]}, 88) = 302
+297   <... epoll_pwait resumed>[{events=EPOLLIN, data=0x7f0cca099eb00002}], 128, -1, NULL, 0) = 1
+297   accept4(6, {sa_family=AF_INET6, sin6_port=htons(56888), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:10.0.0.2", &sin6_addr), sin6_scope_id=0}, [112 => 28], SOCK_CLOEXEC|SOCK_NONBLOCK) = 7
+297   epoll_ctl(8, EPOLL_CTL_ADD, 7, {events=EPOLLIN|EPOLLOUT|EPOLLRDHUP|EPOLLET, data=0x7f0cca099d980001}) = 0
+297   accept4(6, 0xc00004fbd4, [112], SOCK_CLOEXEC|SOCK_NONBLOCK) = -1 EAGAIN (Resource temporarily unavailable)
+297   epoll_pwait(8, [{events=EPOLLIN|EPOLLOUT|EPOLLRDHUP, data=0x7f0cca099d980001}], 128, 0, NULL, 0) = 1
+302   read(7,  <unfinished ...>
+297   epoll_pwait(8,  <unfinished ...>
+302   <... read resumed>"hello go", 65536) = 8
+302   write(7, "hello go", 8)           = 8
+302   read(7, "", 65536)                = 0
+302   epoll_ctl(8, EPOLL_CTL_DEL, 7, 0xc000037e2c) = 0
+302   close(7)                          = 0
+294   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=305, si_uid=0} ---
+302   write(1, "go server: 1 connections served\n", 32) = 32
+297   <... epoll_pwait resumed> <unfinished ...>) = ?
+(10 SIGURG lines removed)
+
+#### rust-threads
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/rust/thread_echo 7304
+316   listen(6, 128)                    = 0
+316   write(1, "rust thread server on [::]:7304\n", 32) = 32
+316   accept4(6, {sa_family=AF_INET6, sin6_port=htons(38252), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:10.0.0.2", &sin6_addr), sin6_scope_id=0}, [128 => 28], SOCK_CLOEXEC) = 7
+316   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f25da6a0990, parent_tid=0x7f25da6a0990, exit_signal=0, stack=0x7f25da680000, stack_size=0x1ff00, tls=0x7f25da6a06c0} => {parent_tid=[321]}, 88) = 321
+316   accept4(6,  <unfinished ...>
+321   recvfrom(7, "hello rust-threads", 65536, 0, NULL, NULL) = 18
+321   sendto(7, "hello rust-threads", 18, MSG_NOSIGNAL, NULL, 0) = 18
+321   recvfrom(7, "", 65536, 0, NULL, NULL) = 0
+321   close(7)                          = 0
+316   <... accept4 resumed>0x7ffec8880c40, [128], SOCK_CLOEXEC) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+316   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=323, si_uid=0} ---
+316   +++ killed by SIGTERM +++
+
+#### rust-epoll
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/rust/epoll_echo 7305
+334   listen(6, 128)                    = 0
+334   epoll_create1(EPOLL_CLOEXEC)      = 7
+334   epoll_ctl(7, EPOLL_CTL_ADD, 6, {events=EPOLLIN, data=0}) = 0
+334   write(1, "rust epoll server on [::]:7305\n", 31) = 31
+334   epoll_wait(7, [{events=EPOLLIN, data=0}], 64, -1) = 1
+334   accept4(6, {sa_family=AF_INET6, sin6_port=htons(58696), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:10.0.0.2", &sin6_addr), sin6_scope_id=0}, [128 => 28], SOCK_CLOEXEC) = 8
+334   epoll_ctl(7, EPOLL_CTL_ADD, 8, {events=EPOLLIN, data=0x1}) = 0
+334   accept4(6, 0x7ffc4049c250, [128], SOCK_CLOEXEC) = -1 EAGAIN (Resource temporarily unavailable)
+334   epoll_wait(7, [{events=EPOLLIN, data=0x1}], 64, -1) = 1
+334   recvfrom(8, "hello rust-epoll", 65536, 0, NULL, NULL) = 16
+334   sendto(8, "hello rust-epoll", 16, MSG_NOSIGNAL, NULL, 0) = 16
+334   epoll_ctl(7, EPOLL_CTL_MOD, 8, {events=EPOLLIN, data=0x1}) = 0
+334   epoll_wait(7, [{events=EPOLLIN, data=0x1}], 64, -1) = 1
+334   recvfrom(8, "", 65536, 0, NULL, NULL) = 0
+334   close(8)                          = 0
+334   epoll_wait(7, 0x7ffc4049c498, 64, -1) = -1 EINTR (Interrupted system call)
+334   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=340, si_uid=0} ---
+334   +++ killed by SIGTERM +++
+
+#### rust-tokio
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /work/examples/95-netprog/bin/rust/tokio_echo 7306 2
+351   listen(9, 128)                    = 0
+351   epoll_ctl(8, EPOLL_CTL_ADD, 9, {events=EPOLLIN|EPOLLOUT|EPOLLRDHUP|EPOLLET, data=0x55e857008d80} <unfinished ...>
+354   epoll_wait(6,  <unfinished ...>
+351   <... epoll_ctl resumed>)          = 0
+351   write(1, "rust tokio server on [::]:7306\n", 31) = 31
+354   <... epoll_wait resumed>[{events=EPOLLIN, data=0x55e857008d80}], 1024, -1) = 1
+351   accept4(9, {sa_family=AF_INET6, sin6_port=htons(55058), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:10.0.0.2", &sin6_addr), sin6_scope_id=0}, [128 => 28], SOCK_CLOEXEC|SOCK_NONBLOCK) = 10
+354   epoll_wait(6,  <unfinished ...>
+351   epoll_ctl(8, EPOLL_CTL_ADD, 10, {events=EPOLLIN|EPOLLOUT|EPOLLRDHUP|EPOLLET, data=0x55e857008f00}) = 0
+354   <... epoll_wait resumed>[{events=EPOLLIN|EPOLLOUT|EPOLLRDHUP, data=0x55e857008f00}], 1024, -1) = 1
+354   epoll_wait(6,  <unfinished ...>
+351   accept4(9,  <unfinished ...>
+353   write(7, "\1\0\0\0\0\0\0\0", 8 <unfinished ...>
+351   <... accept4 resumed>0x7fff4c846df0, [128], SOCK_CLOEXEC|SOCK_NONBLOCK) = -1 EAGAIN (Resource temporarily unavailable)
+354   <... epoll_wait resumed>[{events=EPOLLIN, data=0}], 1024, -1) = 1
+353   <... write resumed>)              = 8
+354   epoll_wait(6,  <unfinished ...>
+353   recvfrom(10, "hello rust-tokio", 65536, 0, NULL, NULL) = 16
+353   sendto(10, "hello rust-tokio", 16, MSG_NOSIGNAL, NULL, 0) = 16
+353   recvfrom(10, "", 65536, 0, NULL, NULL) = 0
+353   epoll_ctl(8, EPOLL_CTL_DEL, 10, NULL) = 0
+353   close(10)                         = 0
+351   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=359, si_uid=0} ---
+354   <... epoll_wait resumed> <unfinished ...>) = ?
+354   +++ killed by SIGTERM +++
+353   +++ killed by SIGTERM +++
+351   +++ killed by SIGTERM +++
+
+#### py-selectors
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /usr/bin/python3 /work/examples/95-netprog/02-concurrent/python/selectors_echo.py 7307
+370   listen(7, 4096)                   = 0
+370   epoll_ctl(6, EPOLL_CTL_ADD, 7, {events=EPOLLIN, data=0x7fd600000007}) = 0
+370   write(1, "py selectors server (EpollSelect"..., 49) = 49
+370   epoll_wait(6, [{events=EPOLLIN, data=0x7fd600000007}], 1, -1) = 1
+370   accept4(7, {sa_family=AF_INET6, sin6_port=htons(56790), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:10.0.0.2", &sin6_addr), sin6_scope_id=0}, [28], SOCK_CLOEXEC) = 8
+370   epoll_ctl(6, EPOLL_CTL_ADD, 8, {events=EPOLLIN, data=0x8}) = 0
+370   accept4(7, 0x7ffdd1ea1040, [28], SOCK_CLOEXEC) = -1 EAGAIN (Resource temporarily unavailable)
+370   epoll_wait(6, [{events=EPOLLIN, data=0x8}], 2, -1) = 1
+370   recvfrom(8, "hello py-selectors", 65536, 0, NULL, NULL) = 18
+370   sendto(8, "hello py-selectors", 18, 0, NULL, 0) = 18
+370   epoll_wait(6, [{events=EPOLLIN, data=0x8}], 2, -1) = 1
+370   recvfrom(8, "", 65536, 0, NULL, NULL) = 0
+370   epoll_ctl(6, EPOLL_CTL_DEL, 8, 0x7ffdd1ea10b4) = 0
+370   close(8)                          = 0
+370   epoll_wait(6, 0x7fd633b24370, 1, -1) = -1 EINTR (Interrupted system call)
+370   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=379, si_uid=0} ---
+370   close(7)                          = 0
+370   close(6)                          = 0
+
+#### py-asyncio
+[srv] $ strace -f -e trace=listen,accept,accept4,epoll_create1,epoll_ctl,epoll_wait,epoll_pwait,epoll_pwait2,read,write,recvfrom,sendto,writev,clone,clone3,io_uring_enter,shutdown,close ... /usr/bin/python3 /work/examples/95-netprog/02-concurrent/python/asyncio_echo.py 7308
+390   listen(9, 4096)                   = 0
+390   epoll_ctl(6, EPOLL_CTL_ADD, 9, {events=EPOLLIN, data=0x9}) = 0
+390   listen(10, 4096)                  = 0
+390   epoll_ctl(6, EPOLL_CTL_ADD, 10, {events=EPOLLIN, data=0xa}) = 0
+390   epoll_wait(6, [], 3, 0)           = 0
+390   write(1, "py asyncio server (_UnixSelector"..., 56) = 56
+390   epoll_wait(6, [{events=EPOLLIN, data=0x9}], 3, -1) = 1
+390   accept4(9, {sa_family=AF_INET, sin_port=htons(41904), sin_addr=inet_addr("10.0.0.2")}, [16], SOCK_CLOEXEC) = 11
+390   accept4(9, 0x7ffc7d711de0, [16], SOCK_CLOEXEC) = -1 EAGAIN (Resource temporarily unavailable)
+390   epoll_wait(6, [], 3, 0)           = 0
+390   epoll_wait(6, [], 3, 0)           = 0
+390   epoll_ctl(6, EPOLL_CTL_ADD, 11, {events=EPOLLIN, data=0xb}) = 0
+390   epoll_wait(6, [{events=EPOLLIN, data=0xb}], 4, 0) = 1
+390   recvfrom(11, "hello py-asyncio", 262144, 0, NULL, NULL) = 16
+390   epoll_wait(6, [{events=EPOLLIN, data=0xb}], 4, 0) = 1
+390   sendto(11, "hello py-asyncio", 16, 0, NULL, 0) = 16
+390   recvfrom(11, "", 262144, 0, NULL, NULL) = 0
+390   epoll_ctl(6, EPOLL_CTL_DEL, 11, 0x7ffc7d711e54) = 0
+390   epoll_wait(6, [], 3, 0)           = 0
+390   epoll_wait(6, [], 3, 0)           = 0
+390   close(11)                         = 0
+390   epoll_wait(6, 0x7ff0a3f91ad0, 3, -1) = -1 EINTR (Interrupted system call)
+390   --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=414, si_uid=0} ---
+390   write(8, "\17", 1)                = 1
+390   epoll_wait(6, [{events=EPOLLIN, data=0x7ff000000007}], 3, -1) = 1
+390   recvfrom(7, "\17", 4096, 0, NULL, NULL) = 1
+390   sendto(8, "\0", 1, 0, NULL, 0)    = 1
+390   recvfrom(7, "\0", 4096, 0, NULL, NULL) = 1
+
+==================================================================
+=== t03-udp.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### 1. unicast echo
+[h2] $ /work/examples/95-netprog/bin/c/udp server 9001 1
+  (background, log c)
+[h3] $ /work/examples/95-netprog/bin/cpp/udp server 9002 1
+  (background, log cpp)
+[h4] $ /work/examples/95-netprog/bin/go/udp server 9003 1
+  (background, log go)
+[h5] $ /work/examples/95-netprog/bin/rust/udp server 9004 1
+  (background, log rust)
+[h6] $ /usr/bin/python3 /work/examples/95-netprog/03-udp/python/udp.py server 9005 1
+  (background, log py)
+[h1] $ /work/examples/95-netprog/bin/c/udp client 10.0.1.3 9002 'C to C++'
+c client: reply "C to C++" from 10.0.1.3:9002
+[h1] $ /work/examples/95-netprog/bin/cpp/udp client 10.0.1.4 9003 'C++ to Go'
+cpp client: reply "C++ to Go" from 10.0.1.4:9003
+[h1] $ /work/examples/95-netprog/bin/go/udp client 10.0.1.5 9004 'Go to Rust'
+go client: reply "Go to Rust" from 10.0.1.5:9004
+[h1] $ /work/examples/95-netprog/bin/rust/udp client 10.0.1.6 9005 'Rust to Python'
+rust client: reply "Rust to Python" from 10.0.1.6:9005
+[h1] $ /usr/bin/python3 /work/examples/95-netprog/03-udp/python/udp.py client 10.0.1.2 9001 'Python to C'
+py client: reply 'Python to C' from 10.0.1.2:9001
+--- log of c:
+c: udp server on 0.0.0.0:9001
+c: 11 bytes from 10.0.1.1:59813: Python to C
+--- log of cpp:
+cpp: udp server on 0.0.0.0:9002
+cpp: 8 bytes from 10.0.1.1:33509: C to C++
+--- log of go:
+go: udp server on 0.0.0.0:9003
+go: 9 bytes from 10.0.1.1:46255: C++ to Go
+--- log of rust:
+rust: udp server on 0.0.0.0:9004
+rust: 10 bytes from 10.0.1.1:59954: Go to Rust
+--- log of py:
+py: udp server on 0.0.0.0:9005
+py: 14 bytes from 10.0.1.1:41466: Rust to Python
+
+### 2. connected UDP socket, nobody on the port
+[h1] $ /work/examples/95-netprog/bin/c/udp client 10.0.1.2 9999 hello
+c client: recv: Connection refused
+[exit status 1]
+[h1] $ /work/examples/95-netprog/bin/cpp/udp client 10.0.1.2 9999 hello
+cpp client: recv: Connection refused
+[h1] $ /work/examples/95-netprog/bin/go/udp client 10.0.1.2 9999 hello
+go client: read udp4 10.0.1.1:55062->10.0.1.2:9999: read: connection refused
+[h1] $ /work/examples/95-netprog/bin/rust/udp client 10.0.1.2 9999 hello
+rust client: Connection refused (os error 111)
+[h1] $ /usr/bin/python3 /work/examples/95-netprog/03-udp/python/udp.py client 10.0.1.2 9999 hello
+py client: ConnectionRefusedError: [Errno 111] Connection refused
+
+### 3. multicast group 239.1.2.3, port 9100
+[h2] $ /work/examples/95-netprog/bin/c/udp mrecv 239.1.2.3 9100 10.0.1.2 5
+  (background, log mc)
+[h3] $ /work/examples/95-netprog/bin/cpp/udp mrecv 239.1.2.3 9100 10.0.1.3 5
+  (background, log mcpp)
+[h4] $ /work/examples/95-netprog/bin/go/udp mrecv 239.1.2.3 9100 10.0.1.4 5
+  (background, log mgo)
+[h5] $ /work/examples/95-netprog/bin/rust/udp mrecv 239.1.2.3 9100 10.0.1.5 5
+  (background, log mrust)
+[h6] $ /usr/bin/python3 /work/examples/95-netprog/03-udp/python/udp.py mrecv 239.1.2.3 9100 10.0.1.6 5
+  (background, log mpy)
+[h2] $ ip maddr show dev eth0
+2:	eth0
+	link  33:33:00:00:00:01
+	link  01:00:5e:00:00:01
+	link  33:33:ff:1f:68:3a
+	link  01:00:5e:01:02:03
+	inet  239.1.2.3
+	inet  224.0.0.1
+	inet6 ff02::1:ff1f:683a
+	inet6 ff02::1
+	inet6 ff01::1
+[h1] $ /work/examples/95-netprog/bin/c/udp msend 239.1.2.3 9100 10.0.1.1 'multicast from C'
+c: sent "multicast from C" to 239.1.2.3:9100 via 10.0.1.1
+[h1] $ /work/examples/95-netprog/bin/cpp/udp msend 239.1.2.3 9100 10.0.1.1 'multicast from C++'
+cpp: sent "multicast from C++" to 239.1.2.3:9100 via 10.0.1.1
+[h1] $ /work/examples/95-netprog/bin/go/udp msend 239.1.2.3 9100 10.0.1.1 'multicast from Go'
+go: sent "multicast from Go" to 239.1.2.3:9100 via 10.0.1.1
+[h1] $ /work/examples/95-netprog/bin/rust/udp msend 239.1.2.3 9100 10.0.1.1 'multicast from Rust'
+rust: sent "multicast from Rust" to 239.1.2.3:9100 via 10.0.1.1
+[h1] $ /usr/bin/python3 /work/examples/95-netprog/03-udp/python/udp.py msend 239.1.2.3 9100 10.0.1.1 'multicast from Python'
+py: sent 'multicast from Python' to 239.1.2.3:9100 via 10.0.1.1
+--- log of mc:
+c: joined 239.1.2.3 on 10.0.1.2, port 9100
+c: 16 bytes from 10.0.1.1:55691: multicast from C
+c: 18 bytes from 10.0.1.1:49396: multicast from C++
+c: 17 bytes from 10.0.1.1:52888: multicast from Go
+c: 19 bytes from 10.0.1.1:59933: multicast from Rust
+c: 21 bytes from 10.0.1.1:41053: multicast from Python
+--- log of mcpp:
+cpp: joined 239.1.2.3 on 10.0.1.3, port 9100
+cpp: 16 bytes from 10.0.1.1:55691: multicast from C
+cpp: 18 bytes from 10.0.1.1:49396: multicast from C++
+cpp: 17 bytes from 10.0.1.1:52888: multicast from Go
+cpp: 19 bytes from 10.0.1.1:59933: multicast from Rust
+cpp: 21 bytes from 10.0.1.1:41053: multicast from Python
+--- log of mgo:
+go: joined 239.1.2.3 on eth0 (10.0.1.4), port 9100
+go: 16 bytes from 10.0.1.1:55691: multicast from C
+go: 18 bytes from 10.0.1.1:49396: multicast from C++
+go: 17 bytes from 10.0.1.1:52888: multicast from Go
+go: 19 bytes from 10.0.1.1:59933: multicast from Rust
+go: 21 bytes from 10.0.1.1:41053: multicast from Python
+--- log of mrust:
+rust: joined 239.1.2.3 on 10.0.1.5, port 9100
+rust: 16 bytes from 10.0.1.1:55691: multicast from C
+rust: 18 bytes from 10.0.1.1:49396: multicast from C++
+rust: 17 bytes from 10.0.1.1:52888: multicast from Go
+rust: 19 bytes from 10.0.1.1:59933: multicast from Rust
+rust: 21 bytes from 10.0.1.1:41053: multicast from Python
+--- log of mpy:
+py: joined 239.1.2.3 on 10.0.1.6, port 9100
+py: 16 bytes from 10.0.1.1:55691: multicast from C
+py: 18 bytes from 10.0.1.1:49396: multicast from C++
+py: 17 bytes from 10.0.1.1:52888: multicast from Go
+py: 19 bytes from 10.0.1.1:59933: multicast from Rust
+py: 21 bytes from 10.0.1.1:41053: multicast from Python
+
+### 4. broadcast to 10.0.1.255:9200
+[h2] $ /work/examples/95-netprog/bin/c/udp server 9200 4
+  (background, log bc)
+[h1] $ /work/examples/95-netprog/bin/c/udp bsend 10.0.1.255 9200 'no SO_BROADCAST' noopt
+c: sendto 10.0.1.255 without SO_BROADCAST: Permission denied
+[exit status 1]
+[h1] $ /work/examples/95-netprog/bin/c/udp bsend 10.0.1.255 9200 'broadcast from C'
+c: broadcast "broadcast from C" to 10.0.1.255:9200
+[h1] $ /work/examples/95-netprog/bin/go/udp bsend 10.0.1.255 9200 'broadcast from Go'
+go: broadcast "broadcast from Go" to 10.0.1.255:9200 (SO_BROADCAST: runtime)
+[h1] $ /work/examples/95-netprog/bin/rust/udp bsend 10.0.1.255 9200 'broadcast from Rust'
+rust: broadcast "broadcast from Rust" to 10.0.1.255:9200
+[h1] $ /usr/bin/python3 /work/examples/95-netprog/03-udp/python/udp.py bsend 10.0.1.255 9200 'broadcast from Python'
+py: broadcast 'broadcast from Python' to 10.0.1.255:9200
+--- log of bc:
+c: udp server on 0.0.0.0:9200
+c: 16 bytes from 10.0.1.1:38676: broadcast from C
+c: 17 bytes from 10.0.1.1:59296: broadcast from Go
+c: 19 bytes from 10.0.1.1:58839: broadcast from Rust
+c: 21 bytes from 10.0.1.1:33842: broadcast from Python
+
+### 5. 50,000 datagrams of 1400 bytes, h1 -> h2
+[h2] $ /work/examples/95-netprog/bin/c/udp_batch recv 9300
+  (background, log batch)
+[h1] $ /work/examples/95-netprog/bin/c/udp_batch send 10.0.1.2 9300 50000 single
+send single: 50000 datagrams in 50000 system calls, 799.1 ms
+--- log of batch:
+recv: port 9300, UDP_GRO off
+recv: 50000 wire datagrams (70000000 bytes) as 50000 reads (0 coalesced) in 43948 recvmmsg calls, 810.5 ms
+[h2] $ /work/examples/95-netprog/bin/c/udp_batch recv 9300 gro
+  (background, log batch)
+[h1] $ /work/examples/95-netprog/bin/c/udp_batch send 10.0.1.2 9300 50000 single
+send single: 50000 datagrams in 50000 system calls, 1152.1 ms
+--- log of batch:
+recv: port 9300, UDP_GRO on
+recv: 50000 wire datagrams (70000000 bytes) as 50000 reads (0 coalesced) in 49772 recvmmsg calls, 1197.9 ms
+[h2] $ /work/examples/95-netprog/bin/c/udp_batch recv 9300
+  (background, log batch)
+[h1] $ /work/examples/95-netprog/bin/c/udp_batch send 10.0.1.2 9300 50000 mmsg
+send mmsg  : 50000 datagrams in 782 system calls, 1164.4 ms
+--- log of batch:
+recv: port 9300, UDP_GRO off
+recv: 50000 wire datagrams (70000000 bytes) as 50000 reads (0 coalesced) in 49648 recvmmsg calls, 1177.7 ms
+[h2] $ /work/examples/95-netprog/bin/c/udp_batch recv 9300 gro
+  (background, log batch)
+[h1] $ /work/examples/95-netprog/bin/c/udp_batch send 10.0.1.2 9300 50000 mmsg
+send mmsg  : 50000 datagrams in 782 system calls, 1079.3 ms
+--- log of batch:
+recv: port 9300, UDP_GRO on
+recv: 50000 wire datagrams (70000000 bytes) as 50000 reads (0 coalesced) in 49566 recvmmsg calls, 1101.8 ms
+[h2] $ /work/examples/95-netprog/bin/c/udp_batch recv 9300
+  (background, log batch)
+[h1] $ /work/examples/95-netprog/bin/c/udp_batch send 10.0.1.2 9300 50000 gso
+send gso   : 50000 datagrams in 1137 system calls, 166.4 ms
+--- log of batch:
+recv: port 9300, UDP_GRO off
+recv: 50000 wire datagrams (70000000 bytes) as 50000 reads (0 coalesced) in 1134 recvmmsg calls, 216.5 ms
+[h2] $ /work/examples/95-netprog/bin/c/udp_batch recv 9300 gro
+  (background, log batch)
+[h1] $ /work/examples/95-netprog/bin/c/udp_batch send 10.0.1.2 9300 50000 gso
+send gso   : 50000 datagrams in 1137 system calls, 41.0 ms
+--- log of batch:
+recv: port 9300, UDP_GRO on
+recv: 50000 wire datagrams (70000000 bytes) as 1137 reads (1137 coalesced) in 753 recvmmsg calls, 91.1 ms
+
+==================================================================
+=== t04-unix.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### the file, the users
+$ ls -ld /tmp/netprog-root /tmp/netprog-root/secret.txt
+drwx------ 2 root root 60 Dec  8 12:02 /tmp/netprog-root
+-rw------- 1 root root 24 Dec  8 12:02 /tmp/netprog-root/secret.txt
+$ setpriv --reuid=65534 --regid=65534 --clear-groups cat /tmp/netprog-root/secret.txt
+cat: /tmp/netprog-root/secret.txt: Permission denied
+[exit status 1]
+
+### C server (abstract name), Rust client as nobody
+[main] $ /work/examples/95-netprog/bin/c/unixsock server @netprog-c /tmp/netprog-root/secret.txt
+  (background, log c)
+[main] $ ss -xl
+Netid State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+u_str LISTEN 0      8         @netprog-c 1376            * 0   
+[main] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/rust/unixsock client @netprog-c
+rust client: uid 65534 got fd 7, read: only root can read this
+--- log of c:
+c server: listening on @netprog-c
+c server: peer pid=108 uid=65534 gid=65534
+c server: sent fd 8 (/tmp/netprog-root/secret.txt)
+
+### Python server (abstract name), Go client as nobody
+[main] $ /usr/bin/python3 /work/examples/95-netprog/04-unix/python/unixsock.py server @netprog-py /tmp/netprog-root/secret.txt
+  (background, log py)
+[main] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/go/unixsock client @netprog-py
+go client: uid 65534 got fd 9, read: only root can read this
+--- log of py:
+py server: listening on @netprog-py
+py server: peer pid=113 uid=65534 gid=65534
+py server: sent fd 8 (/tmp/netprog-root/secret.txt)
+
+### Go server (abstract name), C client as nobody
+[main] $ /work/examples/95-netprog/bin/go/unixsock server @netprog-go /tmp/netprog-root/secret.txt
+  (background, log go)
+[main] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/c/unixsock client @netprog-go
+c client: uid 65534 got fd 7, read: only root can read this
+--- log of go:
+go server: listening on @netprog-go
+go server: peer pid=126 uid=65534 gid=65534
+go server: sent fd 10 (/tmp/netprog-root/secret.txt)
+
+### Rust server (path name in /tmp), Python client: as nobody, then as root
+[main] $ /work/examples/95-netprog/bin/rust/unixsock server /tmp/netprog-rs.sock /tmp/netprog-root/secret.txt
+  (background, log rust)
+$ ls -l /tmp/netprog-rs.sock
+srwxr-xr-x 1 root root 0 Dec  8 12:02 /tmp/netprog-rs.sock
+[main] $ setpriv --reuid=65534 --regid=65534 --clear-groups /usr/bin/python3 /work/examples/95-netprog/04-unix/python/unixsock.py client /tmp/netprog-rs.sock
+Traceback (most recent call last):
+  File "/work/examples/95-netprog/04-unix/python/unixsock.py", line 72, in <module>
+    client(a[1])
+    ~~~~~~^^^^^^
+  File "/work/examples/95-netprog/04-unix/python/unixsock.py", line 45, in client
+    s.connect(addr(path))
+    ~~~~~~~~~^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied
+[exit status 1]
+[main] $ /usr/bin/python3 /work/examples/95-netprog/04-unix/python/unixsock.py client /tmp/netprog-rs.sock
+py client: uid 0 got fd 7, read: only root can read this
+--- log of rust:
+rust server: listening on /tmp/netprog-rs.sock
+rust server: peer pid=132 uid=0 gid=0
+rust server: sent fd 8 (/tmp/netprog-root/secret.txt)
+
+### abstract names do not cross network namespaces
+[main] $ /work/examples/95-netprog/bin/c/unixsock server @netprog-ns /tmp/netprog-root/secret.txt
+  (background, log c2)
+[other] $ /work/examples/95-netprog/bin/c/unixsock client @netprog-ns
+socket/connect: Connection refused
+[exit status 1]
+[main] $ /work/examples/95-netprog/bin/c/unixsock client @netprog-ns
+c client: uid 0 got fd 7, read: only root can read this
+--- log of c2:
+c server: listening on @netprog-ns
+c server: peer pid=137 uid=0 gid=0
+c server: sent fd 8 (/tmp/netprog-root/secret.txt)
+
+### SOCK_DGRAM keeps message boundaries
+$ /work/examples/95-netprog/bin/c/unixsock dgram /tmp/netprog-dg.sock
+c dgram: message 0: 3 bytes "one"
+c dgram: message 1: 23 bytes "a longer second message"
+c dgram: message 2: 1 bytes "3"
+$ /work/examples/95-netprog/bin/go/unixsock dgram @netprog-dg-go
+go dgram: message 0: 3 bytes "one"
+go dgram: message 1: 23 bytes "a longer second message"
+go dgram: message 2: 1 bytes "3"
+$ /work/examples/95-netprog/bin/rust/unixsock dgram @netprog-dg-rs
+rust dgram: message 0: 3 bytes "one"
+rust dgram: message 1: 23 bytes "a longer second message"
+rust dgram: message 2: 1 bytes "3"
+$ /usr/bin/python3 /work/examples/95-netprog/04-unix/python/unixsock.py dgram @netprog-dg-py
+py dgram: message 0: 3 bytes b'one'
+py dgram: message 1: 23 bytes b'a longer second message'
+py dgram: message 2: 1 bytes b'3'
+
+==================================================================
+=== t05-sockopt.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### the knobs behind the options
+[cli] $ sysctl net.core.rmem_max net.core.wmem_max net.ipv4.tcp_rmem net.ipv4.tcp_wmem
+net.core.rmem_max = 4194304
+net.core.wmem_max = 4194304
+net.ipv4.tcp_rmem = 4096	131072	7080544
+net.ipv4.tcp_wmem = 4096	16384	4194304
+[cli] $ sysctl net.ipv4.tcp_congestion_control net.ipv4.tcp_available_congestion_control net.ipv4.tcp_allowed_congestion_control
+net.ipv4.tcp_congestion_control = cubic
+net.ipv4.tcp_available_congestion_control = reno cubic bbr
+net.ipv4.tcp_allowed_congestion_control = reno cubic bbr
+[cli] $ tc qdisc show dev veth1
+qdisc netem 8001: root refcnt 3 limit 1000 delay 10ms loss 1% seed 3497498392007685951
+
+### TCP_INFO after sending 4 MB, in five languages (default congestion control)
+[cli] $ /work/examples/95-netprog/bin/c/tcpinfo 10.0.0.1 7500 4000000
+c: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+c: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion cubic
+c: sent 4000000 bytes in 1696 ms; TCP_INFO (248 bytes):
+c:   rtt=20660 us rttvar=637 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+c:   snd_cwnd=17 ssthresh=14 total_retrans=20 lost=0 unacked=17
+c:   delivery_rate=9.1 Mbit/s bytes_acked=3921633 wscale=7/7
+[cli] $ /work/examples/95-netprog/bin/cpp/tcpinfo 10.0.0.1 7500 4000000
+cpp: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+cpp: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion cubic
+cpp: sent 4000000 bytes in 1694 ms; TCP_INFO (248 bytes):
+cpp:   rtt=21427 us rttvar=1888 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+cpp:   snd_cwnd=14 ssthresh=13 total_retrans=24 lost=0 unacked=14
+cpp:   delivery_rate=7.4 Mbit/s bytes_acked=3856961 wscale=7/7
+[cli] $ /work/examples/95-netprog/bin/go/tcpinfo 10.0.0.1 7500 4000000
+go: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+go: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion cubic
+go: sent 4000000 bytes in 677 ms; TCP_INFO (232 bytes, syscall.TCPInfo = 104):
+go:   rtt=20264 us rttvar=81 us min_rtt=20104 us snd_mss=1448 pmtu=1500
+go:   snd_cwnd=10 ssthresh=132 total_retrans=10 lost=18 unacked=46
+go:   delivery_rate=52.7 Mbit/s bytes_acked=3932161 (offsets 160, 120)
+[cli] $ /work/examples/95-netprog/bin/rust/tcpinfo 10.0.0.1 7500 4000000
+rust: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+rust: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion cubic
+rust: sent 4000000 bytes in 3034 ms; TCP_INFO (216 of 216 bytes):
+rust:   rtt=20968 us rttvar=1128 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+rust:   snd_cwnd=15 ssthresh=10 total_retrans=34 lost=0 unacked=15
+rust:   delivery_rate=6.8 Mbit/s bytes_acked=3856889 wscale=7/7
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/05-sockopt/python/tcpinfo.py 10.0.0.1 7500 4000000
+py: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+py: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion cubic
+py: sent 4000000 bytes in 742 ms; TCP_INFO (256 bytes, 168 decoded):
+py:   rtt=20786 us rttvar=318 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+py:   snd_cwnd=109 ssthresh=109 total_retrans=32 lost=0 unacked=45
+py:   delivery_rate=53.7 Mbit/s bytes_acked=3936129 wscale=7/7
+
+### TCP_CONGESTION: reno, cubic, bbr on the same lossy path (C, 8 MB)
+[cli] $ /work/examples/95-netprog/bin/c/tcpinfo 10.0.0.1 7500 8000000 reno
+c: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+c: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion reno
+c: sent 8000000 bytes in 5108 ms; TCP_INFO (248 bytes):
+c:   rtt=20148 us rttvar=23 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+c:   snd_cwnd=19 ssthresh=11 total_retrans=46 lost=0 unacked=19
+c:   delivery_rate=10.3 Mbit/s bytes_acked=7924921 wscale=7/7
+[cli] $ /work/examples/95-netprog/bin/c/tcpinfo 10.0.0.1 7500 8000000 cubic
+c: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+c: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion cubic
+c: sent 8000000 bytes in 4736 ms; TCP_INFO (248 bytes):
+c:   rtt=20498 us rttvar=416 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+c:   snd_cwnd=7 ssthresh=7 total_retrans=77 lost=0 unacked=7
+c:   delivery_rate=4.0 Mbit/s bytes_acked=7886273 wscale=7/7
+[cli] $ /work/examples/95-netprog/bin/c/tcpinfo 10.0.0.1 7500 8000000 bbr
+c: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+c: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion bbr
+c: sent 8000000 bytes in 2063 ms; TCP_INFO (248 bytes):
+c:   rtt=20469 us rttvar=553 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+c:   snd_cwnd=216 ssthresh=136 total_retrans=57 lost=0 unacked=24
+c:   delivery_rate=33.4 Mbit/s bytes_acked=7883409 wscale=7/7
+[cli] $ /work/examples/95-netprog/bin/go/tcpinfo 10.0.0.1 7500 8000000 bbr
+go: nodelay=1 keepalive=1 idle=60 intvl=10 cnt=5
+go: SO_SNDBUF set 65536, got 131072 (doubled); SO_RCVBUF 131072; congestion bbr
+go: sent 8000000 bytes in 1743 ms; TCP_INFO (232 bytes, syscall.TCPInfo = 104):
+go:   rtt=20253 us rttvar=82 us min_rtt=20000 us snd_mss=1448 pmtu=1500
+go:   snd_cwnd=333 ssthresh=2147483647 total_retrans=38 lost=0 unacked=45
+go:   delivery_rate=54.3 Mbit/s bytes_acked=7920417 (offsets 160, 120)
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/05-sockopt/python/tcpinfo.py 10.0.0.1 7500 8000000 nosuchcc
+Traceback (most recent call last):
+  File "/work/examples/95-netprog/05-sockopt/python/tcpinfo.py", line 75, in <module>
+    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]),
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+         sys.argv[4] if len(sys.argv) > 4 else None)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/examples/95-netprog/05-sockopt/python/tcpinfo.py", line 36, in main
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_CONGESTION, cc.encode())
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory
+[exit status 1]
+
+### SO_REUSEPORT: 4 workers, 4000 connections
+$ /work/examples/95-netprog/bin/c/reuseport shared 7600 4 4000
+2026/12/08 12:03:33 socat[116] W exiting on signal 15
+worker 3 (pid 153): 977 connections
+worker 1 (pid 151): 1041 connections
+worker 0 (pid 150): 1002 connections
+worker 2 (pid 152): 980 connections
+$ /work/examples/95-netprog/bin/c/reuseport reuseport 7601 4 4000
+worker 0 (pid 155): 1015 connections
+worker 1 (pid 156): 1013 connections
+worker 3 (pid 158): 943 connections
+worker 2 (pid 157): 1029 connections
+$ /work/examples/95-netprog/bin/c/reuseport noreuse 7602 4 400
+worker 1: bind: Address already in use
+worker 2: bind: Address already in use
+worker 3: bind: Address already in use
+worker 0 (pid 160): 400 connections
+$ /work/examples/95-netprog/bin/go/reuseport 7603 4 4000
+go listener 0: 1031 connections
+go listener 1: 995 connections
+go listener 2: 995 connections
+go listener 3: 979 connections
+$ /usr/bin/python3 /work/examples/95-netprog/05-sockopt/python/reuseport.py 7604 4 4000
+py worker 0 (pid 171): 995 connections
+py worker 3 (pid 174): 962 connections
+py worker 1 (pid 172): 1019 connections
+py worker 2 (pid 173): 1024 connections
+
+==================================================================
+=== t06-raw.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### ICMP echo with a raw socket (root: CAP_NET_RAW)
+[cli] $ /work/examples/95-netprog/bin/c/ping raw 10.0.0.1 2
+c ping raw: 84 bytes from 10.0.0.1: id=110 seq=1 (incl. 20-byte IP header) time=0.578 ms
+c ping raw: 84 bytes from 10.0.0.1: id=110 seq=2 (incl. 20-byte IP header) time=0.082 ms
+[cli] $ /work/examples/95-netprog/bin/go/raw ping raw 10.0.0.1 2
+go ping raw: 64 bytes from 10.0.0.1: id=111 seq=1 time=2.213 ms
+go ping raw: 64 bytes from 10.0.0.1: id=111 seq=2 time=0.249 ms
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/06-raw/python/raw.py ping raw 10.0.0.1 2
+py ping raw: 84 bytes from 10.0.0.1: id=116 seq=1 time=2.433 ms
+py ping raw: 84 bytes from 10.0.0.1: id=116 seq=2 time=0.087 ms
+[cli] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/c/ping raw 10.0.0.1 1
+c ping raw: socket: Operation not permitted (uid 65534, gid 65534)
+[exit status 1]
+
+### ping sockets as nobody (gid 65534): net.ipv4.ping_group_range decides
+[cli] $ sysctl net.ipv4.ping_group_range
+net.ipv4.ping_group_range = 1	0
+[cli] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/c/ping dgram 10.0.0.1 1
+c ping dgram: socket: Permission denied (uid 65534, gid 65534)
+[exit status 1]
+[cli] $ sysctl -w 'net.ipv4.ping_group_range=0 2147483647'
+net.ipv4.ping_group_range = 0 2147483647
+[cli] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/c/ping dgram 10.0.0.1 2
+c ping dgram: 64 bytes from 10.0.0.1: id=46885 seq=1 time=0.093 ms
+c ping dgram: 64 bytes from 10.0.0.1: id=46885 seq=2 time=0.035 ms
+[cli] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/go/raw ping dgram 10.0.0.1 2
+go ping dgram: 64 bytes from 10.0.0.1: id=46886 seq=1 time=5.150 ms
+go ping dgram: 64 bytes from 10.0.0.1: id=46886 seq=2 time=0.123 ms
+[cli] $ setpriv --reuid=65534 --regid=65534 --clear-groups /work/examples/95-netprog/bin/rust/raw ping 10.0.0.1 2
+rust ping dgram: 64 bytes from 10.0.0.1: id=46887 seq=1 time=0.315 ms
+rust ping dgram: 64 bytes from 10.0.0.1: id=46887 seq=2 time=0.068 ms
+[cli] $ setpriv --reuid=65534 --regid=65534 --clear-groups /usr/bin/python3 /work/examples/95-netprog/06-raw/python/raw.py ping dgram 10.0.0.1 2
+py ping dgram: 64 bytes from 10.0.0.1: id=46888 seq=1 time=0.135 ms
+py ping dgram: 64 bytes from 10.0.0.1: id=46888 seq=2 time=0.060 ms
+
+### AF_PACKET sniffers on srv's veth0 while cli pings (4 frames each)
+[srv] $ /work/examples/95-netprog/bin/c/sniff veth0 4
+  (background, log snc)
+--- log of snc:
+c outgoing   02:b9:83:25:3f:b9 > 33:33:00:00:00:16 type 0x86dd len 110
+c multicast  5a:94:f5:68:a1:97 > 33:33:00:00:00:16 type 0x86dd len 110
+c multicast  5a:94:f5:68:a1:97 > 33:33:00:00:00:02 type 0x86dd len 70
+c multicast  5a:94:f5:68:a1:97 > 33:33:00:00:00:16 type 0x86dd len 110
+[srv] $ /work/examples/95-netprog/bin/go/raw sniff veth0 4
+  (background, log sngo)
+--- log of sngo:
+go outgoing   02:b9:83:25:3f:b9 > 5a:94:f5:68:a1:97 type 0x0806 len 42
+go in-host    5a:94:f5:68:a1:97 > 02:b9:83:25:3f:b9 type 0x0806 len 42
+go outgoing   02:b9:83:25:3f:b9 > 33:33:00:00:00:02 type 0x86dd len 70
+go in-host    5a:94:f5:68:a1:97 > 02:b9:83:25:3f:b9 type 0x0800 len 98: IPv4 10.0.0.2 > 10.0.0.1 proto 1 ttl 64
+[srv] $ /work/examples/95-netprog/bin/rust/raw sniff veth0 4
+  (background, log snrust)
+--- log of snrust:
+rust 5a:94:f5:68:a1:97 > 02:b9:83:25:3f:b9 type 0x0800 len 98: IPv4 10.0.0.2 > 10.0.0.1 proto 1 ttl 64
+rust 02:b9:83:25:3f:b9 > 5a:94:f5:68:a1:97 type 0x0800 len 98: IPv4 10.0.0.1 > 10.0.0.2 proto 1 ttl 64
+rust 5a:94:f5:68:a1:97 > 02:b9:83:25:3f:b9 type 0x0800 len 98: IPv4 10.0.0.2 > 10.0.0.1 proto 1 ttl 64
+rust 02:b9:83:25:3f:b9 > 5a:94:f5:68:a1:97 type 0x0800 len 98: IPv4 10.0.0.1 > 10.0.0.2 proto 1 ttl 64
+[srv] $ /usr/bin/python3 /work/examples/95-netprog/06-raw/python/raw.py sniff veth0 4
+  (background, log snpy)
+--- log of snpy:
+py in-host    5a:94:f5:68:a1:97 > 02:b9:83:25:3f:b9 type 0x0800 len 98: IPv4 10.0.0.2 > 10.0.0.1 proto 1 ttl 64
+py outgoing   02:b9:83:25:3f:b9 > 5a:94:f5:68:a1:97 type 0x0800 len 98: IPv4 10.0.0.1 > 10.0.0.2 proto 1 ttl 64
+py in-host    5a:94:f5:68:a1:97 > 02:b9:83:25:3f:b9 type 0x0800 len 98: IPv4 10.0.0.2 > 10.0.0.1 proto 1 ttl 64
+py outgoing   02:b9:83:25:3f:b9 > 5a:94:f5:68:a1:97 type 0x0800 len 98: IPv4 10.0.0.1 > 10.0.0.2 proto 1 ttl 64
+
+### Scapy: build, send, dissect (from cli to srv, a TCP server on 7000)
+[srv] $ /work/examples/95-netprog/bin/c/tcp_echo server 7000
+  (background, log echo)
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/06-raw/python/scapy_demo.py veth1 10.0.0.1
+built: IP / ICMP 10.0.0.2 > 10.0.0.1 echo-request 0 / Raw len=39 chksum=0x9fd3 icmp chksum=0x5404
+bytes: 45 00 00 27 00 01 00 00 07 01 9f d3 0a 00 00 02 0a 00 00 01 08 00 54 04 12 34 00 01
+arp:   10.0.0.1 is at 02:b9:83:25:3f:b9
+icmp:  IP / ICMP 10.0.0.1 > 10.0.0.2 echo-reply 0 / Raw
+tcp 7000: 10.0.0.1:bbs flags=SA ack=1001
+tcp 7999: 10.0.0.1:7999 flags=RA ack=1001
+udp 7998: IP / ICMP 10.0.0.1 > 10.0.0.2 dest-unreach port-unreachable / IPerror / UDPerror / Raw type=3 code=3
+--- log of echo:
+c server: listening on [::]:7000
+c server: signal received, exiting after 0 connection(s)
+
+==================================================================
+=== t07-netlink.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### dumps: links and addresses
+[nl] $ /work/examples/95-netprog/bin/c/nl_route dump
+link 1: lo mtu 65536 UP oper 0 00:00:00:00:00:00
+link 2: v1 mtu 1500 DOWN oper 2 d6:7f:20:91:ea:4c
+link 3: v0 mtu 1500 DOWN oper 2 3e:fc:6a:96:7b:34
+addr 1 (lo): 127.0.0.1/8 scope 254
+addr 3 (v0): 10.7.0.254/24 scope 0
+addr 1 (lo): ::1/128 scope 254
+[nl] $ /work/examples/95-netprog/bin/c/mnl_route links
+mnl link 1: lo mtu 65536 UP
+mnl link 2: v1 mtu 1500 DOWN
+mnl link 3: v0 mtu 1500 DOWN
+[nl] $ /work/examples/95-netprog/bin/cpp/libnl_route show
+libnl link 1: lo mtu 65536 UP
+libnl link 2: v1 mtu 1500 DOWN
+libnl link 3: v0 mtu 1500 DOWN
+libnl addr lo: 127.0.0.1/8
+libnl addr v0: 10.7.0.254/24
+libnl addr lo: ::1
+[nl] $ /work/examples/95-netprog/bin/go/nlroute dump
+go link 1: lo mtu 65536 UP
+go link 2: v1 mtu 1500 DOWN
+go link 3: v0 mtu 1500 DOWN
+go addr 1 (lo): 127.0.0.1/8
+go addr 3 (v0): 10.7.0.254/24
+go addr 1 (lo): ::1/128
+[nl] $ /work/examples/95-netprog/bin/rust/nlroute dump
+rust link 1: lo mtu 65536 UP
+rust link 2: v1 mtu 1500 DOWN
+rust link 3: v0 mtu 1500 DOWN
+rust addr 1: 127.0.0.1/8
+rust addr 3: 10.7.0.254/24
+rust addr 1: ::1/128
+[nl] $ /usr/bin/python3 /work/examples/95-netprog/07-netlink/python/nlroute.py dump
+py link 1: lo mtu 65536 UP
+py link 2: v1 mtu 1500 DOWN
+py link 3: v0 mtu 1500 DOWN
+py addr 1: 127.0.0.1/8
+py addr 3: 10.7.0.254/24
+py addr 1: ::1/128
+[nl] $ /usr/bin/python3 /work/examples/95-netprog/07-netlink/python/pyroute2_demo.py show
+pyroute2 link 1: lo mtu 65536 UNKNOWN
+pyroute2 link 2: v1 mtu 1500 DOWN
+pyroute2 link 3: v0 mtu 1500 DOWN
+pyroute2 addr 1: 127.0.0.1/8
+pyroute2 addr 3: 10.7.0.254/24
+pyroute2 addr 1: ::1/128
+
+### RTM_NEWADDR: add one address per library, then a duplicate
+[nl] $ /work/examples/95-netprog/bin/c/nl_route addaddr v0 10.7.0.1/24
+RTM_NEWADDR 10.7.0.1/24 on v0 (index 3): ACK
+[nl] $ /work/examples/95-netprog/bin/c/nl_route addaddr v0 10.7.0.1/24
+kernel says: ipv4: Address already assigned
+RTM_NEWADDR 10.7.0.1/24 on v0 (index 3): File exists
+[exit status 1]
+[nl] $ /work/examples/95-netprog/bin/c/nl_route addaddr nosuch0 10.7.0.1/24
+kernel says: ipv4: Device not found
+RTM_NEWADDR 10.7.0.1/24 on nosuch0 (index 0): No such device
+[exit status 1]
+[nl] $ /work/examples/95-netprog/bin/c/mnl_route addaddr v0 10.7.0.2/24
+mnl RTM_NEWADDR 10.7.0.2/24 on v0: ACK
+[nl] $ /work/examples/95-netprog/bin/c/mnl_route addaddr v0 10.7.0.2/24
+mnl RTM_NEWADDR 10.7.0.2/24 on v0: File exists
+[exit status 1]
+[nl] $ /work/examples/95-netprog/bin/cpp/libnl_route addaddr v0 10.7.0.3/24
+libnl RTM_NEWADDR 10.7.0.3/24 on v0: ACK
+[nl] $ /work/examples/95-netprog/bin/cpp/libnl_route addaddr v0 10.7.0.3/24
+libnl RTM_NEWADDR 10.7.0.3/24 on v0: Object exists
+[exit status 1]
+[nl] $ /work/examples/95-netprog/bin/go/nlroute addaddr v0 10.7.0.4/24
+go RTM_NEWADDR 10.7.0.4/24 on v0 (index 3): ACK
+[nl] $ /work/examples/95-netprog/bin/go/nlroute addaddr v0 10.7.0.4/24
+go: RTM_NEWADDR 10.7.0.4/24 on v0 (index 3): file exists
+[exit status 1]
+[nl] $ /usr/bin/python3 /work/examples/95-netprog/07-netlink/python/pyroute2_demo.py addaddr v0 10.7.0.5/24
+pyroute2 RTM_NEWADDR 10.7.0.5/24 on v0: ACK
+[nl] $ /usr/bin/python3 /work/examples/95-netprog/07-netlink/python/pyroute2_demo.py addaddr v0 10.7.0.5/24
+pyroute2 RTM_NEWADDR 10.7.0.5/24 on v0: NetlinkError 17 ((17, 'File exists'))
+[exit status 1]
+[nl] $ ip -br addr show dev v0
+v0@v1            DOWN           10.7.0.254/24 10.7.0.1/24 10.7.0.2/24 10.7.0.3/24 10.7.0.4/24 10.7.0.5/24 
+
+### monitors: RTMGRP_LINK + RTMGRP_IPV4_IFADDR while a script changes v1
+[nl] $ timeout 15 /work/examples/95-netprog/bin/c/nl_route monitor 3
+  (background, log mc)
+[nl] $ timeout 15 /work/examples/95-netprog/bin/go/nlroute monitor 3
+  (background, log mgo)
+[nl] $ timeout 15 /work/examples/95-netprog/bin/rust/nlroute monitor 3
+  (background, log mrust)
+[nl] $ timeout 15 /usr/bin/python3 /work/examples/95-netprog/07-netlink/python/nlroute.py monitor 3
+  (background, log mpy)
+[nl] $ timeout 15 /usr/bin/python3 /work/examples/95-netprog/07-netlink/python/pyroute2_demo.py monitor 3
+  (background, log mpr)
+[nl] $ ip link set v1 up
+[nl] $ ip addr add 10.7.0.200/24 dev v1
+[nl] $ ip link set v1 down
+--- log of mc:
+monitor: waiting for 3 events
+link 2: v1 mtu 1500 UP oper 3 d6:7f:20:91:ea:4c
+addr 2 (v1): 10.7.0.200/24 scope 0
+link 2: v1 mtu 1500 DOWN oper 2 d6:7f:20:91:ea:4c
+--- log of mgo:
+go monitor: waiting for 3 events
+go link 2: v1 mtu 1500 UP
+go addr 2 (v1): 10.7.0.200/24
+go link 2: v1 mtu 1500 DOWN
+--- log of mrust:
+rust monitor: waiting for 3 events
+rust link 2: v1 mtu 1500 UP
+rust addr 2: 10.7.0.200/24
+rust link 2: v1 mtu 1500 DOWN
+--- log of mpy:
+py monitor: waiting for 3 events
+py link 2: v1 mtu 1500 UP
+py addr 2: 10.7.0.200/24
+py link 2: v1 mtu 1500 DOWN
+--- log of mpr:
+pyroute2 monitor: waiting for 3 events
+pyroute2 event RTM_NEWLINK v1
+pyroute2 event RTM_NEWADDR 10.7.0.200
+pyroute2 event RTM_NEWROUTE 
+
+==================================================================
+=== t08-zerocopy.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### 64 MiB file, cli -> srv, four C strategies
+[srv] $ /work/examples/95-netprog/bin/c/zc sink 7800 11
+  (background, log sink)
+[cli] $ /work/examples/95-netprog/bin/c/zc send 10.0.0.1 7800 /tmp/netprog-64M.bin rw
+send rw      : 67108864 bytes, 512 syscalls, 73.5 ms
+[cli] $ /work/examples/95-netprog/bin/c/zc send 10.0.0.1 7800 /tmp/netprog-64M.bin sendfile
+send sendfile: 67108864 bytes, 1 syscalls, 43.5 ms
+[cli] $ /work/examples/95-netprog/bin/c/zc send 10.0.0.1 7800 /tmp/netprog-64M.bin splice
+send splice  : 67108864 bytes, 2048 syscalls, 32.7 ms
+[cli] $ /work/examples/95-netprog/bin/c/zc send 10.0.0.1 7800 /tmp/netprog-64M.bin zerocopy
+send zerocopy: 67108864 bytes, 512 syscalls, 88.9 ms, 256 zerocopy sends, 256 completed (256 notifications), 256 copied
+
+### the same transfer from Go, Rust and Python (runtime libraries choose)
+[cli] $ /work/examples/95-netprog/bin/go/gocopy send 10.0.0.1 7800 /tmp/netprog-64M.bin
+go send: 67108864 bytes in 57.9 ms (io.Copy file -> TCP)
+[cli] $ /work/examples/95-netprog/bin/rust/filesend 10.0.0.1 7800 /tmp/netprog-64M.bin
+rust send: 67108864 bytes in 276.5 ms (io::copy file -> TCP)
+[cli] $ /work/examples/95-netprog/bin/rust/filesend 10.0.0.1 7800 /tmp/netprog-64M.bin sendfile
+rust send: 67108864 bytes in 56.8 ms (sendfile(2))
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/08-zerocopy/python/filesend.py 10.0.0.1 7800 /tmp/netprog-64M.bin
+py send: 67108864 bytes in 41.7 ms (socket.sendfile)
+
+### which system calls did they make? strace -c
+[cli] $ strace -f -c -e trace=read,write,sendfile,splice,copy_file_range,sendto,sendmsg /work/examples/95-netprog/bin/go/gocopy send 10.0.0.1 7800 /tmp/netprog-64M.bin
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 99.05    0.044164        2944        15           sendfile
+  0.91    0.000404          67         6           read
+  0.05    0.000021          21         1           write
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.044589        2026        22           total
+[cli] $ strace -f -c -e trace=read,write,sendfile,splice,copy_file_range,sendto,sendmsg /work/examples/95-netprog/bin/rust/filesend 10.0.0.1 7800 /tmp/netprog-64M.bin
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 76.62    0.393808          48      8192           sendto
+ 23.38    0.120158          14      8198           read
+  0.00    0.000019          19         1           write
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.513985          31     16391           total
+[cli] $ strace -f -c -e trace=read,write,sendfile,splice,copy_file_range,sendto,sendmsg /usr/bin/python3 /work/examples/95-netprog/08-zerocopy/python/filesend.py 10.0.0.1 7800 /tmp/netprog-64M.bin
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 80.72    0.046793       23396         2           sendfile
+ 19.28    0.011174         206        54           read
+  0.00    0.000000           0         1           write
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.057967        1016        57           total
+--- log of sink:
+sink: port 7800
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+sink: received 67108864 bytes
+
+### Go proxy: io.Copy between two TCP connections = splice()
+[srv] $ /work/examples/95-netprog/bin/c/zc sink 7801 1
+  (background, log sink2)
+[cli] $ strace -f -qq -e trace=splice,read,write -o /tmp/netprog-logs/st-proxy /work/examples/95-netprog/bin/go/gocopy proxy 7802 10.0.0.1 7801
+  (background, log proxy)
+[cli] $ /work/examples/95-netprog/bin/c/zc send 127.0.0.1 7802 /tmp/netprog-64M.bin sendfile
+send sendfile: 67108864 bytes, 1 syscalls, 69.9 ms
+--- log of proxy:
+go proxy: :7802 -> 10.0.0.1:7801
+go proxy: forwarded 67108864 bytes
+--- log of sink2:
+sink: port 7801
+sink: received 67108864 bytes
+[cli] strace of the proxy: system calls per name
+      7 read
+    146 splice
+      2 write
+152   splice(7, NULL, 12, NULL, 1048576, SPLICE_F_NONBLOCK) = 112960
+152   splice(11, NULL, 10, NULL, 112960, SPLICE_F_NONBLOCK) = 112960
+152   splice(7, NULL, 12, NULL, 1048576, SPLICE_F_NONBLOCK) = 189696
+
+### MSG_ZEROCOPY over loopback, in one namespace
+[cli] $ /work/examples/95-netprog/bin/c/zc sink 7803 1
+  (background, log sink3)
+[cli] $ /work/examples/95-netprog/bin/c/zc send 127.0.0.1 7803 /tmp/netprog-64M.bin zerocopy
+send zerocopy: 67108864 bytes, 512 syscalls, 71.8 ms, 256 zerocopy sends, 256 completed (256 notifications), 256 copied
+--- log of sink3:
+sink: port 7803
+sink: received 67108864 bytes
+
+### io_uring echo server under load (16 connections, 2 s, 64-byte messages)
+[srv] $ /work/examples/95-netprog/bin/c/uring_echo 7804
+  (background, log uring)
+[cli] $ /work/examples/95-netprog/bin/loadgen 10.0.0.1 7804 16 2 64
+    34088 req/s  p50   464 us  p90   520 us  p99   656 us  p99.9   1010 us  max   3184 us  errors 0
+--- log of uring:
+c io_uring server on port 7804
+stats: io_uring_enter=15316 cqes=168930 (11.0 per enter)
+
+==================================================================
+=== t09-perf.sh
+==================================================================
+kernel 7.3.8, 3 CPU(s)
+
+### setup
+$ nproc
+3
+$ uname -r
+7.3.8
+server on CPU 2, loadgen on CPUs 0-1, 16 connections, 64 bytes
+
+### results
+server        run loadgen output
+c-epoll-et    1       31552 req/s  p50   495 us  p90   563 us  p99  1357 us  p99.9   3927 us  max  11079 us  errors 0
+c-epoll-et    2       34754 req/s  p50   413 us  p90   549 us  p99  2163 us  p99.9   4696 us  max  12402 us  errors 0
+c-epoll-et    3       44601 req/s  p50   348 us  p90   434 us  p99   517 us  p99.9   1883 us  max   5958 us  errors 0
+                  threads=1 rss=1192kB
+c-epoll-lt    1       33741 req/s  p50   426 us  p90   667 us  p99  1081 us  p99.9   2882 us  max   5865 us  errors 0
+c-epoll-lt    2       33370 req/s  p50   440 us  p90   651 us  p99   924 us  p99.9   2132 us  max   3934 us  errors 0
+c-epoll-lt    3       37117 req/s  p50   414 us  p90   602 us  p99  1011 us  p99.9   2955 us  max   6110 us  errors 0
+                  threads=1 rss=1192kB
+c-io_uring    1       34673 req/s  p50   476 us  p90   543 us  p99   895 us  p99.9   2866 us  max   6881 us  errors 0
+c-io_uring    2       36187 req/s  p50   415 us  p90   534 us  p99   905 us  p99.9   2972 us  max  41324 us  errors 0
+c-io_uring    3       34859 req/s  p50   431 us  p90   552 us  p99  1061 us  p99.9   3118 us  max   7487 us  errors 0
+                  threads=1 rss=1160kB
+cpp-asio      1       31044 req/s  p50   504 us  p90   547 us  p99   785 us  p99.9   3248 us  max  17490 us  errors 0
+cpp-asio      2       39282 req/s  p50   390 us  p90   526 us  p99   674 us  p99.9   1980 us  max   6449 us  errors 0
+cpp-asio      3       38304 req/s  p50   407 us  p90   539 us  p99   659 us  p99.9   1360 us  max   5106 us  errors 0
+                  threads=1 rss=2268kB
+go            1       34006 req/s  p50   434 us  p90   895 us  p99  1107 us  p99.9   1422 us  max   5140 us  errors 0
+go            2       33074 req/s  p50   456 us  p90   875 us  p99  1120 us  p99.9   1825 us  max   4091 us  errors 0
+go            3       30751 req/s  p50   509 us  p90   918 us  p99  1052 us  p99.9   1385 us  max   5263 us  errors 0
+                  threads=6 rss=2816kB
+rust-threads  1       25371 req/s  p50   595 us  p90   847 us  p99  1795 us  p99.9   3862 us  max  36508 us  errors 0
+rust-threads  2       26908 req/s  p50   499 us  p90   903 us  p99  2856 us  p99.9   5256 us  max  26833 us  errors 0
+rust-threads  3       24736 req/s  p50   582 us  p90   977 us  p99  2407 us  p99.9   5522 us  max  12132 us  errors 0
+                  threads=1 rss=2520kB
+rust-epoll    1       32109 req/s  p50   464 us  p90   738 us  p99  1663 us  p99.9   3894 us  max   7228 us  errors 0
+rust-epoll    2       35149 req/s  p50   444 us  p90   607 us  p99  1115 us  p99.9   2716 us  max  10499 us  errors 0
+rust-epoll    3       38882 req/s  p50   428 us  p90   520 us  p99   933 us  p99.9   1169 us  max   6930 us  errors 0
+                  threads=1 rss=1308kB
+rust-tokio    1       44625 req/s  p50   330 us  p90   545 us  p99   704 us  p99.9   2128 us  max   5250 us  errors 0
+rust-tokio    2       33187 req/s  p50   502 us  p90   552 us  p99   643 us  p99.9   2026 us  max   4786 us  errors 0
+rust-tokio    3       40737 req/s  p50   423 us  p90   549 us  p99   594 us  p99.9    701 us  max   2433 us  errors 0
+                  threads=2 rss=1888kB
+py-selectors  1       29123 req/s  p50   468 us  p90   872 us  p99  2303 us  p99.9   4275 us  max   8752 us  errors 0
+py-selectors  2       23675 req/s  p50   388 us  p90  1467 us  p99  4313 us  p99.9   6909 us  max  12841 us  errors 0
+py-selectors  3       14408 req/s  p50   723 us  p90  2521 us  p99  5023 us  p99.9   8264 us  max  15863 us  errors 0
+                  threads=1 rss=8328kB
+py-asyncio    1       11538 req/s  p50   945 us  p90  3311 us  p99  6032 us  p99.9   8948 us  max  14161 us  errors 0
+py-asyncio    2       11112 req/s  p50  1073 us  p90  3061 us  p99  5419 us  p99.9   8476 us  max  19451 us  errors 0
+py-asyncio    3        9622 req/s  p50  1253 us  p90  3431 us  p99  6247 us  p99.9   9385 us  max  13592 us  errors 0
+                  threads=2 rss=16840kB
+
+### steal time during the measurements
+steal: 4991 of 58853 ticks (8%)
+
+==================================================================
+=== t10-pitfalls.sh
+==================================================================
+kernel 7.3.8, 2 CPU(s)
+
+### partial writes
+$ /work/examples/95-netprog/bin/c/pitfalls partial
+non-blocking send(8 MiB) returned 2625195: a short write
+second send() returned -1 (Resource temporarily unavailable)
+
+### SIGPIPE: writing to a closed connection, five languages
+[srv] $ /work/examples/95-netprog/bin/c/pitfalls closer 7700 7
+  (background, log closer)
+[cli] $ /work/examples/95-netprog/bin/c/pitfalls sigpipe 10.0.0.1 7700
+c: first write: 1 (accepted locally; the peer answers RST)
+[exit status 141]
+[cli] $ /work/examples/95-netprog/bin/c/pitfalls sigpipe 10.0.0.1 7700 nosignal
+c: first write: 1 (accepted locally; the peer answers RST)
+c: second write: -1 (Broken pipe)
+[cli] $ /work/examples/95-netprog/bin/cpp/sigpipe 10.0.0.1 7700
+cpp: write 1: ok
+[exit status 141]
+[cli] $ /work/examples/95-netprog/bin/go/sigpipe 10.0.0.1 7700
+go: write 1: n=1 err=<nil> (EPIPE: false)
+go: write 2: n=0 err=write tcp 10.0.0.2:33148->10.0.0.1:7700: write: broken pipe (EPIPE: true)
+[cli] $ /work/examples/95-netprog/bin/rust/sigpipe 10.0.0.1 7700
+rust: write 1: 1 byte(s)
+rust: write 2: Broken pipe (os error 32) (kind BrokenPipe)
+[cli] $ /usr/bin/python3 /work/examples/95-netprog/10-pitfalls/python/sigpipe.py 10.0.0.1 7700
+py: SIGPIPE disposition: <Handlers.SIG_IGN: 1>
+py: write 1: 1 byte(s)
+py: write 2: BrokenPipeError: [Errno 32] Broken pipe
+[cli] $ /work/examples/95-netprog/bin/cpp/sigpipe 10.0.0.1 7700 nosignal
+cpp: write 1: ok
+cpp: write 2: send: Broken pipe
+--- log of closer:
+closer: port 7700
+
+### EINTR: SIGALRM after 1 s, data after 2 s
+$ /work/examples/95-netprog/bin/c/pitfalls eintr norestart
+norestart: recv() = -1 after 1.0 s (Interrupted system call), signals caught: 1
+$ /work/examples/95-netprog/bin/c/pitfalls eintr restart
+restart  : recv() = 9 after 2.0 s (data), signals caught: 1
+$ /work/examples/95-netprog/bin/c/pitfalls eintr timeout
+timeout  : recv() = -1 after 1.0 s (Interrupted system call), signals caught: 1
+
+### TIME_WAIT and SO_REUSEADDR
+$ /work/examples/95-netprog/bin/c/pitfalls timewait 7710
+port 7710, first listener without SO_REUSEADDR, server closed first:
+  restart without SO_REUSEADDR: Address already in use
+  restart with    SO_REUSEADDR: Address already in use
+port 7711, first listener with SO_REUSEADDR, server closed first:
+  restart without SO_REUSEADDR: Address already in use
+  restart with    SO_REUSEADDR: ok
+$ ss -tan state time-wait
+Recv-Q Send-Q Local Address:Port Peer Address:Port 
+0      0          127.0.0.1:7710    127.0.0.1:53380
+0      0          127.0.0.1:7711    127.0.0.1:35410
+
+### Nagle + delayed ACK: write(10 bytes), write(10 bytes), read(1 byte)
+[srv] $ /work/examples/95-netprog/bin/c/pitfalls nagle-server 7720
+  (background, log nagle)
+[cli] $ /work/examples/95-netprog/bin/c/pitfalls nagle 10.0.0.1 7720 nagle
+nagle   : 20 requests, 38.96 ms per request
+[cli] $ /work/examples/95-netprog/bin/c/pitfalls nagle 10.0.0.1 7720 nodelay
+nodelay : 20 requests, 0.09 ms per request
+[cli] $ /work/examples/95-netprog/bin/c/pitfalls nagle 10.0.0.1 7720 writev
+writev  : 20 requests, 0.04 ms per request
+--- log of nagle:
+nagle-server: port 7720
+
+### listen backlog and net.core.somaxconn
+$ sysctl net.core.somaxconn net.ipv4.tcp_max_syn_backlog net.ipv4.tcp_abort_on_overflow
+net.core.somaxconn = 4096
+net.ipv4.tcp_max_syn_backlog = 128
+net.ipv4.tcp_abort_on_overflow = 0
+$ /work/examples/95-netprog/bin/c/pitfalls backlog 7730 2
+listen(fd, 2), no accept(): 3 of 10 connects completed in 1.5 s
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 3      2            0.0.0.0:7730      0.0.0.0:*   
+$ nstat -az TcpExtListenOverflows TcpExtListenDrops
+#kernel
+TcpExtListenOverflows           7                  0.0
+TcpExtListenDrops               7                  0.0
+
+### file descriptor limits
+$ sh -c 'ulimit -n; cat /proc/sys/fs/nr_open /proc/sys/fs/file-max'
+1024
+1048576
+94844
+$ /work/examples/95-netprog/bin/c/pitfalls fdlimit
+RLIMIT_NOFILE=16: 10 sockets created, then: Too many open files
+
+### byte order
+$ /work/examples/95-netprog/bin/c/pitfalls byteorder
+host order 8080 = 0x1f90; htons(8080) = 0x901f, bytes in memory 1f 90
+sin_port = 8080 without htons(): bound to port 36895
+inet_addr("10.0.0.1") = 0x0100000a, ntohl() = 0x0a000001
+
+### IPv4-mapped IPv6 and IPV6_V6ONLY
+$ sysctl net.ipv6.bindv6only
+net.ipv6.bindv6only = 0
+$ /work/examples/95-netprog/bin/c/pitfalls v6only 7740
+[::]:7740 IPV6_V6ONLY=0, IPv4 client: connected
+[::]:7740 IPV6_V6ONLY=1, IPv4 client: Connection refused

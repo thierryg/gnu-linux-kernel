@@ -1,0 +1,18 @@
+// iii-boot-stages.dot - the stages of a Linux boot in 2026 (KDT2010 slide 74 updated)
+digraph boot {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.25; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  fw   [label="firmware\nPC: UEFI (or legacy BIOS/CSM, coreboot)\nSoC: boot ROM -> SPL/TF-A -> U-Boot", fillcolor="#ffffff"];
+  bl   [label="boot loader / boot manager\nshim + GRUB 2, systemd-boot, U-Boot\n(or none: the EFI stub, a UKI)"];
+  stub [label="kernel entry\nx86: setup code or EFI stub -> decompressor\narm64: Image (or EFI zboot)"];
+  core [label="start_kernel(): CPU, memory, IRQs,\ntimers, scheduler, console, ..."];
+  init [label="rest_init(): PID 1 = kernel_init(), PID 2 = kthreadd\ndo_initcalls() levels 0-7, drivers probe"];
+  ram  [label="initramfs: rootfs (tmpfs/ramfs)\nrun /init (rdinit=) : find, decrypt, mount\nthe real root, switch_root"];
+  user [label="/sbin/init on the real root (init=)\nsystemd (most distributions), BusyBox init,\nOpenRC, a single application", fillcolor="#dfe9d8", color="#4f7a3a"];
+  fw -> bl [label="loads from ESP /\nflash / network"];
+  bl -> stub [label="kernel + initrd +\ncommand line (+ DTB)"];
+  stub -> core [label="decompressed,\npaging on"];
+  core -> init; init -> ram [label="if an initramfs\nhas /init"];
+  ram -> user [label="exec"]; init -> user [style=dashed, label="no initramfs:\nprepare_namespace()"];
+}

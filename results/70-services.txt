@@ -1,0 +1,714 @@
+== build (7.3.8, W=1)
+$ make -C kthreads
+$ make -C sync
+$ make -C lockdep_abba
+$ make -C lockbench
+$ make -C timers
+$ make -C deferred
+$ make -C lists
+$ make -C gpiosim_irq
+$ make -C edu_svc
+$ make -C pio_mmio
+$ make -C pseudofs
+$ gcc -O2 -Wall -Wextra -o user/sleepjitter user/sleepjitter.c
+$ gcc -O2 -Wall -Wextra -o user/devport user/devport.c
+built: deferred/deferred_demo.ko
+built: edu_svc/edu_svc.ko
+built: gpiosim_irq/gpiosim_irq.ko
+built: kthreads/kthread_demo.ko
+built: lists/lists_demo.ko
+built: lockbench/lockbench.ko
+built: lockdep_abba/abba.ko
+built: pio_mmio/pio_mmio.ko
+built: pseudofs/pseudofs_demo.ko
+built: sync/sync_demo.ko
+built: timers/timer_demo.ko
+== VM 1: services
+### VII.1 kernel threads
+$ uname -r
+7.3.8
+$ nproc
+2
+$ insmod kthreads/kthread_demo.ko
+$ scripts/kthreads.sh
+kernel threads: 67 (+ kthreadd), user processes: 21
+   41  TS       kworker
+    4  TS       kdemo
+    2  TS       cpuhp
+    2  TS       ksoftirqd
+    2  FF/99    migration
+    1  TS       kcompactd0
+    1  TS       kdevtmpfs
+    1  TS       kprobe
+    1  TS       kswapd0
+    1  TS       oom_reaper
+    1  TS       pool_workqueue_release
+    1  TS       pr
+    1  TS       rcu_exp_gp_kthread_worker
+    1  TS       rcu_exp_par_gp_kthread_worker
+    1  TS       rcu_preempt
+    1  TS       rcu_tasks_kthread
+    1  TS       rcu_tasks_rude_kthread
+    1  TS       scsi_eh_0
+    1  TS       scsi_eh_1
+    1  FF/50    irq
+    1  FF/50    watchdogd
+$ scripts/kthreads.sh kdemo
+  PID  PPID CLS RTPRIO  NI PSR STAT COMMAND
+  109     2  TS      -   0   1 S    kdemo-main
+  111     2  TS      -   0   0 S    kdemo/0
+  112     2  TS      -   0   1 S    kdemo/1
+  113     2  TS      -   0   0 S    kdemo-worker
+109    kdemo-main               Cpus_allowed_list:	0-1
+111    kdemo/0                  Cpus_allowed_list:	0
+112    kdemo/1                  Cpus_allowed_list:	1
+113    kdemo-worker             Cpus_allowed_list:	0-1
+$ echo 1 > /sys/module/kthread_demo/parameters/park
+$ ps -o pid,stat,wchan:20,comm -p $(pgrep kdemo-main)
+  PID STAT WCHAN                COMMAND
+  109 P    kthread_parkme       kdemo-main
+$ echo 0 > /sys/module/kthread_demo/parameters/park
+$ ps -o pid,stat,wchan:20,comm -p $(pgrep kdemo-main)
+  PID STAT WCHAN                COMMAND
+  109 S    main_fn              kdemo-main
+$ cat /sys/power/state
+freeze mem disk
+$ echo freezer > /sys/power/pm_test
+$ echo freeze > /sys/power/state
+$ echo none > /sys/power/pm_test
+$ rmmod kthread_demo
+$ dmesg | grep -E 'kdemo|PM: |Freezing|Restarting|freezing' | sed 's/^\[[ 0-9.]*\] //'
+PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+PM: RTC time: 07:38:21, date: 2026-12-08
+ACPI: PM: (supports S0 S3 S4 S5)
+PM:   Magic number: 6:958:621
+kdemo: main thread pid 109 on CPU 1, freezable
+kdemo: one-shot sum=500000500000, 1000 ms of the 1000 ms timeout left
+kdemo: worker job 0 runs in kdemo-worker (pid 113)
+kdemo: worker job 1 runs in kdemo-worker (pid 113)
+kdemo: worker job 2 runs in kdemo-worker (pid 113)
+kdemo: loaded
+kdemo: parking after 17 loops
+kdemo: unparked
+PM: suspend entry (s2idle)
+Freezing user space processes
+Freezing user space processes completed (elapsed 0.001 seconds)
+Freezing remaining freezable tasks
+Freezing remaining freezable tasks completed (elapsed 0.003 seconds)
+PM: suspend debug: Waiting for 5 second(s).
+Restarting tasks: Starting
+Restarting tasks: Done
+PM: suspend exit
+kdemo: thawed after suspend/freeze
+kdemo: kdemo/0 looped 31 times
+kdemo: kdemo/1 looped 31 times
+kdemo: main thread stops after 24 loops
+kdemo: unloaded, main thread returned 0
+### VII.2 synchronization
+$ insmod sync/sync_demo.ko
+$ rmmod sync_demo
+Filesystems sync: 0.001 seconds
+sync: bitops: first=3 next=70 weight=3 test_and_set(3) old=1
+sync: bitops: word=0x1 after change_bit(0)
+sync: bitops: test_and_clear_bit(0)=1, word=0x0
+sync: atomic: expected 2000000, atomic_t=2000000, plain int=1661646 (lost 338354 updates)
+sync: atomic: cmpxchg(5->7) returned 5, v=7
+sync: atomic: fetch_add(3) returned 7, v=10
+sync: atomic: inc_return() returned 11
+sync: atomic: dec_and_test() returned 0
+sync: atomic64: 1099511627776
+sync: refcount: count=2
+sync: refcount: inc_not_zero succeeded, count=3
+sync: refcount: last reference dropped, freeing
+sync: spinlock: events=1014 (1000 process + 14 timer)
+sync: rwlock: sum=10, table[0] now 10
+sync: semaphore: max holders observed=2 (count 2)
+sync: seqlock: 165752 consistent reads, 1095 retries, 0 torn
+sync: rcu: key1=101 key2=200, synchronize_rcu() took 1987 us
+sync: rcu: synchronize_rcu_expedited() took 29 us
+sync: percpu: cpu0 hits=100000
+sync: percpu: cpu1 hits=100000
+sync: percpu: total hits=200000 packets=200000 bytes=12800000
+sync: guard: results 1 0 -22, mutex unlocked
+sync: unloaded
+$ zcat /proc/config.gz | grep -E '^CONFIG_(PREEMPT|PREEMPT_LAZY|PREEMPT_DYNAMIC|PREEMPT_RT|PROVE_LOCKING)[= ]'
+CONFIG_PREEMPT_LAZY=y
+CONFIG_PREEMPT_DYNAMIC=y
+CONFIG_PROVE_LOCKING=y
+$ cat /sys/kernel/debug/sched/preempt
+full (lazy) 
+$ scripts/lockbench.sh lockbench/lockbench.ko 200000 1 2 4
+ns per increment (wall clock / total increments), 2 CPUs, 200000 iterations per thread
+mode           1 thr     2 thr     4 thr
+percpu          15.2       5.3       4.8
+atomic          41.5      17.1      17.0
+cmpxchg         49.4      21.1      30.0
+spinlock       482.8     201.9     164.1
+arch_spin       44.8      26.7      18.8
+mutex          450.9     336.6     325.1
+all counters correct
+$ grep -E 'lock-classes|direct dependencies|max locking depth' /proc/lockdep_stats
+ lock-classes:                         1036 [max: 8192]
+ direct dependencies:                  6460 [max: 32768]
+ indirect dependencies:               28183
+ all direct dependencies:             88052
+ max locking depth:                      15
+### VII.3 time
+$ zcat /proc/config.gz | grep -E '^CONFIG_(HZ|HZ_[0-9]+|NO_HZ_IDLE|NO_HZ_FULL|HIGH_RES_TIMERS)='
+CONFIG_NO_HZ_IDLE=y
+CONFIG_HIGH_RES_TIMERS=y
+CONFIG_HZ_1000=y
+CONFIG_HZ=1000
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource /sys/devices/system/clocksource/clocksource0/available_clocksource
+kvm-clock
+kvm-clock tsc hpet acpi_pm 
+$ grep -m1 -A1 'cpu: 0' /proc/timer_list; grep -m1 'resolution' /proc/timer_list
+cpu: 0
+ clock 0:
+  .resolution: 1 nsecs
+$ insmod timers/timer_demo.ko
+$ rmmod timer_demo
+timers: HZ=1000 jiffies=4294689447 jiffies_64=4294689447 (INITIAL_JIFFIES=4294667296)
+timers: uptime from jiffies: 22151 ms
+timers: wrap: b > a is 0, time_after(b, a) is 1
+timers: 1 jiffy = 1000 us, msecs_to_jiffies(10)=10, secs_to_jiffies(2)=2000
+timers: ktime_get=22226276301 ns, boottime=22226276071 ns, real=1796715523.935278986 s
+timers: coarse=22225996664 ns, raw=22150357935 ns, local_clock=22228777977 ns
+timers: periodic #0 time_of_day: 1796715524.984110
+timers: periodic #1 time_of_day: 1796715526.008108
+timers: periodic #2 time_of_day: 1796715527.032054
+timers: timer_list +1 jiffy          n= 500 min=-639781 avg=1071424 p99=3606075 max=6725405 ns late
+timers: hrtimer 100us REL_SOFT       n= 500 min=   5538 avg=  63048 p99= 875883 max=3135169 ns late
+timers: hrtimer 100us REL_HARD       n= 500 min=   2857 avg=  31400 p99= 222221 max=2440134 ns late
+timers: udelay(10) [busy]            n= 200 min=    477 avg=   1250 p99=  27265 max=  45879 ns late
+timers: ndelay(500) [busy]           n= 200 min=    342 avg=    460 p99=    573 max=   7251 ns late
+timers: usleep_range(100,200)        n= 200 min=  30097 avg= 179421 p99=2159228 max=4396465 ns late
+timers: fsleep(50)                   n= 200 min=  20674 avg=  70252 p99=1735563 max=1875911 ns late
+timers: msleep(1)                    n= 200 min= 212385 avg=1051641 p99=3792679 max=4713894 ns late
+timers: schedule_timeout(1 jiffy)    n= 200 min= 214512 avg=1029350 p99=3891991 max=4472621 ns late
+$ user/sleepjitter 1000 1000
+SCHED_OTHER              period 1000 us: min  73208 avg 224067 p99 2733878 max 4723606 ns late (slack 50000 ns)
+SCHED_OTHER, slack 1 ns  period 1000 us: min  14314 avg 316662 p99 3839402 max 6860997 ns late (slack 1 ns)
+SCHED_FIFO 80            period 1000 us: min  16255 avg 207467 p99 2670017 max 2886466 ns late (slack 0 ns)
+$ user/sleepjitter 100 2000
+SCHED_OTHER              period  100 us: min    730 avg 243698 p99 2552350 max 3239521 ns late (slack 50000 ns)
+SCHED_OTHER, slack 1 ns  period  100 us: min    646 avg 270533 p99 2414489 max 3101415 ns late (slack 1 ns)
+SCHED_FIFO 80            period  100 us: min   1490 avg  80792 p99  480576 max 1089303 ns late (slack 0 ns)
+$ cyclictest -q -m -D 3 -i 200 -p 80 -t 2
+# /dev/cpu_dma_latency set to 0us
+T: 0 (  272) P:80 I:200 C:   9781 Min:      0 Act: 1038 Avg:  168 Max:    9099
+T: 1 (  273) P:80 I:700 C:   3491 Min:      2 Act: 1286 Avg:  304 Max:    8573
+### VII.4 deferred work
+$ cat /proc/softirqs
+                    CPU0       CPU1       
+          HI:          0          0
+       TIMER:       2618       2808
+      NET_TX:          0          0
+      NET_RX:          0          0
+       BLOCK:         87         10
+    IRQ_POLL:          0          0
+     TASKLET:          2          1
+       SCHED:       7059       7718
+     HRTIMER:          0        500
+         RCU:       4707       5671
+$ insmod deferred/deferred_demo.ko
+$ scripts/wq-list.sh
+scsi_tmf_0           per_cpu=0 max_active=1 nice=0 cpumask=3 affinity_scope=default (cache_shard) affinity_strict=0
+scsi_tmf_1           per_cpu=0 max_active=1 nice=0 cpumask=3 affinity_scope=default (cache_shard) affinity_strict=0
+svc_unbound          per_cpu=0 max_active=1024 nice=0 cpumask=3 affinity_scope=default (cache_shard) affinity_strict=0
+ttyS-serial_8250     per_cpu=0 max_active=1024 nice=0 cpumask=3 affinity_scope=default (cache_shard) affinity_strict=0
+writeback            per_cpu=0 max_active=1024 nice=0 cpumask=3 affinity_scope=default (cache_shard) affinity_strict=0
+kworkers: 45 total
+  per-CPU high-prio (C:NH)   4
+  per-CPU normal (C:N)       8
+  rescuers (R-*)             20
+  unbound pools (u*)         13
+$ rmmod deferred_demo
+deferred: module_init            ctx=task    cpu=0 comm=insmod                   preempt_count=0x0
+deferred: tasklet                ctx=softirq cpu=0 comm=ksoftirqd/0              preempt_count=0x100
+deferred: system_bh_wq work      ctx=softirq cpu=0 comm=ksoftirqd/0              preempt_count=0x100
+deferred: system_percpu_wq work  ctx=task    cpu=0 comm=kworker/0:1              preempt_count=0x0
+deferred: system_dfl_wq work     ctx=task    cpu=0 comm=kworker/u9:1             preempt_count=0x0
+deferred: irq_work (hard)        ctx=hardirq cpu=0 comm=insmod                   preempt_count=0x1000001
+deferred: WQ_HIGHPRI work        ctx=task    cpu=0 comm=kworker/0:1H             preempt_count=0x0
+deferred: delayed work ran 20 ms after queueing
+deferred: cancel_delayed_work_sync() returned 1 (was pending)
+deferred: schedule_work() on a disabled work returned 0
+deferred: system_percpu_wq work  ctx=task    cpu=0 comm=kworker/0:1              preempt_count=0x0
+deferred: 4 x msleep(50) on ordered wq             took 203 ms
+deferred: 4 x msleep(50) on unbound wq             took  50 ms
+deferred: 4 x msleep(50) on per-CPU wq, CPU 0 only took  54 ms
+deferred: unloaded
+$ scripts/softirq-watch.sh -- ping -q -f -c 3000 127.0.0.1
+softirq       CPU0     CPU1
+HI:              0        0
+TIMER:          46       70
+NET_TX:          0        0
+NET_RX:          0     3000
+BLOCK:           0        0
+IRQ_POLL:        0        0
+TASKLET:         0        0
+SCHED:         121      169
+HRTIMER:         0        0
+RCU:            50      265
+ksoftirqd/0 used 0 clock ticks
+ksoftirqd/1 used 0 clock ticks
+### VII.5 lists
+$ insmod lists/lists_demo.ko
+$ rmmod lists_demo
+lists: list_for_each: data = 20
+lists: list_for_each: data = 10
+lists: list_for_each_entry: data = 20
+lists: list_for_each_entry: data = 10
+lists: a                      [ 42 7 19 ] (3 nodes)
+lists: b                      [ 3 88 21 ] (3 nodes)
+lists: a after splice         [ 42 7 19 3 88 21 ] (6 nodes)
+lists: a after list_sort      [ 3 7 19 21 42 88 ] (6 nodes)
+lists: odd keys removed       [ 42 88 ] (2 nodes)
+lists: after list_move_tail   [ 88 42 ] (2 nodes)
+lists: list_empty(a)=1
+lists: hash lookup uid 1001 -> bob
+lists: hash table: 4 entries in 8 buckets, sizeof(hlist_head)=8, sizeof(list_head)=16
+lists: llist event 0
+lists: llist event 1
+lists: llist event 2
+lists: llist event 3
+lists: xa_alloc -> id 0 for eth0
+lists: xa_alloc -> id 1 for eth1
+lists: xa_alloc -> id 2 for wlan0
+lists: xa[0] = eth0
+lists: xa[1] = eth1
+lists: xa[2] = wlan0
+lists: xa[1000000] = sparse
+lists: xa_load(2) = wlan0
+lists: rbtree leftmost (cached) = 100
+lists: rbtree in order: 100
+lists: rbtree in order: 300
+lists: rbtree in order: 500
+lists: rbtree in order: 900
+lists: rb_find(300) found
+### VII.6 interrupts
+$ head -12 /proc/interrupts
+            CPU0       CPU1       
+   0:         45          0  IO-APIC                  2-edge      timer
+   1:          0         13  IO-APIC                  1-edge      i8042
+   4:          0          2  IO-APIC                  4-edge      ttyS0
+   8:          1          0  IO-APIC                  8-edge      rtc0
+   9:          0          0  IO-APIC                  9-fasteoi   acpi
+  12:        125          0  IO-APIC                 12-edge      i8042
+  14:         44          0  IO-APIC                 14-edge      ata_piix
+  15:          0         16  IO-APIC                 15-edge      ata_piix
+  24:          0          0  PCI-MSIX-0000:00:05.0    0-edge      virtio2-config
+  25:          0          4  PCI-MSIX-0000:00:05.0    1-edge      virtio2-virtqueues
+  26:          0          0  PCI-MSIX-0000:00:06.0    0-edge      virtio3-config
+$ grep -E '^ *(NMI|LOC|IWI|RES|CAL|TLB):' /proc/interrupts
+ NMI:          0          0  Non-maskable interrupts
+ LOC:      25975      32465  Local timer interrupts
+ IWI:          7         12  IRQ work interrupts
+ RES:        132        106  Rescheduling interrupts
+ CAL:       6382      12006  Function call interrupts
+ TLB:         37         43  TLB shootdowns
+$ grep ^intr /proc/stat | cut -c1-70
+intr 101695 45 13 0 0 2 0 0 0 1 0 0 0 125 0 44 16 0 0 0 0 0 0 0 0 0 4 
+$ lspci -nn -s 0000:00:0b.0
+00:0b.0 Unclassified device [00ff]: Device [1234:11e8] (rev 10)
+$ insmod edu_svc/edu_svc.ko
+edu_svc 0000:00:0b.0: ident 0x010000ed (v1.0), liveness 0xedcba987, irq 40 (MSI)
+edu_svc 0000:00:0b.0: 1000 raised irqs: write->hardirq min 17130 avg 41624 max 4220059 ns, write->thread done avg 55049 ns
+edu_svc 0000:00:0b.0: factorial(12) = 479001600 (irq status 0x1)
+edu_svc 0000:00:0b.0: coherent DMA: cpu ffff8c14c764b000 phys 0x000000000764b000 dma 0x000000000764b000, round trip ok
+edu_svc 0000:00:0b.0: streaming DMA: phys 0x0000000000103000 mapped to dma 0x0000000000103000
+edu_svc 0000:00:0b.0: streaming DMA: round trip ok
+$ grep -E 'CPU|edu_svc' /proc/interrupts
+            CPU0       CPU1       
+  40:       1005          0  PCI-MSI-0000:00:0b.0     0-edge      edu_svc
+$ ls /sys/bus/pci/devices/0000:00:0b.0/msi_irqs
+40
+$ scripts/kthreads.sh irq/
+  PID  PPID CLS RTPRIO  NI PSR STAT COMMAND
+   42     2  FF     50   -   1 S    irq/9-acpi
+  368     2  FF     50   -   0 S    irq/40-edu_svc
+42     irq/9-acpi               Cpus_allowed_list:	1
+368    irq/40-edu_svc           Cpus_allowed_list:	0
+$ scripts/irq-affinity.sh 40
+40   edu_svc                      affinity 0-1    (mask 3) effective 0    node -1
+$ scripts/irqrate.sh -- sh -c 'echo 2000 > /sys/bus/pci/devices/0000:00:0b.0/raise'
+IRQ        CPU0      CPU1     total   per_sec  source
+40         2000         0      2000      9091  PCI-MSI-0000:00:0b.0 0-edge edu_svc
+CAL          34       547       581      2641  Function call interrupts
+LOC         192       196       388      1764  Local timer interrupts
+37          134         0       134       609  PCI-MSIX-0000:00:02.0 1-edge virtio0-requests
+RES           1         2         3        14  Rescheduling interrupts
+39            2         0         2         9  PCI-MSIX-0000:00:03.0 1-edge virtio1-requests
+TLB           1         1         2         9  TLB shootdowns
+(interval 0.22 s)
+$ scripts/irq-affinity.sh 40 0
+40   edu_svc                      affinity 0      (mask 1) effective 0    node -1
+$ scripts/irqrate.sh -- sh -c 'echo 2000 > /sys/bus/pci/devices/0000:00:0b.0/raise'
+IRQ        CPU0      CPU1     total   per_sec  source
+40         2000         0      2000      8333  PCI-MSI-0000:00:0b.0 0-edge edu_svc
+CAL          65       542       607      2529  Function call interrupts
+LOC         200       209       409      1704  Local timer interrupts
+37          134         0       134       558  PCI-MSIX-0000:00:02.0 1-edge virtio0-requests
+RES           0         3         3        12  Rescheduling interrupts
+39            2         0         2         8  PCI-MSIX-0000:00:03.0 1-edge virtio1-requests
+TLB           0         1         1         4  TLB shootdowns
+(interval 0.24 s)
+$ scripts/irq-affinity.sh 40 1
+40   edu_svc                      affinity 1      (mask 2) effective 0    node -1
+$ scripts/irqrate.sh -- sh -c 'echo 2000 > /sys/bus/pci/devices/0000:00:0b.0/raise'
+IRQ        CPU0      CPU1     total   per_sec  source
+40            1      1999      2000     10000  PCI-MSI-0000:00:0b.0 0-edge edu_svc
+CAL         333        97       430      2150  Function call interrupts
+LOC         172       178       350      1750  Local timer interrupts
+37          134         0       134       670  PCI-MSIX-0000:00:02.0 1-edge virtio0-requests
+RES           3         3         6        30  Rescheduling interrupts
+39            2         0         2        10  PCI-MSIX-0000:00:03.0 1-edge virtio1-requests
+TLB           1         1         2        10  TLB shootdowns
+(interval 0.20 s)
+$ cat /sys/bus/pci/devices/0000:00:0b.0/stats
+irq 40 hard 7005 thread 7005
+$ scripts/irq-affinity.sh -a
+1    i8042                        affinity 0-1    (mask 3) effective 1    node 0
+4    ttyS0                        affinity 0-1    (mask 3) effective 1    node 0
+8    rtc0                         affinity 0-1    (mask 3) effective 0    node 0
+9    acpi                         affinity 0-1    (mask 3) effective 1    node 0
+12   i8042                        affinity 0-1    (mask 3) effective 0    node 0
+14   ata_piix                     affinity 0-1    (mask 3) effective 0    node 0
+15   ata_piix                     affinity 0-1    (mask 3) effective 1    node 0
+24   virtio2-config               affinity 0-1    (mask 3) effective 0    node -1
+25   virtio2-virtqueues           affinity 0-1    (mask 3) effective 1    node -1
+26   virtio3-config               affinity 0-1    (mask 3) effective 0    node -1
+27   virtio3-virtqueues           affinity 0-1    (mask 3) effective 1    node -1
+28   virtio4-config               affinity 0-1    (mask 3) effective 0    node -1
+29   virtio4-virtqueues           affinity 0-1    (mask 3) effective 1    node -1
+30   virtio5-config               affinity 0-1    (mask 3) effective 0    node -1
+31   virtio5-virtqueues           affinity 0-1    (mask 3) effective 1    node -1
+32   virtio6-config               affinity 0-1    (mask 3) effective 0    node -1
+33   virtio6-virtqueues           affinity 0-1    (mask 3) effective 1    node -1
+34   virtio7-config               affinity 0-1    (mask 3) effective 0    node -1
+35   virtio7-virtqueues           affinity 0-1    (mask 3) effective 1    node -1
+36   virtio0-config               affinity 0-1    (mask 3) effective 1    node -1
+37   virtio0-requests             affinity 0-1    (mask 3) effective 0    node -1
+38   virtio1-config               affinity 0-1    (mask 3) effective 1    node -1
+39   virtio1-requests             affinity 0-1    (mask 3) effective 0    node -1
+40   edu_svc                      affinity 1      (mask 2) effective 1    node -1
+$ scripts/dma-info.sh 0000:00:0b.0
+== IOMMU
+iommu groups: 0 (no IOMMU: DMA addresses are physical addresses)
+== swiotlb
+no bounce pool (/sys/kernel/debug/swiotlb is empty): x86 sets one up only with RAM above 4 GiB,
+memory encryption, or swiotlb=force on the command line
+== zones usable for DMA (free pages)
+  DMA: 3832
+  DMA32: 205203
+  Normal: 0
+== 0000:00:0b.0
+driver: edu_svc
+PCI COMMAND register 0x0507: bus master 1
+msi irqs: 40 
+legacy irq: 40
+== dmaengine channels
+(none on this machine)
+== ATA devices: transfer mode negotiated by libata
+dev1.0: class ata, xfer_mode XFER_MW_DMA_2, dma_mode XFER_MW_DMA_2
+dev1.1: class unknown, xfer_mode XFER_PIO_SLOW, dma_mode 
+dev2.0: class atapi, xfer_mode XFER_MW_DMA_2, dma_mode XFER_MW_DMA_2
+dev2.1: class unknown, xfer_mode XFER_PIO_SLOW, dma_mode 
+$ rmmod edu_svc
+edu_svc 0000:00:0b.0: remove: 7005 hard / 7005 threaded interrupts
+$ scripts/gpiosim.sh create svc svc-bank 4
+chip gpiochip0 on device gpio-sim.0, label svc-bank, 4 lines
+$ insmod gpiosim_irq/gpiosim_irq.ko
+$ scripts/gpiosim.sh pull svc 0 up
+$ scripts/gpiosim.sh pull svc 0 down
+$ scripts/gpiosim.sh pull svc 0 up
+$ scripts/gpiosim.sh pull svc 0 down
+$ scripts/gpiosim.sh pull svc 0 up
+$ scripts/gpiosim.sh pull svc 0 down
+$ grep -E 'CPU|gpiosim' /proc/interrupts
+            CPU0       CPU1       
+  40:          4          2  irq_sim                  0  gpiosim-svc
+$ cat /sys/module/gpiosim_irq/parameters/hard_count
+6
+$ scripts/kthreads.sh gpiosim
+  PID  PPID CLS RTPRIO  NI PSR STAT COMMAND
+  894     2  FF     50   -   0 S    irq/40-gpiosim-svc
+894    irq/40-gpiosim-svc       Cpus_allowed_list:	0-1
+$ rmmod gpiosim_irq
+$ scripts/gpiosim.sh destroy svc
+gpiosim_irq: svc-bank line 0 -> Linux irq 40, hwirq 0, domain node0:node0
+gpiosim_irq: irq 40: level 1, irq/40-gpiosim- (SCHED_FIFO 50) ran 29330 ns after the hard handler
+gpiosim_irq: irq 40: level 0, irq/40-gpiosim- (SCHED_FIFO 50) ran 33699 ns after the hard handler
+gpiosim_irq: irq 40: level 1, irq/40-gpiosim- (SCHED_FIFO 50) ran 11409 ns after the hard handler
+gpiosim_irq: irq 40: level 0, irq/40-gpiosim- (SCHED_FIFO 50) ran 334252 ns after the hard handler
+gpiosim_irq: irq 40: level 1, irq/40-gpiosim- (SCHED_FIFO 50) ran 155349 ns after the hard handler
+gpiosim_irq: irq 40: level 0, irq/40-gpiosim- (SCHED_FIFO 50) ran 12273 ns after the hard handler
+gpiosim_irq: 6 hard, 6 threaded invocations
+### VII.7 I/O ports and I/O memory
+$ head -14 /proc/ioports
+0000-0cf7 : PCI Bus 0000:00
+  0000-001f : dma1
+  0020-0021 : pic1
+  0040-0043 : timer0
+  0050-0053 : timer1
+  0060-0060 : keyboard
+  0064-0064 : keyboard
+  0070-0077 : PNP0B00:00
+    0070-0077 : rtc0
+  0080-008f : dma page reg
+  00a0-00a1 : pic2
+  00c0-00df : dma2
+  00f0-00ff : fpu
+  0170-0177 : 0000:00:01.1
+$ insmod pio_mmio/pio_mmio.ko
+$ grep -E 'svc|rtc' /proc/ioports
+    0070-0077 : rtc0
+  00e0-00e3 : svc-testdev
+$ rmmod pio_mmio
+pio: request_region(0xe0, 4) granted
+pio: outl(0xdeadbeef) -> inl = 0xdeadbeef, inw = 0xbeef, inb = 0xef
+pio: outb_p(0x42) -> inb_p = 0x42
+pio: insl x3 = 0x11223344 0x11223344 0x11223344
+pio: ioport_map cookie 00000000d0a01a6e, ioread32 = 0xcafef00d
+pio: request_region(0x70, 2) refused: rtc_cmos owns it
+pio: CMOS RTC says 07:39:15 (register B 0x2)
+pio: request_mem_region(0xfed00000) granted
+pio: HPET id 0x9896808086a201: vendor 0x8086, 3 timers, period 10000000 fs (100000000 Hz), enabled 1
+pio: HPET counter advanced 102607 ticks in udelay(1000) = 1026 us
+pio: memcpy_fromio: 01 a2 86 80 80 96 98 00
+$ grep -i -E 'hpet|IOAPIC|0000:00:0b.0|System RAM|Kernel' /proc/iomem
+00001000-0009fbff : System RAM
+00100000-3ffdffff : System RAM
+  0ec00000-101696c7 : Kernel code
+  10200000-11182fff : Kernel rodata
+  11200000-115fdaff : Kernel data
+  1204a000-12bd3fff : Kernel bss
+  fea00000-feafffff : 0000:00:0b.0
+fec00000-fec003ff : IOAPIC 0
+fed00000-fed003ff : HPET 0
+$ user/devport
+ioperm+inl(0xe0)      = 0x600dcafe
+/dev/port pread(0xe0) = 0x600dcafe
+/dev/mem read @0xfed00000 (HPET, MMIO): Bad address
+/dev/mem mmap @0xfed00000 (HPET, MMIO): 0x009896808086a201
+/dev/mem read @0x1000000 (RAM at 16 MiB): Operation not permitted
+/dev/mem mmap @0x1000000 (RAM at 16 MiB): Operation not permitted
+$ zcat /proc/config.gz | grep -E '^# CONFIG_IO_STRICT|^CONFIG_(STRICT_DEVMEM|DEVMEM|DEVPORT|SECURITY_LOCKDOWN_LSM)='
+CONFIG_DEVMEM=y
+CONFIG_DEVPORT=y
+CONFIG_STRICT_DEVMEM=y
+# CONFIG_IO_STRICT_DEVMEM is not set
+$ cat /sys/kernel/security/lockdown 2>/dev/null || echo "lockdown LSM not built in"
+lockdown LSM not built in
+### VII.8 DMA and the old hdparm example
+$ grep -i -E "ata[0-9].*(DMA|configured)" /tmp/boot.log | sed "s/^\[[ 0-9.]*\] //"
+ata1: PATA max MWDMA2 cmd 0x1f0 ctl 0x3f6 bmdma 0xc200 irq 14 lpm-pol 0
+ata2: PATA max MWDMA2 cmd 0x170 ctl 0x376 bmdma 0xc208 irq 15 lpm-pol 0
+ata2.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+ata1.00: ATA-7: QEMU HARDDISK, 2.5+, max UDMA/100
+$ hdparm /dev/sda
+
+/dev/sda:
+ multcount     = 16 (on)
+ IO_support    =  1 (32-bit)
+ readonly      =  0 (off)
+ readahead     = 16384 (on)
+ geometry      = 8/255/63, sectors = 131072, start = 0
+$ hdparm -d1 /dev/sda
+ HDIO_SET_DMA failed: Inappropriate ioctl for device
+ HDIO_GET_DMA failed: Inappropriate ioctl for device
+
+/dev/sda:
+ setting using_dma to 1 (on)
+$ hdparm -I /dev/sda 2>/dev/null | grep -i -E 'model|dma|pio'
+	Model Number:       QEMU HARDDISK                           
+	DMA: sdma0 sdma1 sdma2 mdma0 mdma1 *mdma2 udma0 udma1 udma2 udma3 udma4 udma5 
+	PIO: pio0 pio1 pio2 pio3 pio4 
+$ cat /sys/class/ata_device/dev*/xfer_mode
+XFER_MW_DMA_2
+XFER_PIO_SLOW
+XFER_MW_DMA_2
+XFER_PIO_SLOW
+### VII.9 procfs, sysfs, debugfs
+$ mount | grep -E '^(proc|sysfs|debugfs|configfs|tracefs|securityfs) '
+proc on /proc type proc (rw,nosuid,nodev,noexec,relatime)
+configfs on /sys/kernel/config type configfs (rw,relatime)
+debugfs on /sys/kernel/debug type debugfs (rw,relatime)
+tracefs on /sys/kernel/tracing type tracefs (rw,relatime)
+$ cat /proc/version
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026
+$ head -3 /proc/meminfo
+MemTotal:         966236 kB
+MemFree:          835144 kB
+MemAvailable:     836032 kB
+$ tr '\0' ' ' < /proc/1/cmdline; echo
+/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init 
+$ insmod pseudofs/pseudofs_demo.ko
+$ cat /proc/perso
+You have read /proc/perso 1 times
+$ cat /proc/perso
+You have read /proc/perso 2 times
+$ echo 41 > /proc/perso
+$ cat /proc/perso
+You have read /proc/perso 42 times
+$ /bin/echo abc > /proc/perso
+echo: write error: Invalid argument
+$ cat /proc/svc_demo/stats /proc/svc_demo/items
+events: 0
+uptime_jiffies: 56052
+perso: 42
+0 alpha
+1 beta
+2 gamma
+3 delta
+$ ls -l /sys/kernel/svc_demo
+total 0
+-r--r--r-- 1 root root 4096 Dec  8 07:39 events
+--w------- 1 root root 4096 Dec  8 07:39 reset
+-rw-r--r-- 1 root root 4096 Dec  8 07:39 threshold
+$ echo 25 > /sys/kernel/svc_demo/threshold
+$ echo 3 > /sys/kernel/debug/svc_demo/trigger
+$ cat /sys/kernel/debug/svc_demo/state
+level=3 verbose=0 threshold=25 events=3
+$ scripts/pseudofs-walk.sh /proc/svc_demo /sys/kernel/svc_demo /sys/kernel/debug/svc_demo
+/proc/svc_demo/items                             = 0 alpha
+/proc/svc_demo/stats                             = events: 3
+/sys/kernel/svc_demo/events                      = 3
+/sys/kernel/svc_demo/reset                       (write-only, mode 200)
+/sys/kernel/svc_demo/threshold                   = 25
+/sys/kernel/debug/svc_demo/events                = 3
+/sys/kernel/debug/svc_demo/level                 = 3
+/sys/kernel/debug/svc_demo/state                 = level=3 verbose=0 threshold=25 events=3
+/sys/kernel/debug/svc_demo/trigger               (write-only, mode 200)
+/sys/kernel/debug/svc_demo/verbose               = N
+$ DEPTH=1 scripts/pseudofs-walk.sh /sys/module/pseudofs_demo
+/sys/module/pseudofs_demo/coresize               = 16384
+/sys/module/pseudofs_demo/initsize               = 0
+/sys/module/pseudofs_demo/initstate              = live
+/sys/module/pseudofs_demo/refcnt                 = 0
+/sys/module/pseudofs_demo/srcversion             = 5382ED16FCC6CB8F152ABFD
+/sys/module/pseudofs_demo/taint                  = O
+/sys/module/pseudofs_demo/uevent                 (write-only, mode 200)
+$ rmmod pseudofs_demo
+pseudofs: value 41 written to /proc/perso
+### final kernel log check
+$ dmesg | grep -c -E 'WARNING|BUG:|circular locking|KASAN|UBSAN|refcount_t' || true
+0
+== VM 2: pitfalls
+### pitfall 1: AB-BA lock order, reported by lockdep
+$ insmod lockdep_abba/abba.ko
+$ rmmod abba
+======================================================
+WARNING: possible circular locking dependency detected
+7.3.8 #1 Tainted: G           O       
+------------------------------------------------------
+abba-reporter/94 is trying to acquire lock:
+ffffffffc0321180 (cfg_lock){+.+.}-{4:4}, at: reporter_fn+0x2d/0x70 [abba]
+
+               but task is already holding lock:
+ffffffffc03210e0 (stats_lock){+.+.}-{4:4}, at: reporter_fn+0x18/0x70 [abba]
+
+               which lock already depends on the new lock.
+
+
+               the existing dependency chain (in reverse order) is:
+
+               -> #1 (stats_lock){+.+.}-{4:4}:
+       lock_acquire+0xce/0x2e0
+       __mutex_lock+0xdb/0x11c0
+       abba_init+0x2f/0xff0 [abba]
+       do_one_initcall+0x6c/0x2d0
+       do_init_module+0x60/0x260
+       init_module_from_file+0xc8/0xe0
+       idempotent_init_module+0x11a/0x310
+       __x64_sys_finit_module+0x71/0xe0
+       do_syscall_64+0x100/0x5e0
+       entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+               -> #0 (cfg_lock){+.+.}-{4:4}:
+       check_prev_add+0xeb/0xe60
+       __lock_acquire+0x150b/0x1ee0
+       lock_acquire+0xce/0x2e0
+       __mutex_lock+0xdb/0x11c0
+       reporter_fn+0x2d/0x70 [abba]
+       kthread+0xf6/0x120
+       ret_from_fork+0x2bf/0x370
+       ret_from_fork_asm+0x1a/0x30
+
+               other info that might help us debug this:
+
+ Possible unsafe locking scenario:
+
+       CPU0                    CPU1
+       ----                    ----
+  lock(stats_lock);
+                               lock(cfg_lock);
+                               lock(stats_lock);
+  lock(cfg_lock);
+
+                *** DEADLOCK ***
+
+locks held by abba-reporter/94: 1, on CPU#1:
+ #0: ffffffffc03210e0 (stats_lock){+.+.}-{4:4}, at: reporter_fn+0x18/0x70 [abba]
+
+               stack backtrace:
+CPU: 1 UID: 0 PID: 94 Comm: abba-reporter Tainted: G           O        7.3.8 #1 PREEMPT(lazy) 
+Tainted: [O]=OOT_MODULE
+Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+Call Trace:
+ <TASK>
+ dump_stack_lvl+0x5d/0x80
+ print_circular_bug.cold+0x178/0x1be
+ check_noncircular+0x146/0x160
+ check_prev_add+0xeb/0xe60
+ __lock_acquire+0x150b/0x1ee0
+ lock_acquire+0xce/0x2e0
+ ? reporter_fn+0x2d/0x70 [abba]
+ ? lock_is_held_type+0x85/0xf0
+ ? __pfx_reporter_fn+0x10/0x10 [abba]
+ ? __pfx_reporter_fn+0x10/0x10 [abba]
+ __mutex_lock+0xdb/0x11c0
+ ? reporter_fn+0x2d/0x70 [abba]
+ ? reporter_fn+0x2d/0x70 [abba]
+ ? __kthread_parkme+0x4a/0xd0
+ ? __pfx_reporter_fn+0x10/0x10 [abba]
+ ? reporter_fn+0x2d/0x70 [abba]
+ reporter_fn+0x2d/0x70 [abba]
+ kthread+0xf6/0x120
+ ? __pfx_kthread+0x10/0x10
+ ret_from_fork+0x2bf/0x370
+ ? __pfx_kthread+0x10/0x10
+ ret_from_fork_asm+0x1a/0x30
+ </TASK>
+$ dmesg | grep -E 'abba:' | sed 's/^\[[ 0-9.]*\] //'
+abba: loading out-of-tree module taints kernel.
+abba: reporter thread reads 42
+abba: done, no real deadlock happened this time
+$ grep -E 'debug_locks|lock-classes' /proc/lockdep_stats
+ lock-classes:                          949 [max: 8192]
+ debug_locks:                             0
+### pitfall 2: workqueue without WQ_PERCPU or WQ_UNBOUND
+$ insmod deferred/deferred_demo.ko legacy_flags=1
+$ rmmod deferred_demo
+workqueue: svc_legacy is using neither WQ_PERCPU or WQ_UNBOUND. Setting WQ_PERCPU.
+WARNING: kernel/workqueue.c:5938 at __alloc_workqueue+0x662/0x7f0, CPU#1: insmod/110
+Modules linked in: deferred_demo(O+) [last unloaded: abba(O)]
+CPU: 1 UID: 0 PID: 110 Comm: insmod Tainted: G           O        7.3.8 #1 PREEMPT(lazy) 
+Tainted: [O]=OOT_MODULE
+### pitfall 3: streaming DMA beyond a 28-bit device's reach
+$ insmod edu_svc/edu_svc.ko gfp_dma=0
+$ rmmod edu_svc
+edu_svc 0000:00:0b.0: ident 0x010000ed (v1.0), liveness 0xedcba987, irq 40 (MSI)
+edu_svc 0000:00:0b.0: 1000 raised irqs: write->hardirq min 18905 avg 39312 max 3283344 ns, write->thread done avg 45085 ns
+edu_svc 0000:00:0b.0: factorial(12) = 479001600 (irq status 0x1)
+edu_svc 0000:00:0b.0: coherent DMA: cpu ffff8a02c76cb000 phys 0x00000000076cb000 dma 0x00000000076cb000, round trip ok
+edu_svc 0000:00:0b.0: DMA addr 0x000000003ea20000+4096 overflow (mask fffffff, bus limit 0).
+WARNING: kernel/dma/direct.c:732 at dma_direct_map_phys+0x13d/0x280, CPU#0: insmod/127
+Modules linked in: edu_svc(O+) [last unloaded: deferred_demo(O)]
+RIP: 0010:dma_direct_map_phys+0x14d/0x280
+edu_svc 0000:00:0b.0: streaming DMA: cannot map phys 0x000000003ea20000
+edu_svc 0000:00:0b.0: remove: 1003 hard / 1003 threaded interrupts
+$ ls -A /sys/kernel/debug/swiotlb | wc -l
+0

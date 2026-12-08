@@ -1,0 +1,21 @@
+// vi-udev-flow.dot - KDT2010 slides 270 and 277 (hotplug, udev) for 7.3
+digraph udevflow {
+  rankdir=LR;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  subgraph cluster_k { label="kernel"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    da   [label="device_add()\nsysfs + devtmpfs node\n(devtmpfs: 2.6.32)"];
+    ue   [label="kobject_uevent_env()\nACTION, DEVPATH, SUBSYSTEM,\nSEQNUM, MAJOR/MINOR, MODALIAS"];
+    help [label="uevent_helper (/sbin/hotplug)\nCONFIG_UEVENT_HELPER, off\nby default (option: 3.16)", style="rounded,dashed,filled", fillcolor="#ffffff"];
+  }
+  subgraph cluster_u { label="user space"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    udevd [label="systemd-udevd (udev in systemd since 183, 2012)\nqueue ordered by SEQNUM and DEVPATH, workers"];
+    rules [label="rules: /usr/lib/udev/rules.d\n/etc/udev/rules.d, /run/udev/rules.d\nMODE, GROUP, SYMLINK, RUN, ENV,\nIMPORT{builtin}: kmod, path_id, input_id..."];
+    db    [label="/run/udev/data\n(udevadm info)"];
+    out   [label="netlink group 2 (\"libudev\")\nsystemd, NetworkManager, desktop", fillcolor="#dfe9d8", color="#4f7a3a"];
+    kmod  [label="modprobe MODALIAS\n(modules.alias)"];
+  }
+  da -> ue; ue -> udevd [label=" netlink\n group 1"]; ue -> help [style=dashed, label=" exec (legacy)"];
+  udevd -> rules -> db; rules -> kmod; udevd -> out;
+}

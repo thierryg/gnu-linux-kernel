@@ -1,0 +1,12 @@
+// ixa-skb-queue.dot - a sk_buff_head and its circular doubly linked list (OSP005 slide 19)
+digraph skbq {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.3;
+  node [shape=record, style="filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  head [label="{struct sk_buff_head|<n>next|<p>prev|qlen = 3|lock}", fillcolor="#dfe9d8", color="#4f7a3a"];
+  a [label="{struct sk_buff|<n>next|<p>prev|...}"];
+  b [label="{struct sk_buff|<n>next|<p>prev|...}"];
+  c [label="{struct sk_buff|<n>next|<p>prev|...}"];
+  head:n -> a; a:n -> b; b:n -> c; c:n -> head [constraint=false];
+  head:p -> c [style=dashed, constraint=false]; c:p -> b [style=dashed]; b:p -> a [style=dashed]; a:p -> head [style=dashed, constraint=false];
+}

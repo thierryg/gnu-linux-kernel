@@ -1,0 +1,23 @@
+// xn-socket-layers.dot - where the BSD socket API sits (OSP005 slide 63 redrawn, 2026)
+digraph layers {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.25; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  subgraph cluster_user { label="user space"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5"; style=dashed;
+    c    [label="C / C++\nsocket(), bind(), ...", fillcolor="#ffffff"];
+    go   [label="Go\nnet package +\nruntime netpoller", fillcolor="#ffffff"];
+    rs   [label="Rust\nstd::net, mio/tokio", fillcolor="#ffffff"];
+    py   [label="Python\nsocket, selectors,\nasyncio", fillcolor="#ffffff"];
+    libc [label="glibc wrappers\n(socket, accept4, sendmsg...)"];
+    raw  [label="raw syscall\n(Go: syscall.Syscall6,\nno libc)"];
+  }
+  sys  [label="system call layer: __sys_socket(), __sys_bind(), __sys_accept4(),\n__sys_sendmsg()... (net/socket.c), file descriptor -> struct file -> struct socket", fillcolor="#dfe9d8", color="#4f7a3a"];
+  bsd  [label="BSD socket layer: struct socket + proto_ops\n(inet_stream_ops, inet_dgram_ops, unix_stream_ops, packet_ops, netlink_ops)"];
+  inet [label="AF_INET / AF_INET6: struct sock + struct proto\n(tcp_prot, udp_prot, raw_prot, ping_prot)"];
+  other[label="AF_UNIX, AF_NETLINK,\nAF_PACKET (no IP layer)"];
+  ip   [label="IPv4 / IPv6: routing, netfilter, fragmentation"];
+  dev  [label="net_device: qdisc, driver, NAPI (Part IX)"];
+  c -> libc; rs -> libc; py -> libc; go -> raw;
+  libc -> sys; raw -> sys;
+  sys -> bsd; bsd -> inet; bsd -> other; inet -> ip; ip -> dev; other -> dev [style=dashed, label="AF_PACKET"];
+}

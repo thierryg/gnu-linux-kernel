@@ -1,0 +1,16 @@
+// v-symbols.dot - from EXPORT_SYMBOL to a loaded dependency
+digraph symbols {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  prov [label="kdt_provider.c\nEXPORT_SYMBOL(kdt_hello)\nEXPORT_SYMBOL_GPL(kdt_add)\nEXPORT_SYMBOL_NS_GPL(kdt_calls, \"KDT_DEMO\")", fillcolor="#ffffff"];
+  symv [label="provider/Module.symvers\nCRC  symbol  module  type  namespace"];
+  cons [label="kdt_consumer.c\nMODULE_IMPORT_NS(\"KDT_DEMO\")\ncalls kdt_hello/add/calls", fillcolor="#ffffff"];
+  modpost [label="modpost\nchecks namespaces, GPL,\nwrites __versions CRCs + depends="];
+  ko [label="kdt_consumer.ko\n.modinfo: depends=kdt_provider\nimport_ns=KDT_DEMO", fillcolor="#dfe9d8", color="#4f7a3a"];
+  depmod [label="depmod -a\nmodules.dep(.bin), modules.symbols,\nmodules.alias"];
+  load [label="modprobe kdt_consumer\n-> insmod kdt_provider, kdt_consumer\nresolve_symbol() at load"];
+  prov -> symv [label="make (modpost)"];
+  symv -> modpost [label="KBUILD_EXTRA_SYMBOLS"];
+  cons -> modpost -> ko -> depmod -> load;
+}

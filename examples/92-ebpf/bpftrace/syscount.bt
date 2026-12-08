@@ -1,0 +1,18 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// syscount.bt - system calls per process and per syscall number (top 10 each).
+// The raw_syscalls tracepoints fire for every syscall (one program for all of them);
+// args.id is the syscall number (see ausyscall --dump or the kernel's syscall_64.tbl).
+tracepoint:raw_syscalls:sys_enter
+{
+	@by_comm[comm] = count();
+	@by_id[args.id] = count();
+	@total = count();
+}
+
+END
+{
+	printf("\nTop processes:\n");   print(@by_comm, 10);
+	printf("\nTop syscall numbers:\n"); print(@by_id, 10);
+	clear(@by_comm); clear(@by_id);
+}

@@ -1,0 +1,22 @@
+// iv-mm-allocators.dot - the kernel memory allocators and what they sit on (7.3)
+digraph alloc {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  km   [label="kmalloc / kzalloc / kmalloc_obj\nkmem_cache_alloc, kfree", fillcolor="#ffffff"];
+  kv   [label="kvmalloc / kvfree\n(kmalloc first, vmalloc fallback)", fillcolor="#ffffff"];
+  vm   [label="vmalloc / vfree / vmap\nvirtually contiguous", fillcolor="#ffffff"];
+  dev  [label="devm_kzalloc, dma_alloc_coherent,\nioremap (not RAM)", fillcolor="#ffffff"];
+  slub [label="SLUB (only slab allocator since 6.8)\nkmalloc-8 ... kmalloc-8k caches, per-CPU slabs/sheaves"];
+  pa   [label="page allocator (buddy): alloc_pages, folio_alloc,\n__get_free_pages; orders 0..10; per-CPU page lists"];
+  zones [label="zones per NUMA node: DMA (<16 MiB), DMA32 (<4 GiB),\nNORMAL, MOVABLE, DEVICE (x86-64: no HIGHMEM)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  pt   [label="kernel page tables\nvmalloc area, 4 or 5 levels"];
+  km -> slub [label="<= 8 KiB"];
+  km -> pa [label="> 8 KiB"];
+  slub -> pa [label="slabs (order 0..3)"];
+  kv -> km; kv -> vm;
+  vm -> pa [label="order-0 pages"];
+  vm -> pt;
+  dev -> km; dev -> pa;
+  pa -> zones;
+}

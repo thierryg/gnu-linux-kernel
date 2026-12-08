@@ -1,0 +1,66 @@
+### 31-spi: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/31-spi KDIR=/opt/linux
+built: 31-spi/sdkspi_ctrl.ko (406096 bytes)
+built: 31-spi/sdkspi_dev.ko (405064 bytes)
+
+### 31-spi: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 31-spi/test.sh
+### sdkspi: test on 7.3.8, 2 CPU(s)
+
+======== controller, chips and client driver ========
+$ insmod ./31-spi/sdkspi_dev.ko
+$ insmod ./31-spi/sdkspi_ctrl.ko
+$ ls /sys/class/spi_master/ /sys/bus/spi/devices/
+/sys/bus/spi/devices/:
+spi0.0
+spi0.1
+
+/sys/class/spi_master/:
+spi0
+$ cat /sys/bus/spi/devices/spi0.0/modalias /sys/bus/spi/devices/spi0.1/modalias
+spi:sdkspi_dev
+spi:sdkspi_raw
+$ readlink /sys/bus/spi/devices/spi0.0/driver
+../../../../../../bus/spi/drivers/sdkspi_dev
+
+======== the client driver: regmap over SPI ========
+$ cat /sys/bus/spi/devices/spi0.0/who_am_i /sys/bus/spi/devices/spi0.0/value
+0x6b
+0
+$ echo 3735928559 > /sys/bus/spi/devices/spi0.0/value; cat /sys/bus/spi/devices/spi0.0/value
+3735928559
+check: 32-bit value round trip: ok
+$ cat /sys/kernel/debug/regmap/spi0.0/registers | grep -E '^(0f|10|11|12|13|20):'
+0f: 6b
+10: ef
+11: be
+12: ad
+13: de
+20: 01
+$ grep . /sys/class/spi_master/spi0/statistics/messages /sys/class/spi_master/spi0/statistics/bytes /sys/class/spi_master/spi0/statistics/transfers_split_maxsize
+/sys/class/spi_master/spi0/statistics/messages:132
+/sys/class/spi_master/spi0/statistics/bytes:276
+/sys/class/spi_master/spi0/statistics/transfers_split_maxsize:0
+
+======== CS1 from user space: driver_override -> spidev ========
+$ modprobe spidev
+$ echo spidev > /sys/bus/spi/devices/spi0.1/driver_override
+$ echo spi0.1 > /sys/bus/spi/drivers/spidev/bind
+$ ls -l /dev/spidev0.1
+crw------- 1 root root 153, 0 Dec  8 12:09 /dev/spidev0.1
+$ ./31-spi/user/spidev_test /dev/spidev0.1
+mode 0, max speed 1000000 Hz
+WHO_AM_I: rx = ff 6b
+regs 0x40..0x43: de ad be ef
+PASS
+$ echo spi0.1 > /sys/bus/spi/drivers/spidev/unbind
+
+======== unload ========
+$ rmmod sdkspi_ctrl
+$ rmmod sdkspi_dev spidev
+
+======== kernel log (dmesg | grep -E 'sdkspi|spidev') ========
+[    2.950380] sdkspi_dev: loading out-of-tree module taints kernel.
+[    2.983713] sdkspi_dev spi0.0: chip on spi0 CS0, mode 0, 10000000 Hz
+[    2.984839] sdkspi_ctrl sdkspi_ctrl: spi0: 2 chip selects, 50000000 Hz max
+SDK-RESULT: PASS sdkspi

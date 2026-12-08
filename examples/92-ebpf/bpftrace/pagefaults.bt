@@ -1,0 +1,16 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// pagefaults.bt - page faults per process (software perf event, one sample per fault)
+// and user page-fault addresses for one command (x86 exceptions tracepoint).
+software:page-faults:1
+{
+	@faults[comm] = count();
+}
+
+tracepoint:exceptions:page_fault_user
+/comm == str($1)/
+{
+	@addr_mb = lhist(args.address >> 20, 0, 1024, 64);	// MiB, linear buckets
+}
+
+END { print(@faults, 8); clear(@faults); }

@@ -1,0 +1,20 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// biolatency.bt - block I/O latency histogram (issue -> completion), per device.
+// Keyed by (dev, sector): the request pointer is not in these tracepoints' args.
+BEGIN { printf("Tracing block device I/O... Ctrl-C to end.\n"); }
+
+tracepoint:block:block_rq_issue
+{
+	@start[args.dev, args.sector] = nsecs;
+}
+
+tracepoint:block:block_rq_complete
+/@start[args.dev, args.sector]/
+{
+	@usecs[args.dev >> 20, args.dev & 0xfffff] =
+		hist((nsecs - @start[args.dev, args.sector]) / 1000);
+	delete(@start, (args.dev, args.sector));
+}
+
+END { clear(@start); }

@@ -1,0 +1,169 @@
+### 56-led: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/56-led KDIR=/opt/linux-kasan
+built: 56-led/ledtrig_sdk.ko (408464 bytes)
+built: 56-led/vbacklight.ko (388832 bytes)
+built: 56-led/vled.ko (419544 bytes)
+built: 56-led/vled_board.ko (366320 bytes)
+
+### 56-led: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 56-led/test.sh
+### vled: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load the drivers, then the board (software nodes) ========
+$ insmod ./56-led/vled.ko
+$ insmod ./56-led/vbacklight.ko
+$ insmod ./56-led/vled_board.ko
+$ ls /sys/class/leds
+blue:indicator
+green:activity
+input1::capslock
+input1::numlock
+input1::scrolllock
+red:status
+$ grep . /sys/class/leds/*:*/max_brightness
+/sys/class/leds/blue:indicator/max_brightness:15
+/sys/class/leds/green:activity/max_brightness:255
+/sys/class/leds/input1::capslock/max_brightness:1
+/sys/class/leds/input1::numlock/max_brightness:1
+/sys/class/leds/input1::scrolllock/max_brightness:1
+/sys/class/leds/red:status/max_brightness:255
+check: max-brightness property honored: ok
+
+======== brightness: the class calls brightness_set_blocking ========
+$ echo 255 > /sys/class/leds/red:status/brightness
+$ echo 7 > /sys/class/leds/blue:indicator/brightness
+$ echo 99 > /sys/class/leds/blue:indicator/brightness
+$ cat /sys/class/leds/blue:indicator/brightness
+15
+check: clamped to max_brightness: ok
+$ cat /sys/kernel/debug/vled/regs
+ch0 pwm 255 blink    0/   0 ms
+ch1 pwm   0 blink    0/   0 ms
+ch2 pwm  15 blink    0/   0 ms
+ch3 pwm   0 blink    0/   0 ms
+bus writes 2
+
+======== timer trigger: hardware blink (blink_set), then software fallback ========
+$ modprobe ledtrig-timer
+$ cat /sys/class/leds/red:status/trigger
+[none] kbd-scrolllock kbd-numlock kbd-capslock kbd-kanalock kbd-shiftlock kbd-altgrlock kbd-ctrllock kbd-altlock kbd-shiftllock kbd-shiftrlock kbd-ctrlllock kbd-ctrlrlock timer
+$ echo timer > /sys/class/leds/red:status/trigger
+$ ls /sys/class/leds/red:status
+brightness
+delay_off
+delay_on
+device
+max_brightness
+power
+subsystem
+trigger
+uevent
+$ cat /sys/class/leds/red:status/delay_on /sys/class/leds/red:status/delay_off
+500
+500
+$ echo 120 > /sys/class/leds/red:status/delay_on
+$ cat /sys/class/leds/red:status/delay_on
+100
+check: rounded by the blink engine: ok
+$ grep ch0 /sys/kernel/debug/vled/regs
+ch0 pwm 255 blink  100/ 500 ms
+$ echo 20 > /sys/class/leds/red:status/delay_on
+$ echo 20 > /sys/class/leds/red:status/delay_off
+$ cat /sys/class/leds/red:status/delay_on /sys/class/leds/red:status/delay_off
+20
+20
+bus writes in 1 s with the software blink timer: 49
+check: software blink drives the LED: ok
+
+======== heartbeat and pattern triggers (software, through the workqueue) ========
+$ modprobe ledtrig-heartbeat
+$ echo heartbeat > /sys/class/leds/red:status/trigger
+$ grep ch0 /sys/kernel/debug/vled/regs
+ch0 pwm   0 blink    0/   0 ms
+$ modprobe ledtrig-pattern
+$ echo pattern > /sys/class/leds/red:status/trigger
+$ echo '255 200 255 0 0 200 0 0' > /sys/class/leds/red:status/pattern
+$ echo 2 > /sys/class/leds/red:status/repeat
+$ cat /sys/class/leds/red:status/pattern /sys/class/leds/red:status/repeat
+255 200 255 0 0 200 0 0
+2
+$ echo none > /sys/class/leds/red:status/trigger
+$ cat /sys/class/leds/red:status/brightness
+0
+
+======== custom trigger: loaded after the LED whose default trigger it is ========
+$ cat /sys/class/leds/green:activity/trigger
+[none] default kbd-scrolllock kbd-numlock kbd-capslock kbd-kanalock kbd-shiftlock kbd-altgrlock kbd-ctrllock kbd-altlock kbd-shiftllock kbd-shiftrlock kbd-ctrlllock kbd-ctrlrlock timer heartbeat pattern
+$ insmod ./56-led/ledtrig_sdk.ko
+$ grep -o '\[sdk-pulse\]' /sys/class/leds/green:activity/trigger
+[sdk-pulse]
+$ ls /sys/class/leds/green:activity
+brightness
+count
+device
+max_brightness
+period_ms
+power
+pulse
+subsystem
+trigger
+uevent
+$ echo 50 > /sys/class/leds/green:activity/period_ms
+$ echo 3 > /sys/class/leds/green:activity/pulse
+$ cat /sys/class/leds/green:activity/count
+3
+check: 3 pulses: ok
+$ /bin/echo 0 > /sys/class/leds/green:activity/pulse
+echo: write error: Invalid argument
+[exit status 1, as expected]
+$ echo sdk-pulse > /sys/class/leds/blue:indicator/trigger
+$ echo none > /sys/class/leds/blue:indicator/trigger
+check: trigger attributes removed: ok
+
+======== backlight class ========
+$ ls /sys/class/backlight/vbacklight
+actual_brightness
+bl_power
+brightness
+device
+max_brightness
+power
+scale
+subsystem
+type
+uevent
+$ grep . /sys/class/backlight/vbacklight/type /sys/class/backlight/vbacklight/scale /sys/class/backlight/vbacklight/max_brightness /sys/class/backlight/vbacklight/brightness /sys/class/backlight/vbacklight/actual_brightness /sys/class/backlight/vbacklight/bl_power
+/sys/class/backlight/vbacklight/type:raw
+/sys/class/backlight/vbacklight/scale:linear
+/sys/class/backlight/vbacklight/max_brightness:1023
+/sys/class/backlight/vbacklight/brightness:512
+/sys/class/backlight/vbacklight/actual_brightness:512
+/sys/class/backlight/vbacklight/bl_power:0
+$ echo 100 > /sys/class/backlight/vbacklight/brightness
+$ cat /sys/class/backlight/vbacklight/actual_brightness
+100
+check: duty programmed: ok
+$ echo 4 > /sys/class/backlight/vbacklight/bl_power
+$ cat /sys/class/backlight/vbacklight/actual_brightness
+0
+check: powered down reads 0: ok
+$ echo 0 > /sys/class/backlight/vbacklight/bl_power
+$ /bin/echo 2000 > /sys/class/backlight/vbacklight/brightness
+echo: write error: Invalid argument
+[exit status 1, as expected]
+
+======== unload (the trigger first: LEDs attached to it are detached) ========
+$ rmmod ledtrig_sdk
+$ cat /sys/class/leds/green:activity/trigger
+[none] default kbd-scrolllock kbd-numlock kbd-capslock kbd-kanalock kbd-shiftlock kbd-altgrlock kbd-ctrllock kbd-altlock kbd-shiftllock kbd-shiftrlock kbd-ctrlllock kbd-ctrlrlock timer heartbeat pattern
+$ rmmod vled_board
+$ rmmod vbacklight
+$ rmmod vled
+
+======== kernel log (dmesg | grep -E 'vled|vbacklight|sdk-pulse|leds') ========
+[    4.954795] vled: loading out-of-tree module taints kernel.
+[    5.034715] vled vled: channel 0 registered as red:status
+[    5.048069] vled vled: channel 1 registered as green:activity
+[    5.048577] vled vled: channel 2 registered as blue:indicator
+[    5.049786] vbacklight vbacklight: max 1023, default 512
+SDK-RESULT: PASS vled

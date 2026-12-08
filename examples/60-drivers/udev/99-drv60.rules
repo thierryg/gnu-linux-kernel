@@ -1,0 +1,25 @@
+# 99-drv60.rules - udev rules for the Part VI example drivers.
+# Install in /etc/udev/rules.d/ (admin) or /run/udev/rules.d/ (volatile);
+# test without applying with: udevadm test /sys/class/ring/ring0
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Ring buffers: restrict access to a group, add stable names.
+SUBSYSTEM=="ring", KERNEL=="ring[0-9]*", MODE="0660", GROUP="dialout", \
+  SYMLINK+="drv60/ring-%n"
+
+# The USB loopback interface node: match attributes of the parent USB
+# device (ATTRS walks up the sysfs tree), name it after its serial number.
+SUBSYSTEM=="usbmisc", KERNEL=="lbusb[0-9]*", ATTRS{idVendor}=="1d6b", \
+  ATTRS{idProduct}=="0104", SYMLINK+="usb-loopback-$attr{serial}", MODE="0666"
+
+# The RAM disk and its partitions: by-name links like /dev/disk/by-*.
+SUBSYSTEM=="block", KERNEL=="kramdisk0", SYMLINK+="disk/by-drv60/ram"
+SUBSYSTEM=="block", KERNEL=="kramdisk0p[0-9]*", SYMLINK+="disk/by-drv60/ram-part%n"
+
+# The null-modem pair.
+SUBSYSTEM=="tty", KERNEL=="ttyloop[0-9]*", GROUP="dialout", MODE="0660", \
+  SYMLINK+="null-modem-%n"
+
+# A PCI device: set a property and run a program when it is added.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1234", ATTR{device}=="0x11e8", \
+  ENV{DRV60_EDU}="1", RUN+="/bin/sh -c 'echo edu $kernel added >> /run/drv60-udev.log'"

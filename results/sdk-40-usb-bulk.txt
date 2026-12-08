@@ -1,0 +1,159 @@
+### 40-usb-bulk: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/40-usb-bulk KDIR=/opt/linux
+built: 40-usb-bulk/sdkbulk.ko (525720 bytes)
+
+### 40-usb-bulk: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 40-usb-bulk/test.sh
+### sdkbulk: test on 7.3.8, 2 CPU(s)
+
+======== test bench: dummy_hcd + configfs loopback gadget ========
+$ usb_bench_start
+$ ls /sys/class/udc
+dummy_udc.0
+$ gadget_create loop 0x1209 0x0001 "SDK bulk loopback"
+$ modprobe usb_f_ss_lb
+$ gadget_function loop Loopback.0
+$ cat /sys/kernel/config/usb_gadget/loop/functions/Loopback.0/qlen /sys/kernel/config/usb_gadget/loop/functions/Loopback.0/bulk_buflen
+32
+4096
+$ gadget_link loop Loopback.0
+$ insmod ./40-usb-bulk/sdkbulk.ko
+$ gadget_bind loop
+check: device enumerated: ok
+check: sdkbulk bound: ok
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    1209:0001  480 Mb/s  SDK bulk loopback          pm=on/active
+  1-1:1.0      class ff/00/00  ep_02 ep_81  driver=sdkbulk
+usb1   1d6b:0002  480 Mb/s  Dummy host controller      pm=auto/active
+$ lsusb -d 1209:0001 -v | grep -E 'idVendor|idProduct|bInterfaceClass|bEndpointAddress|wMaxPacketSize|Transfer Type'
+  idVendor           0x1209 Generic
+  idProduct          0x0001 pid.codes Test PID
+      bInterfaceClass       255 Vendor Specific Class
+        bEndpointAddress     0x81  EP 1 IN
+          Transfer Type            Bulk
+        wMaxPacketSize     0x0200  1x 512 bytes
+        bEndpointAddress     0x02  EP 2 OUT
+          Transfer Type            Bulk
+        wMaxPacketSize     0x0200  1x 512 bytes
+$ ls -l /dev/sdkbulk0
+crw------- 1 root root 180, 192 Dec  8 11:57 /dev/sdkbulk0
+$ cat /sys/bus/usb/drivers/sdkbulk/1-1:1.0/modalias
+usb:v1209p0001d0100dc00dsc00dp00icFFisc00ip00in00
+
+======== data path: sizes around wMaxPacketSize, then a pipelined transfer ========
+$ ./40-usb-bulk/user/sdkbulk_loop /dev/sdkbulk0 sizes
+      1 bytes: ok
+     64 bytes: ok
+    511 bytes: ok
+    512 bytes: ok
+    513 bytes: ok
+   1024 bytes: ok
+   4000 bytes: ok
+   4096 bytes: ok
+   6000 bytes: ok
+$ ./40-usb-bulk/user/sdkbulk_loop /dev/sdkbulk0 bench 8
+  (14.6 MB/s on this run)
+  looped back 8250 KiB in 4000-byte writes, 16 per batch: data ok
+$ cat /sys/bus/usb/devices/1-1:1.0/sdkbulk_stats
+tx_bytes 8464721 tx_urbs 2121 rx_bytes 8464721 rx_urbs 2123 errors 0
+
+======== usbmon: the URBs of one 513-byte loop (bus 1, text API) ========
+$ usbmon_start 1
+$ printf '%513s' x > /dev/sdkbulk0 && head -c 513 /dev/sdkbulk0 | wc -c
+513
+$ usbmon_stop 12
+ffff8e1207cd4a80 13620386 S Bo:1:002:2 -115 513 = 20202020 20202020 20202020 20202020 20202020 20202020 20202020 20202020
+ffff8e1207cd4a80 13621399 C Bo:1:002:2 0 513 >
+ffff8e1207cd4840 13675435 S Bi:1:002:1 -115 4096 <
+ffff8e1207cd4840 13677427 C Bi:1:002:1 0 513 = 20202020 20202020 20202020 20202020 20202020 20202020 20202020 20202020
+(4 usbmon events captured)
+$ sh ./40-usb-bulk/bench/urb-errors.sh < /tmp/usbmon.txt
+2 x 0 success
+
+======== read timeout (nothing to receive) and module parameters ========
+$ echo 300 > /sys/module/sdkbulk/parameters/rx_timeout_ms
+$ ./40-usb-bulk/user/sdkbulk_loop /dev/sdkbulk0 timeout
+  read() = -1 (Connection timed out)
+$ grep . /sys/module/sdkbulk/parameters/max_tx_urbs /sys/module/sdkbulk/parameters/rx_buf_size /sys/module/sdkbulk/parameters/rx_timeout_ms
+/sys/module/sdkbulk/parameters/max_tx_urbs:8
+/sys/module/sdkbulk/parameters/rx_buf_size:4096
+/sys/module/sdkbulk/parameters/rx_timeout_ms:300
+
+======== runtime PM: autosuspend while the node is closed ========
+$ echo 100 > /sys/bus/usb/devices/1-1/power/autosuspend_delay_ms
+$ echo auto > /sys/bus/usb/devices/1-1/power/control
+$ cat /sys/bus/usb/devices/1-1/power/runtime_status
+suspended
+check: device autosuspended: ok
+$ ./40-usb-bulk/user/sdkbulk_loop /dev/sdkbulk0 sizes > /dev/null && echo loop ok after resume
+loop ok after resume
+$ cat /sys/bus/usb/devices/1-1/power/runtime_status
+active
+$ echo on > /sys/bus/usb/devices/1-1/power/control
+
+======== reset: pre_reset/post_reset quiesce the driver ========
+$ usbreset 1209:0001
+Resetting SDK bulk loopback ... ok
+$ head -c 1 /dev/sdkbulk0
+head: error reading '/dev/sdkbulk0': Broken pipe
+[exit status 1]
+$ ./40-usb-bulk/user/sdkbulk_loop /dev/sdkbulk0 sizes > /dev/null && echo loop ok after reset
+loop ok after reset
+
+======== disconnect while a reader is blocked in read() ========
+$ echo 0 > /sys/module/sdkbulk/parameters/rx_timeout_ms
+$ gadget_unbind loop
+$ cat /tmp/hold.txt
+  read() = -1 (Input/output error)
+  write() = -1 (No such device)
+check: reader failed, writer got ENODEV: ok
+check: node removed: ok
+
+======== comparison: the in-tree usbtest driver + testusb on gadget zero (sourcesink) ========
+$ gadget_create zero 0x0525 0xa4a0 "Gadget Zero"
+$ gadget_function zero SourceSink.0
+$ gadget_link zero SourceSink.0
+$ gadget_remove loop
+$ modprobe usbtest
+$ gadget_bind zero
+check: gadget zero enumerated: ok
+$ ./40-usb-bulk/user/testusb -a -t 1 -c 200 -s 4096 2>&1 | sed 's/[0-9.]* secs/N secs/'
+high speed	/dev/bus/usb/001/003	0
+/dev/bus/usb/001/003 test 1,    N secs
+$ ./40-usb-bulk/user/testusb -a -t 2 -c 200 -s 4096 2>&1 | sed 's/[0-9.]* secs/N secs/'
+high speed	/dev/bus/usb/001/003	0
+/dev/bus/usb/001/003 test 2,    N secs
+$ ./40-usb-bulk/user/testusb -a -t 9 -c 20 2>&1 | sed 's/[0-9.]* secs/N secs/'
+high speed	/dev/bus/usb/001/003	0
+/dev/bus/usb/001/003 test 9,    N secs
+$ ./40-usb-bulk/user/testusb -a -t 10 -c 20 2>&1 | sed 's/[0-9.]* secs/N secs/'
+high speed	/dev/bus/usb/001/003	0
+/dev/bus/usb/001/003 test 10,    N secs
+$ gadget_remove zero
+$ rmmod usbtest
+$ rmmod sdkbulk
+
+======== kernel log (dmesg | grep -E 'sdkbulk|usbtest|dummy_hcd|usb 1-1|zero') ========
+[    9.357153] dummy_hcd dummy_hcd.0: USB Host+Gadget Emulator, driver 02 May 2005
+[    9.357180] dummy_hcd dummy_hcd.0: Dummy host controller
+[    9.357361] dummy_hcd dummy_hcd.0: new USB bus registered, assigned bus number 1
+[   10.284720] sdkbulk: loading out-of-tree module taints kernel.
+[   10.308150] usbcore: registered new interface driver sdkbulk
+[   10.612740] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[   10.757469] sdkbulk 1-1:1.0: sdkbulk0: bulk IN 0x81 OUT 0x02 maxpacket 512, high-speed
+[   15.955486] usb 1-1: reset high-speed USB device number 2 using dummy_hcd
+[   16.654034] sdkbulk 1-1:1.0: bulk IN failed: -71
+[   16.656522] usb 1-1: USB disconnect, device number 2
+[   16.678435] sdkbulk 1-1:1.0: sdkbulk0 disconnected
+[   17.639795] usbcore: registered new interface driver usbtest
+[   17.923880] usb 1-1: new high-speed USB device number 3 using dummy_hcd
+[   18.054718] usbtest 1-1:1.0: Linux gadget zero
+[   18.054724] usbtest 1-1:1.0: high-speed {control in/out bulk-in bulk-out} tests (+alt)
+[   19.013120] usbtest 1-1:1.0: TEST 1:  write 4096 bytes 200 times
+[   19.209034] usbtest 1-1:1.0: TEST 2:  read 4096 bytes 200 times
+[   19.336538] usbtest 1-1:1.0: TEST 9:  ch9 (subset) control tests, 20 times
+[   19.435858] usbtest 1-1:1.0: TEST 10:  queue 32 control calls, 20 times
+[   19.452412] usb 1-1: USB disconnect, device number 3
+[   19.690907] usbcore: deregistering interface driver usbtest
+[   19.986290] usbcore: deregistering interface driver sdkbulk
+SDK-RESULT: PASS sdkbulk

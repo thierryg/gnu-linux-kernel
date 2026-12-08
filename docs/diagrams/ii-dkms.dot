@@ -1,0 +1,18 @@
+// ii-dkms.dot - DKMS states and actions (KDT2010 slides 64-65, updated)
+digraph dkms {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  none  [label="not known", fillcolor="#ffffff"];
+  added [label="added\n/var/lib/dkms/<m>/<v>/source\n-> /usr/src/<m>-<v>"];
+  built [label="built\n/var/lib/dkms/<m>/<v>/<kver>/<arch>/module"];
+  inst  [label="installed\n/lib/modules/<kver>/updates/dkms", fillcolor="#dfe9d8", color="#4f7a3a"];
+  none -> added [label="dkms add"];
+  added -> built [label="dkms build -k"];
+  built -> inst [label="dkms install -k\n(+ sign, depmod)"];
+  inst -> built [label="dkms uninstall -k"];
+  built -> added [label="dkms unbuild -k"];
+  added -> none [label="dkms remove --all"];
+  hook [label="new kernel package\n/etc/kernel/postinst.d/dkms\n-> dkms_autoinstaller", fillcolor="#ffffff"];
+  hook -> built [style=dashed];
+}

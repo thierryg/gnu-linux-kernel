@@ -1,0 +1,13 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// oomkill.bt - report OOM kills: victim, its RSS (pages), the trigger, the constraint.
+// oom_kill_process(struct oom_control *oc, const char *message) is a regular function:
+// fentry gives typed access to *oc through BTF.
+fentry:oom_kill_process
+{
+	$oc = args.oc;
+	$v = $oc->chosen;
+	printf("%s OOM by pid %d (%s): kill pid %d (%s), totalpages %d, order %d, msg=%s\n",
+	       strftime("%H:%M:%S", nsecs), pid, comm, $v->pid, $v->comm,
+	       $oc->totalpages, $oc->order, str(args.message));
+}

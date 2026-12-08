@@ -1,0 +1,5 @@
+kdemo-dkms (1.0-1) unstable; urgency=medium
+
+  * Initial package for the Part II DKMS example.
+
+ -- Lab User <maintainer@example.invalid>  Tue, 08 Dec 2026 12:00:00 +0000

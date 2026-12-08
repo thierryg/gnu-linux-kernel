@@ -1,0 +1,15 @@
+// ii-livepatch.dot - how livepatch redirects a function (ftrace-based)
+digraph livepatch {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  caller [label="caller\n(e.g. seq_read -> ->show())", fillcolor="#ffffff"];
+  old    [label="version_proc_show()\nentry: __fentry__ call site\n(patched to ftrace trampoline)"];
+  ft     [label="ftrace trampoline\nklp_ftrace_handler()"];
+  sel    [label="task in patched state?\n(consistency model:\nper-task TIF_PATCH_PENDING)"];
+  new    [label="klp_version_proc_show()\nin klp_version.ko", fillcolor="#dfe9d8", color="#4f7a3a"];
+  body   [label="original body\n(unpatched tasks)", fillcolor="#ffffff"];
+  caller -> old -> ft -> sel;
+  sel -> new [label="yes: set IP"];
+  sel -> body [label="no"];
+}

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# PKGBUILD - Arch Linux "-dkms" package (AUR style), built with makepkg.
+# NOT EXECUTED in the lab (no makepkg/pacman in Debian). The dkms package's
+# pacman hooks (/usr/share/libalpm/hooks/70-dkms-install.hook) run
+# "dkms install" for every installed kernel whose headers are present.
+pkgname=kdemo_dkms-dkms
+_modname=kdemo_dkms
+pkgver=1.0
+pkgrel=1
+pkgdesc="kdemo_dkms kernel module (DKMS)"
+arch=('any')
+license=('GPL-2.0-only')
+depends=('dkms')
+source=("${_modname}-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+	install -Dm644 "${_modname}-${pkgver}"/{dkms.conf,Kbuild,kdemo_dkms.c} \
+		-t "${pkgdir}/usr/src/${_modname}-${pkgver}/"
+}

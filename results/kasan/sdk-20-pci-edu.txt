@@ -1,0 +1,111 @@
+### 20-pci-edu: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/20-pci-edu KDIR=/opt/linux-kasan
+built: 20-pci-edu/sdkedu.ko (598912 bytes)
+
+### 20-pci-edu: test in the VM (default)
+$ lab/vm.sh -q "-device edu,addr=0x10.0,multifunction=on -device edu,addr=0x10.1" -a "" sh 20-pci-edu/test.sh
+### sdkedu: test on 7.3.8-kasan, 2 CPU(s)
+
+======== the device before the driver: a multi-function slot ========
+$ lspci -nn -d 1234:11e8
+00:10.0 Unclassified device [00ff]: Device [1234:11e8] (rev 10)
+00:10.1 Unclassified device [00ff]: Device [1234:11e8] (rev 10)
+$ lspci -vv -s 0000:00:10.0 | grep -E 'Region|MSI|Kernel|Interrupt'
+	Interrupt: pin A routed to IRQ 11
+	Region 0: Memory at fe900000 (32-bit, non-prefetchable) [size=1M]
+	Capabilities: [40] MSI: Enable- Count=1/1 Maskable- 64bit+
+$ cat /sys/bus/pci/devices/0000:00:10.0/modalias
+pci:v00001234d000011E8sv00001AF4sd00001100bc00scFFi00
+$ modinfo -F alias ./20-pci-edu/sdkedu.ko
+pci:v00001234d000011E8sv*sd*bc*sc*i*
+
+======== load: both functions probed ========
+$ insmod ./20-pci-edu/sdkedu.ko
+$ ls -l /dev/sdkedu*
+crw------- 1 root root 10, 259 Dec  8 12:11 /dev/sdkedu0
+crw------- 1 root root 10, 260 Dec  8 12:11 /dev/sdkedu1
+$ ls -l /sys/bus/pci/drivers/sdkedu/ | grep 0000
+lrwxrwxrwx 1 root root    0 Dec  8 12:11 0000:00:10.0 -> ../../../../devices/pci0000:00/0000:00:10.0
+lrwxrwxrwx 1 root root    0 Dec  8 12:11 0000:00:10.1 -> ../../../../devices/pci0000:00/0000:00:10.1
+$ cat /sys/bus/pci/devices/0000:00:10.0/irq_type /sys/bus/pci/devices/0000:00:10.0/devnode
+MSI
+/dev/sdkedu0
+$ grep sdkedu /proc/interrupts
+  40:          0          0  PCI-MSI-0000:00:10.0     0-edge      sdkedu
+  41:          0          0  PCI-MSI-0000:00:10.1     0-edge      sdkedu
+$ grep -A1 -i 'fea00000\|sdkedu' /proc/iomem | grep sdkedu
+    fe900000-fe9fffff : sdkedu
+    fea00000-feafffff : sdkedu
+$ lspci -vv -s 0000:00:10.0 | grep -E 'MSI:|Kernel driver'
+	Capabilities: [40] MSI: Enable+ Count=1/1 Maskable- 64bit+
+	Kernel driver in use: sdkedu
+
+======== sysfs: factorial through an attribute ========
+$ echo 10 > /sys/bus/pci/devices/0000:00:10.0/factorial; cat /sys/bus/pci/devices/0000:00:10.0/factorial
+3628800
+check: 10! = 3628800: ok
+
+======== C test program on each function ========
+$ ./20-pci-edu/user/sdkedu_test /dev/sdkedu0
+5! = 120
+12! = 479001600
+write+read 4096 bytes through the device buffer: identical
+bytes 99..103: b8 'edu' d4
+device buffer at 512 after DMA from the mmap()ed buffer: written through mmap
+mmap()ed buffer after DMA from the device: [512] = written through mmap
+stats: irqs=21 dma_bytes=12381 factorials=14 irq_type=MSI
+PASS
+$ ./20-pci-edu/user/sdkedu_test /dev/sdkedu1
+5! = 120
+12! = 479001600
+write+read 4096 bytes through the device buffer: identical
+bytes 99..103: b8 'edu' d4
+device buffer at 512 after DMA from the mmap()ed buffer: written through mmap
+mmap()ed buffer after DMA from the device: [512] = written through mmap
+stats: irqs=20 dma_bytes=12381 factorials=13 irq_type=MSI
+PASS
+$ printf 'shell data' | dd of=/dev/sdkedu1 bs=10 seek=1 status=none; dd if=/dev/sdkedu1 bs=10 skip=1 count=1 status=none; echo
+shell data
+$ cat /sys/bus/pci/devices/0000:00:10.0/irqs /sys/bus/pci/devices/0000:00:10.1/irqs
+21
+22
+
+======== runtime PM: allowed by user space, autosuspend 100 ms ========
+$ cat /sys/bus/pci/devices/0000:00:10.0/power/control /sys/bus/pci/devices/0000:00:10.0/power/runtime_status
+on
+active
+$ echo auto > /sys/bus/pci/devices/0000:00:10.0/power/control
+$ cat /sys/bus/pci/devices/0000:00:10.0/power/runtime_status
+suspended
+check: suspended: ok
+$ echo 5 > /sys/bus/pci/devices/0000:00:10.0/factorial; cat /sys/bus/pci/devices/0000:00:10.0/factorial
+120
+$ cat /sys/bus/pci/devices/0000:00:10.0/power/runtime_status
+active
+
+======== unbind while a file is open: the driver keeps its object alive ========
+$ exec 3</dev/sdkedu0; echo 0000:00:10.0 > /sys/bus/pci/drivers/sdkedu/unbind; dd bs=4 count=1 status=none <&3; echo dd status $?; exec 3<&-
+dd: error reading 'standard input': No such device
+dd status 1
+$ echo 0000:00:10.0 > /sys/bus/pci/drivers/sdkedu/bind
+$ ls /dev/sdkedu*
+/dev/sdkedu0
+/dev/sdkedu1
+
+======== remove and rescan the PCI function ========
+$ echo 1 > /sys/bus/pci/devices/0000:00:10.1/remove
+$ ls /dev/sdkedu*
+/dev/sdkedu0
+$ echo 1 > /sys/bus/pci/rescan
+$ ls /dev/sdkedu*
+/dev/sdkedu0
+/dev/sdkedu1
+$ rmmod sdkedu
+
+======== kernel log (dmesg | grep -E 'sdkedu') ========
+[    6.500644] sdkedu: loading out-of-tree module taints kernel.
+[    6.572406] sdkedu 0000:00:10.0: /dev/sdkedu0: edu v1.0, MSI irq 40, coherent buf at 0x0000000000100000
+[    6.639542] sdkedu 0000:00:10.1: /dev/sdkedu1: edu v1.0, MSI irq 41, coherent buf at 0x0000000002b16000
+[    9.354181] sdkedu 0000:00:10.0: /dev/sdkedu0: edu v1.0, MSI irq 40, coherent buf at 0x0000000002421000
+[    9.559161] sdkedu 0000:00:10.1: /dev/sdkedu1: edu v1.0, MSI irq 41, coherent buf at 0x00000000039f0000
+SDK-RESULT: PASS sdkedu

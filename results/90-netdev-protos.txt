@@ -1,0 +1,36 @@
+$ uname -r; sh /work/examples/90-netdev/scripts/protos.sh   (in the lab VM)
+7.3.8
+
+== /proc/net/protocols (struct proto registered with proto_register())
+protocol   size
+AF_VSOCK    2168
+PACKET      2688
+MPTCPv6     3192
+PINGv6      1984
+RAWv6       1984
+UDPv6       2176
+TCPv6       3392
+XDP         1920
+UNIX-STREAM  2112
+UNIX        2112
+MPTCP       3064
+PING        1680
+RAW         1856
+UDP         2048
+TCP         3264
+NETLINK     1928
+== socket() per address family (python3 socket module)
+AF_UNIX        1  ok
+AF_INET        2  ok
+AF_AX25        3  Address family not supported by protocol
+AF_IPX         4  Address family not supported by protocol
+AF_APPLETALK   5  Address family not supported by protocol
+AF_X25         9  Address family not supported by protocol
+AF_INET6      10  ok
+AF_DECnet     12  Address family not supported by protocol
+AF_NETLINK    16  ok
+AF_PACKET     17  ok
+AF_ATMPVC      8  Address family not supported by protocol
+AF_CAN        29  Protocol not supported
+AF_VSOCK      40  ok
+AF_XDP        44  ok

@@ -1,0 +1,575 @@
+
+======== I.1 V7 Unix system calls in 7.3.8 ========
+$ sh v7-syscalls.sh /opt/linux
+Table: arch/x86/entry/syscalls/syscall_64.tbl
+  native entries (common + 64): 386, x32-only entries: 36
+  highest native number: 472 (fchroot)
+
+V7 calls present under the same name (40):
+  access acct alarm brk chdir chmod chown chroot close creat dup dup2 exit
+  fork fstat getegid geteuid getgid getpid getuid ioctl kill link lseek mknod
+  mount open pause pipe ptrace read setgid setuid stat sync time times umask
+  unlink write
+V7 calls replaced by a successor (13):
+  _exit->exit_group exece->execve ftime->gettimeofday gtty->ioctl lock->mlock
+  nice->setpriority sbrk->brk signal->rt_sigaction stime->settimeofday
+  stty->ioctl tell->lseek umount->umount2 wait->wait4
+V7 calls with no x86-64 entry (6):
+  indir mpxcall phys pkoff pkon profil
+
+======== I.4 kernel versions ========
+$ sh kver.sh /opt/linux
+Top Makefile of /opt/linux:
+  VERSION = 7
+  PATCHLEVEL = 3
+  SUBLEVEL = 8
+  EXTRAVERSION = 
+  NAME = Baby Opossum Posse
+make kernelversion -> 7.3.8
+make kernelrelease -> 7.3.8  (+ CONFIG_LOCALVERSION)
+include/generated/utsrelease.h: #define UTS_RELEASE "7.3.8"
+include/generated/uapi/linux/version.h:
+  #define LINUX_VERSION_CODE 459528
+  #define KERNEL_VERSION(a,b,c) (((a) << 16) + ((b) << 8) + ((c) > 255 ? 255 : (c)))
+  #define LINUX_VERSION_MAJOR 7
+  #define LINUX_VERSION_PATCHLEVEL 3
+  #define LINUX_VERSION_SUBLEVEL 8
+
+Parsing release strings (MAJOR.MINOR[.SUBLEVEL][-rcN][-LOCAL]):
+  7.4-rc6                    major=7  minor=4   sublevel=-    rc=6   mainline release candidate
+  7.3.8                      major=7  minor=3   sublevel=8    rc=-   stable/longterm point release
+  6.18.67                    major=6  minor=18  sublevel=67   rc=-   stable/longterm point release
+  6.12.121                   major=6  minor=12  sublevel=121  rc=-   stable/longterm point release
+  7.3.8-kasan                major=7  minor=3   sublevel=8    rc=-   stable/longterm point release, local suffix "-kasan"
+  6.8.0-149-generic          major=6  minor=8   sublevel=0    rc=-   mainline release (X.Y, sublevel 0), distribution suffix "-149-generic"
+  2.6.32.27                  major=2  minor=6   sublevel=32   rc=-   2.6 era (4 numbers: 2.6.X.Y)
+  3.0                        major=3  minor=0   sublevel=-    rc=-   mainline release (X.Y, sublevel 0)
+  7.4.0-rc6-next-20261204    major=7  minor=4   sublevel=0    rc=6   mainline release candidate, linux-next snapshot
+  6.19.0-rc1+                major=6  minor=19  sublevel=0    rc=1   mainline release candidate, built from a modified tree (+)
+$ uname -r    # in the container: the HOST kernel (containers share it)
+6.8.0-149-generic
+$ gcc -Wall -Wextra -O2 -o kver-debian kver.c
+$ gcc -Wall -Wextra -O2 -I/opt/linux-headers/include -o kver-7.3.8 kver.c
+$ dpkg-query -W linux-libc-dev   # the headers of the distribution
+linux-libc-dev	6.12.121-1
+
+======== I.3 kernel.org releases (saved copy of releases.json) ========
+$ python3 -I releases.py releases-2026-12-08.json 7.4-rc6 7.4-rc3 7.3.8 7.3.2 6.18.67 6.12.100 6.1.194 5.15.227 5.10.240 7.2.15 2.6.32
+latest_stable: 7.3.8
+MONIKER    VERSION       RELEASED    EOL  SOURCE
+mainline   7.4-rc6       2026-12-06  no   https://git.kernel.org/torvalds/t/linux-7.4-rc6.tar.gz
+stable     7.3.8         2026-12-06  no   https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
+longterm   6.18.67       2026-12-06  no   https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz
+longterm   6.12.121      2026-12-06  no   https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.121.tar.xz
+longterm   6.6.164       2026-12-06  no   https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.164.tar.xz
+longterm   6.1.194       2026-12-06  no   https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.194.tar.xz
+longterm   5.15.227      2026-12-01  yes  https://cdn.kernel.org/pub/linux/kernel/v5.x/linux-5.15.227.tar.xz
+longterm   5.10.276      2026-12-01  yes  https://cdn.kernel.org/pub/linux/kernel/v5.x/linux-5.10.276.tar.xz
+linux-next next-20261207 2026-12-07  no   -
+(newest entry dated 2026-12-07)
+7.4-rc6        mainline 7.4-rc6 cycle
+7.4-rc3        mainline 7.4-rc6 cycle, not the latest -rc
+7.3.8          stable 7.3.y, latest (maintained)
+7.3.2          stable 7.3.y (maintained), 6 releases behind 7.3.8
+6.18.67        longterm 6.18.y, latest (maintained)
+6.12.100       longterm 6.12.y (maintained), 21 releases behind 6.12.121
+6.1.194        longterm 6.1.y, latest (maintained)
+5.15.227       longterm 5.15.y, latest (EOL)
+5.10.240       longterm 5.10.y (EOL), 36 releases behind 5.10.276
+7.2.15         branch no longer listed: end of life on kernel.org
+2.6.32         branch no longer listed: end of life on kernel.org
+
+======== I.2 size of the 7.3.8 source tree ========
+$ sh tree-stats.sh /opt/linux
+Source tree: /opt/linux (version 7.3.8)
+Tree entries: 96107 (96005 regular files, 102 symbolic links)
+Lines in regular files: 43901579   directories: 5923
+
+Lines per top-level directory:
+  DIRECTORY        FILES      LINES  SHARE
+  drivers/         37991   26728481  60.9%
+  arch/            18683    4863914  11.1%
+  tools/            9628    2508739   5.7%
+  sound/            2996    1701977   3.9%
+  Documentation/   11438    1699125   3.9%
+  fs/               2354    1675988   3.8%
+  include/          6730    1478201   3.4%
+  net/              1907    1320649   3.0%
+  kernel/            746     583879   1.3%
+  lib/               914     352148   0.8%
+  mm/                206     232858   0.5%
+  rust/              596     168340   0.4%
+  security/          314     132093   0.3%
+  scripts/           707     126090   0.3%
+  crypto/            184     107232   0.2%
+  block/             103      74373   0.2%
+  samples/           293      43279   0.1%
+  io_uring/           89      28477   0.1%
+  virt/               21      11218   0.0%
+  ipc/                13       9895   0.0%
+  init/               17       7222   0.0%
+  LICENSES/           23       4537   0.0%
+  usr/                23       1743   0.0%
+  certs/              12       1413   0.0%
+  (top files)         17      39708
+
+Lines per kind of file:
+  C source (.c)                    37384 files   26779289 lines
+  C header (.h)                    27171 files   10964181 lines
+  device tree (.dts/.dtsi)          6462 files    2154071 lines
+  other                             5325 files    1109434 lines
+  documentation (.rst/.txt)         5008 files     942307 lines
+  YAML (DT bindings, netlink)       5782 files     662239 lines
+  scripts (.sh/.py/.pl/.awk)        1654 files     392610 lines
+  assembly (.S)                     1339 files     371532 lines
+  Kconfig                           1945 files     234899 lines
+  Rust (.rs)                         496 files     191815 lines
+  Makefile/Kbuild                   3439 files      99202 lines
+
+Kconfig files: 1945   distinct Kconfig symbols: 21922
+This build's .config: 1630 built-in (=y), 81 modules (=m), 2680 not set
+
+Largest subdirectories of drivers/ (lines):
+  drivers/gpu/              8543772
+  drivers/net/              5356318
+  drivers/media/            1562122
+  drivers/scsi/             1074550
+  drivers/clk/               861545
+  drivers/pinctrl/           602416
+  drivers/usb/               592073
+  drivers/infiniband/        444418
+  drivers/iio/               430535
+  drivers/accel/             384718
+  drivers/video/             311372
+  drivers/staging/           309908
+
+Largest architecture directories (lines):
+  arch/arm64/               1441113
+  arch/arm/                 1118310
+  arch/powerpc/              526958
+  arch/x86/                  483836
+  arch/mips/                 334232
+  arch/m68k/                 173562
+  arch/sparc/                125023
+  arch/s390/                 124137
+
+======== I.2 architectures ========
+$ sh arch-list.sh /opt/linux
+ARCH        64BIT !MMU  RUST  EFI  DT   defconfigs   .dts
+alpha       yes   -     -     -    -             1      0
+arc         -     -     -     -    yes          13     14
+arm         -     yes   yes   yes  yes          75   1727
+arm64       yes   -     yes   yes  yes           3   1599
+csky        -     -     -     -    yes           1      0
+hexagon     -     -     -     -    -             1      0
+loongarch   yes   -     yes   yes  yes           2      3
+m68k        -     yes   -     -    -            27      0
+microblaze  -     -     -     -    yes           1      1
+mips        yes   -     -     -    yes          55     76
+nios2       -     -     -     -    yes           2      2
+openrisc    -     -     -     -    yes           6      5
+parisc      yes   -     -     -    -             2      0
+powerpc     yes   -     yes   -    yes          60    171
+riscv       yes   yes   yes   yes  yes           7     66
+s390        yes   -     yes   -    -             6      0
+sh          -     yes   -     -    yes          54      1
+sparc       yes   -     -     -    yes           2      0
+um          -     -     yes   -    -             2      0
+x86         yes   -     yes   yes  yes           5      0
+xtensa      -     -     -     -    yes           9      7
+21 architecture directories.
+
+======== I.3 MAINTAINERS ========
+$ sh maintainers-stats.sh /opt/linux
+MAINTAINERS: 30222 lines, 3330 entries (subsystems, drivers, files)
+
+Fields:
+  M:   4380
+  R:    799
+  L:   3111
+  S:   3296
+  T:    855
+  F:   9872
+  X:    100
+  N:    105
+  K:     66
+  W:    567
+  Q:    171
+  B:     70
+  C:     56
+  P:     39
+
+Status (S:) of the entries:
+   2235 Maintained
+    807 Supported
+    143 Orphan
+    105 Odd Fixes
+      2 Obsolete
+      1 Orphaned
+      1 Orphan / Obsolete
+      1 Externally maintained
+      1 Buried alive in reporters
+
+Source code management (T:) of the entries:
+    847 git
+      2 quilt
+      1 hg
+  git trees hosted on git.kernel.org: 436
+
+Most referenced mailing lists (L:):
+    340 linux-media@vger.kernel.org
+    252 netdev@vger.kernel.org
+    164 linux-arm-kernel@lists.infradead.org
+    152 linux-iio@vger.kernel.org
+    111 linux-kernel@vger.kernel.org
+    103 linux-hwmon@vger.kernel.org
+     94 platform-driver-x86@vger.kernel.org
+     86 dri-devel@lists.freedesktop.org
+     65 linux-pci@vger.kernel.org
+     61 linux-pm@vger.kernel.org
+
+$ scripts/get_maintainer.pl --nogit --nogit-fallback --roles drivers/net/dummy.c
+Andrew Lunn <address masked> (maintainer:NETWORKING DRIVERS)
+"David S. Miller" <address masked> (maintainer:NETWORKING DRIVERS)
+Eric Dumazet <address masked> (maintainer:NETWORKING DRIVERS)
+Jakub Kicinski <address masked> (maintainer:NETWORKING DRIVERS)
+Paolo Abeni <address masked> (maintainer:NETWORKING DRIVERS)
+netdev@vger.kernel.org (open list:NETWORKING DRIVERS)
+linux-kernel@vger.kernel.org (open list)
+
+$ scripts/get_maintainer.pl --nogit --nogit-fallback --roles kernel/module/main.c
+Luis Chamberlain <address masked> (maintainer:MODULE SUPPORT)
+Petr Pavlu <address masked> (maintainer:MODULE SUPPORT)
+Daniel Gomez <address masked> (maintainer:MODULE SUPPORT)
+Sami Tolvanen <address masked> (maintainer:MODULE SUPPORT)
+Aaron Tomlin <address masked> (reviewer:MODULE SUPPORT)
+linux-modules@vger.kernel.org (open list:MODULE SUPPORT)
+linux-kernel@vger.kernel.org (open list:MODULE SUPPORT)
+
+$ scripts/get_maintainer.pl --nogit --nogit-fallback --roles init/main.c
+linux-kernel@vger.kernel.org (open list)
+
+
+======== I.3 patch flow ========
+$ sh patchflow.sh /opt/linux
+$ git log -1 --format=fuller
+commit 586d0fa2a5951fc6755cfed45c8de87c34b5db11
+Author:     Jane Developer <jane@example.invalid>
+AuthorDate: Tue Dec 1 10:00:00 2026 +0000
+Commit:     Jane Developer <jane@example.invalid>
+CommitDate: Tue Dec 1 10:00:00 2026 +0000
+
+    misc: demo: check the kmalloc() return value
+    
+    demo_init() stores the result of kmalloc() without checking it, so an
+    allocation failure is only detected by the first user of the buffer.
+    Return -ENOMEM instead, as the driver cannot work without it.
+    
+    Signed-off-by: Jane Developer <jane@example.invalid>
+    Fixes: 5f674752b83a ("misc: demo: add demo driver")
+    Reported-by: Some Tester <tester@example.invalid>
+    Assisted-by: LLM coccinelle
+
+$ git interpret-trailers --parse < commit message
+Signed-off-by: Jane Developer <jane@example.invalid>
+Fixes: 5f674752b83a ("misc: demo: add demo driver")
+Reported-by: Some Tester <tester@example.invalid>
+Assisted-by: LLM coccinelle
+
+$ git format-patch -1 --subject-prefix=PATCH v2 -o out/
+0001-misc-demo-check-the-kmalloc-return-value.patch
+
+$ cat out/0001-misc-demo-check-the-kmalloc-return-value.patch
+From 586d0fa2a5951fc6755cfed45c8de87c34b5db11 Mon Sep 17 00:00:00 2001
+From: Jane Developer <jane@example.invalid>
+Date: Tue, 1 Dec 2026 10:00:00 +0000
+Subject: [PATCH v2] misc: demo: check the kmalloc() return value
+
+demo_init() stores the result of kmalloc() without checking it, so an
+allocation failure is only detected by the first user of the buffer.
+Return -ENOMEM instead, as the driver cannot work without it.
+
+Signed-off-by: Jane Developer <jane@example.invalid>
+Fixes: 5f674752b83a ("misc: demo: add demo driver")
+Reported-by: Some Tester <tester@example.invalid>
+Assisted-by: LLM coccinelle
+---
+ drivers/misc/demo.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/misc/demo.c b/drivers/misc/demo.c
+index e538423..247ebf7 100644
+--- a/drivers/misc/demo.c
++++ b/drivers/misc/demo.c
+@@ -7,6 +7,8 @@ static char *buf;
+ static int __init demo_init(void)
+ {
+ 	buf = kmalloc(64, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
+ 	return 0;
+ }
+ 
+-- 
+2.47.3
+
+
+$ scripts/checkpatch.pl --no-tree out/0001-misc-demo-check-the-kmalloc-return-value.patch
+WARNING: Reported-by: should be immediately followed by Closes: or Link: with a URL to the report
+#12: 
+Reported-by: Some Tester <tester@example.invalid>
+Assisted-by: LLM coccinelle
+
+total: 0 errors, 1 warnings, 8 lines checked
+
+NOTE: For some of the reported defects, checkpatch may be able to
+      mechanically convert to the typical style using --fix or --fix-inplace.
+
+out/0001-misc-demo-check-the-kmalloc-return-value.patch has style problems, please review.
+
+NOTE: If any of the errors are false positives, please report
+      them to the maintainer, see CHECKPATCH in MAINTAINERS.
+
+$ git am -s ../dev/out/0001-misc-demo-check-the-kmalloc-return-value.patch
+Applying: misc: demo: check the kmalloc() return value
+$ git log -1 --format=%an (author) / %cn (committer)%n%n%(trailers)
+Jane Developer (author) / Max Maintainer (committer)
+
+Signed-off-by: Jane Developer <jane@example.invalid>
+Fixes: 5f674752b83a ("misc: demo: add demo driver")
+Reported-by: Some Tester <tester@example.invalid>
+Assisted-by: LLM coccinelle
+Signed-off-by: Max Maintainer <max@example.invalid>
+
+
+======== I.5 SPDX license identifiers ========
+$ sh spdx-survey.sh /opt/linux
+Files examined: 89671   without an SPDX tag in their first 5 lines: 10686
+
+Most frequent SPDX-License-Identifier expressions:
+    29727 GPL-2.0
+    18444 GPL-2.0-only
+     9066 GPL-2.0-or-later
+     3910 (GPL-2.0-only OR BSD-2-Clause)
+     3343 GPL-2.0+
+     2595 MIT
+     1352 (GPL-2.0+ OR MIT)
+     1103 GPL-2.0 WITH Linux-syscall-note
+      955 (GPL-2.0 OR BSD-2-Clause)
+      896 GPL-2.0-only OR BSD-2-Clause
+      692 GPL-2.0 OR BSD-3-Clause
+      537 (GPL-2.0 OR MIT)
+      522 GPL-2.0 OR Linux-OpenIB
+      450 BSD-3-Clause
+      397 BSD-3-Clause-Clear
+
+Expressions per family (each file counted once):
+  (any) WITH Linux-syscall-note     1533
+  GPL-2.0 only                     49332
+  GPL-2.0 or later                 12593
+  multi-licensed (... OR ...)      12695
+  other single license              4365
+
+UAPI headers (include/uapi, arch/*/include/uapi): 1547, with Linux-syscall-note: 1438
+UAPI headers without the note: their licenses
+     79 (none)
+     15 MIT
+      8 BSD-3-Clause
+      6 GPL-2.0
+      1 GPL-2.0-only
+  examples:
+  include/uapi/drm/asahi_drm.h                               MIT
+  include/uapi/drm/drm.h                                     MIT
+  include/uapi/drm/drm_fourcc.h                              MIT
+  include/uapi/drm/drm_mode.h                                MIT
+
+======== I.5 exported symbols ========
+$ sh exports-survey.sh /opt/linux
+Module.symvers of this build (15918 exported symbols):
+  EXPORT_SYMBOL            6386
+  EXPORT_SYMBOL_GPL        9532
+  of which exported by vmlinux: 15432
+  in a symbol namespace:        176
+
+Most used namespaces:
+     52 SND_HDA_CODEC_REALTEK
+     25 DMA_BUF
+     12 GENERIC_PT_IOMMU
+     10 NET_SCHED_INTERNAL
+      8 EFIVAR
+      7 module:kvm
+      7 SND_HDA_SCODEC_COMPONENT
+      6 NETDEV_INTERNAL
+
+Some symbols and their export type:
+  _printk                      EXPORT_SYMBOL      vmlinux
+  kmalloc_caches               EXPORT_SYMBOL      vmlinux
+  __kmalloc_noprof             EXPORT_SYMBOL      vmlinux
+  jiffies                      EXPORT_SYMBOL      vmlinux
+  ktime_get                    EXPORT_SYMBOL_GPL  vmlinux
+  __register_chrdev            EXPORT_SYMBOL      vmlinux
+  platform_driver_unregister   EXPORT_SYMBOL_GPL  vmlinux
+  __platform_driver_register   EXPORT_SYMBOL_GPL  vmlinux
+  usb_register_driver          EXPORT_SYMBOL_GPL  vmlinux
+  pci_enable_device            EXPORT_SYMBOL      vmlinux
+  device_create                EXPORT_SYMBOL_GPL  vmlinux
+  class_create                 EXPORT_SYMBOL_GPL  vmlinux
+  misc_register                EXPORT_SYMBOL      vmlinux
+  sock_register                EXPORT_SYMBOL      vmlinux
+  register_netdev              EXPORT_SYMBOL      vmlinux
+  request_threaded_irq         EXPORT_SYMBOL      vmlinux
+
+EXPORT_SYMBOL* macros written in the sources (C files):
+    20981 EXPORT_SYMBOL_GPL(
+    16126 EXPORT_SYMBOL(
+     1663 EXPORT_SYMBOL_NS_GPL(
+      535 EXPORT_SYMBOL_NS(
+
+======== I.5 MODULE_LICENSE() of the modules of 7.3.8 ========
+$ sh modlicense-survey.sh 7.3.8
+Loadable modules in /lib/modules/7.3.8: 89
+     73 GPL
+     15 GPL v2
+      1 Dual BSD/GPL
+
+Built-in modules (from modules.builtin.modinfo): 286
+  their license strings (a module may carry several):
+    242 GPL
+     27 GPL v2
+     14 Dual BSD/GPL
+     13 GPL and additional rights
+      4 Dual MIT/GPL
+
+Strings accepted as GPL-compatible by include/linux/license.h:
+  "GPL"
+  "GPL v2"
+  "GPL and additional rights"
+  "Dual BSD/GPL"
+  "Dual MIT/GPL"
+  "Dual MPL/GPL"
+
+======== I.5 building the license demo modules ========
+$ make -s -C dual_ok KDIR=/opt/linux
+$ make -s -C prop_ok KDIR=/opt/linux
+$ make -s -C prop_lib KDIR=/opt/linux
+$ make -s -C gpl_user KDIR=/opt/linux
+$ make -s -C gpl_inherit KDIR=/opt/linux
+$ make -s -C no_license    # expected to fail
+ERROR: modpost: no_license.ko: missing MODULE_LICENSE()
+make[4]: *** [/opt/linux/scripts/Makefile.modpost:147: Module.symvers] Error 1
+make[3]: *** [/opt/linux/Makefile:2180: modpost] Error 2
+make[2]: *** [/opt/linux/Makefile:248: __sub-make] Error 2
+make[1]: *** [Makefile:248: __sub-make] Error 2
+make: *** [Makefile:8: all] Error 2
+(exit status 2)
+$ make -s -C prop_gplsym    # expected to fail
+ERROR: modpost: prop_gplsym.ko: GPL-incompatible module uses GPL-only symbol 'ktime_get'
+make[4]: *** [/opt/linux/scripts/Makefile.modpost:147: Module.symvers] Error 1
+make[3]: *** [/opt/linux/Makefile:2180: modpost] Error 2
+make[2]: *** [/opt/linux/Makefile:248: __sub-make] Error 2
+make[1]: *** [Makefile:248: __sub-make] Error 2
+make: *** [Makefile:8: all] Error 2
+(exit status 2)
+$ make -s -C prop_gplsym KBUILD_MODPOST_WARN=1    # no: this is not a warning
+ERROR: modpost: prop_gplsym.ko: GPL-incompatible module uses GPL-only symbol 'ktime_get'
+$ make -s -C prop_gplsym KDIR=/opt/linux KCFLAGS=-DDEMO_GPL
+$ python3 -I set-license.py prop_gplsym/prop_gplsym.ko Proprietary
+prop_gplsym/prop_gplsym.ko: license=GPL -> license=Proprietary
+$ modinfo -F license prop_ok/prop_ok.ko
+Proprietary
+$ modinfo prop_gplsym/prop_gplsym.ko
+filename:       /work/examples/10-kernel/prop_gplsym/prop_gplsym.ko
+description:    Proprietary module using EXPORT_SYMBOL_GPL ktime_get()
+license:        Proprietary
+srcversion:     D497D89C0FF9651002E446C
+depends:        
+name:           prop_gplsym
+retpoline:      Y
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+
+======== I.4/I.5 loading them in the 7.3.8 VM ========
+$ lab/vm.sh sh examples/10-kernel/vm-inner.sh
+# cat /proc/version
+Linux version 7.3.8 (root@buildkitsandbox) (gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026
+# uname -r
+7.3.8
+# /work/examples/10-kernel/kver-debian
+uname: sysname=Linux release=7.3.8 machine=x86_64
+       version=#1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026
+running kernel : 7.3.8 extra="" -> code 0x070308
+built against  : LINUX_VERSION_CODE 0x060c79 = 6.12.121
+glibc          : 2.41
+this is a 7.x kernel (numbering since 2026-04-12)
+# /work/examples/10-kernel/kver-7.3.8
+uname: sysname=Linux release=7.3.8 machine=x86_64
+       version=#1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026
+running kernel : 7.3.8 extra="" -> code 0x070308
+built against  : LINUX_VERSION_CODE 0x070308 = 7.3.8
+glibc          : 2.41
+this is a 7.x kernel (numbering since 2026-04-12)
+
+# sh /work/examples/10-kernel/taint.sh
+taint value: 0
+  0: not tainted
+# insmod /work/examples/10-kernel/dual_ok/dual_ok.ko
+# sh /work/examples/10-kernel/taint.sh
+taint value: 4096
+  bit 12    4096  O  OOT_MODULE           externally-built (out-of-tree) module was loaded
+  short:   "Tainted: G           O       "
+  verbose: "Tainted: [O]=OOT_MODULE"
+  module dual_ok: taint 'O'
+# insmod /work/examples/10-kernel/prop_ok/prop_ok.ko
+# sh /work/examples/10-kernel/taint.sh
+taint value: 4097
+  bit  0       1  P  PROPRIETARY_MODULE   proprietary module was loaded (G when clear)
+  bit 12    4096  O  OOT_MODULE           externally-built (out-of-tree) module was loaded
+  short:   "Tainted: P           O       "
+  verbose: "Tainted: [P]=PROPRIETARY_MODULE, [O]=OOT_MODULE"
+  module dual_ok: taint 'O'
+  module prop_ok: taint 'PO'
+# insmod /work/examples/10-kernel/prop_gplsym/prop_gplsym.ko
+insmod: ERROR: could not insert module /work/examples/10-kernel/prop_gplsym/prop_gplsym.ko: Unknown symbol in module
+(exit status 1)
+# insmod /work/examples/10-kernel/prop_lib/prop_lib.ko
+# insmod /work/examples/10-kernel/gpl_user/gpl_user.ko
+insmod: ERROR: could not insert module /work/examples/10-kernel/gpl_user/gpl_user.ko: Unknown symbol in module
+(exit status 1)
+# insmod /work/examples/10-kernel/gpl_inherit/gpl_inherit.ko
+# grep -H . /sys/module/<each demo module>/taint
+/sys/module/dual_ok/taint:O
+/sys/module/prop_ok/taint:PO
+/sys/module/prop_lib/taint:PO
+/sys/module/gpl_inherit/taint:PO
+# lsmod | grep -E 'dual_ok|prop_|gpl_'
+gpl_inherit            12288  0
+prop_lib               12288  1 gpl_inherit
+prop_ok                12288  0
+dual_ok                12288  0
+# rmmod prop_lib
+rmmod: ERROR: Module prop_lib is in use by: gpl_inherit
+(exit status 1)
+# rmmod gpl_inherit prop_lib prop_ok dual_ok
+# the taint mask is sticky: unloading the modules does not clear it
+# sh /work/examples/10-kernel/taint.sh
+taint value: 4097
+  bit  0       1  P  PROPRIETARY_MODULE   proprietary module was loaded (G when clear)
+  bit 12    4096  O  OOT_MODULE           externally-built (out-of-tree) module was loaded
+  short:   "Tainted: P           O       "
+  verbose: "Tainted: [P]=PROPRIETARY_MODULE, [O]=OOT_MODULE"
+# dmesg
+[   15.078634] dual_ok: loading out-of-tree module taints kernel.
+[   15.092896] dual_ok: loaded, ktime_get() = 15089125727 ns (GPL-only symbol)
+[   15.556560] prop_ok: module license 'Proprietary' taints kernel.
+[   15.556567] Disabling lock debugging due to kernel taint
+[   15.556569] prop_ok: module license taints kernel.
+[   15.562306] prop_ok: loaded at jiffies=4294682701 (only EXPORT_SYMBOL symbols)
+[   16.042494] prop_gplsym: Unknown symbol ktime_get (err -2)
+[   16.173075] prop_lib: loaded, exports prop_lib_answer()
+[   16.299517] gpl_user: module uses symbols prop_lib_answer from proprietary module prop_lib, inheriting taint.
+[   16.299532] gpl_user: Unknown symbol ktime_get (err -2)
+[   16.436581] gpl_inherit: module uses symbols prop_lib_answer from proprietary module prop_lib, inheriting taint.
+[   16.440912] gpl_inherit: prop_lib_answer() = 42
+[   16.967866] gpl_inherit: unloaded
+[   17.023185] prop_lib: unloaded
+[   17.082459] prop_ok: unloaded
+[   17.132953] dual_ok: unloaded

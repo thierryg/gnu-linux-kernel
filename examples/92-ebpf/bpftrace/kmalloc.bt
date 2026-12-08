@@ -1,0 +1,12 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// kmalloc.bt - kmalloc() sizes (histogram) and bytes per kernel call stack.
+// kmem:kmalloc reports bytes_req (asked) and bytes_alloc (slab size really used).
+tracepoint:kmem:kmalloc
+{
+	@req_bytes = hist(args.bytes_req);
+	@waste = sum(args.bytes_alloc - args.bytes_req);
+	@by_stack[kstack(4)] = sum(args.bytes_alloc);
+}
+
+END { print(@by_stack, 3); clear(@by_stack); }

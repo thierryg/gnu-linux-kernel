@@ -1,0 +1,150 @@
+### 62-firmware: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/62-firmware KDIR=/opt/linux-kasan
+built: 62-firmware/fw_board.ko (360656 bytes)
+built: 62-firmware/vfw.ko (429088 bytes)
+built: 62-firmware/vprop.ko (391416 bytes)
+built: 62-firmware/vprop_overlay.ko (365392 bytes)
+
+### 62-firmware: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 62-firmware/test.sh
+### firmware: test on 7.3.8-kasan, 2 CPU(s)
+
+======== firmware search path and files ========
+$ printf %s /work/examples/sdk/62-firmware/fw > /sys/module/firmware_class/parameters/path
+$ cat /sys/module/firmware_class/parameters/path
+/work/examples/sdk/62-firmware/fw
+$ ls -l /work/examples/sdk/62-firmware/fw/example | sed 1d
+-rw-r--r-- 1 root root 4112 Dec  8 12:17 vfw.bin
+-rw-r--r-- 1 root root  297 Dec  8 12:17 vprop-overlay.dtbo
+$ modinfo -F firmware ./62-firmware/vfw.ko
+example/vfw-calib.bin
+example/vfw.bin
+
+======== asynchronous load at probe time ========
+$ insmod ./62-firmware/vfw.ko
+$ insmod ./62-firmware/vprop.ko
+$ insmod ./62-firmware/fw_board.ko
+$ cat /sys/bus/platform/devices/vfw/fw_state /sys/bus/platform/devices/vfw/fw_version
+running
+1.2
+check: image 1.2 running: ok
+
+======== on-demand load, bad images, missing file ========
+$ ./62-firmware/user/mkvfw /work/examples/sdk/62-firmware/fw/example/vfw-1.3.bin 1 3 8192
+/work/examples/sdk/62-firmware/fw/example/vfw-1.3.bin: v1.3, 8192 payload bytes, crc32 b65ef7bf
+$ echo example/vfw-1.3.bin > /sys/bus/platform/devices/vfw/load
+$ cat /sys/bus/platform/devices/vfw/fw_version
+1.3
+check: image 1.3 running: ok
+$ ./62-firmware/user/mkvfw /work/examples/sdk/62-firmware/fw/example/vfw-bad.bin 2 0 1024 corrupt
+/work/examples/sdk/62-firmware/fw/example/vfw-bad.bin: v2.0, 1024 payload bytes, crc32 5d3de8ed
+$ /bin/echo example/vfw-bad.bin > /sys/bus/platform/devices/vfw/load
+echo: write error: Bad message
+[exit status 1, as expected]
+$ cat /sys/bus/platform/devices/vfw/fw_state
+failed
+$ /bin/echo example/missing.bin > /sys/bus/platform/devices/vfw/load
+echo: write error: No such file or directory
+[exit status 1, as expected]
+$ /bin/echo ../../etc/passwd > /sys/bus/platform/devices/vfw/load
+echo: write error: Invalid argument
+[exit status 1, as expected]
+
+======== optional calibration file: absent, then present (rebind) ========
+$ dmesg | grep -E 'calibration'
+[    5.068117] vfw vfw: no calibration file, using defaults
+$ head -c 8 /dev/zero > /work/examples/sdk/62-firmware/fw/example/vfw-calib.bin
+$ echo vfw > /sys/bus/platform/drivers/vfw/unbind
+$ echo vfw > /sys/bus/platform/drivers/vfw/bind
+$ dmesg | grep -E 'calibration'
+[    5.068117] vfw vfw: no calibration file, using defaults
+[    5.251511] vfw vfw: calibration: 8 bytes
+
+======== firmware upload into the device flash ========
+$ ls /sys/class/firmware/vfw-flash
+cancel
+data
+device
+error
+loading
+power
+remaining_size
+status
+subsystem
+uevent
+$ cat /sys/class/firmware/vfw-flash/status /sys/class/firmware/vfw-flash/error
+idle
+$ ./62-firmware/user/mkvfw /tmp/flash-2.0.bin 2 0 20000
+/tmp/flash-2.0.bin: v2.0, 20000 payload bytes, crc32 debda163
+$ upload /tmp/flash-2.0.bin
+$ cat /sys/class/firmware/vfw-flash/status /sys/class/firmware/vfw-flash/error /sys/class/firmware/vfw-flash/remaining_size
+idle
+0
+check: upload succeeded: ok
+$ upload /work/examples/sdk/62-firmware/fw/example/vfw-bad.bin
+$ cat /sys/class/firmware/vfw-flash/status /sys/class/firmware/vfw-flash/error
+idle
+preparing:firmware-invalid
+check: bad image refused: ok
+
+======== device properties from a software node ========
+$ cat /sys/bus/platform/devices/vprop.0/summary /sys/bus/platform/devices/vprop.0/fwnode
+label=board-sensor rate=50 low-power=1 channels=0,1
+swnode board-sensor
+
+======== device properties from a device-tree overlay ========
+$ ls /sys/firmware/devicetree/base
+#address-cells
+#size-cells
+name
+$ insmod ./62-firmware/vprop_overlay.ko
+$ ls /sys/firmware/devicetree/base
+#address-cells
+#size-cells
+name
+vprop-sensor
+$ ls /sys/firmware/devicetree/base/vprop-sensor
+channels
+compatible
+label
+name
+sample-rate-hz
+$ tr -d '\000' < /sys/firmware/devicetree/base/vprop-sensor/label; echo
+dt-sensor
+$ ls /sys/bus/platform/drivers/vprop
+bind
+module
+uevent
+unbind
+vprop-sensor
+vprop.0
+$ cat /sys/bus/platform/drivers/vprop/vprop-sensor/summary /sys/bus/platform/drivers/vprop/vprop-sensor/fwnode /sys/bus/platform/drivers/vprop/vprop-sensor/modalias
+label=dt-sensor rate=100 low-power=0 channels=2,3,5
+of vprop-sensor
+of:Nvprop-sensorT(null)Cexample,vprop
+check: DT device bound: ok
+$ rmmod vprop_overlay
+check: node gone: ok
+
+======== unload ========
+$ rmmod fw_board
+$ rmmod vprop
+$ rmmod vfw
+
+======== kernel log (dmesg | grep -E 'vfw|vprop|firmware|OF:') ========
+[    4.983608] vfw: loading out-of-tree module taints kernel.
+[    5.058441] vprop vprop.0: 'board-sensor' from board-sensor: 2 channels at 50 Hz
+[    5.061004] vfw vfw: firmware 1.2 running (4096 bytes)
+[    5.068117] vfw vfw: no calibration file, using defaults
+[    5.119052] vfw vfw: firmware 1.3 running (8192 bytes)
+[    5.167637] vfw vfw: firmware CRC mismatch: 83a38dbc
+[    5.189772] vfw vfw: Direct firmware load for example/missing.bin failed with error -2
+[    5.249658] vfw vfw: firmware 1.2 running (4096 bytes)
+[    5.251511] vfw vfw: calibration: 8 bytes
+[    5.834522] vfw vfw: flash programmed: 20016 bytes
+[    5.883856] vfw vfw: firmware CRC mismatch: 83a38dbc
+[    6.004616] vprop vprop-sensor: 'dt-sensor' from vprop-sensor: 3 channels at 100 Hz
+[    6.005184] vprop_overlay: overlay changeset 1 applied
+[    6.005193] vprop_overlay: device vprop-sensor (created by the OF notifier)
+[    6.176970] vprop_overlay: overlay removed
+SDK-RESULT: PASS firmware

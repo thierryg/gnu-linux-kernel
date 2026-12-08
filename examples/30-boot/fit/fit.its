@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+/*
+ * fit.its - an explicit FIT (Flattened Image Tree) source for mkimage: one
+ * kernel, one device tree, one ramdisk, one configuration that ties them
+ * together, with SHA-256 hashes U-Boot checks before booting, and an RSA
+ * signature of the configuration (verified boot). Paths are relative to the
+ * directory where mkimage runs.
+ */
+/dts-v1/;
+
+/ {
+	description = "Linux 7.3.8 FIT image (lab example)";
+	#address-cells = <1>;
+
+	images {
+		kernel-1 {
+			description = "Linux 7.3.8 bzImage";
+			data = /incbin/("bzImage");
+			type = "kernel";
+			arch = "x86_64";
+			os = "linux";
+			compression = "none";
+			load = <0x01000000>;
+			entry = <0x01000000>;
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+		fdt-1 {
+			description = "example board device tree";
+			data = /incbin/("board.dtb");
+			type = "flat_dt";
+			arch = "x86_64";
+			compression = "none";
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+		ramdisk-1 {
+			description = "busybox initramfs";
+			data = /incbin/("initramfs.img");
+			type = "ramdisk";
+			arch = "x86_64";
+			os = "linux";
+			compression = "none";
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+	};
+
+	configurations {
+		default = "conf-1";
+		conf-1 {
+			description = "kernel + fdt + initramfs";
+			kernel = "kernel-1";
+			fdt = "fdt-1";
+			ramdisk = "ramdisk-1";
+			signature-1 {
+				algo = "sha256,rsa2048";
+				key-name-hint = "dev";
+				sign-images = "kernel", "fdt", "ramdisk";
+			};
+		};
+	};
+};

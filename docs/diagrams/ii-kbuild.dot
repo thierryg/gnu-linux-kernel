@@ -1,0 +1,18 @@
+// ii-kbuild.dot - what "make" does in a kernel tree (7.3)
+digraph kbuild {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  top   [label="top Makefile\n(ARCH, CROSS_COMPILE, LLVM, O=)"];
+  prep  [label="prepare\nsyncconfig, asm-offsets,\nheaders, scripts/"];
+  dirs  [label="descend: Makefile.build\nper directory: obj-y, obj-m,\nccflags-y, subdir"];
+  bia   [label="dir/built-in.a\n(thin archives)"];
+  va    [label="vmlinux.a -> vmlinux.o\n(objtool, modpost for vmlinux)"];
+  vml   [label="link-vmlinux.sh\nkallsyms passes, BTF\n-> vmlinux.unstripped -> vmlinux"];
+  img   [label="arch boot image\nbzImage / Image.gz / vmlinuz.efi", fillcolor="#dfe9d8", color="#4f7a3a"];
+  mo    [label="modules.order\n*.o of obj-m"];
+  mp    [label="modpost\nModule.symvers, *.mod.c\n(CRCs, namespaces, license)"];
+  ko    [label="*.ko\n(+ BTF, signing at install)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  top -> prep -> dirs; dirs -> bia -> va -> vml -> img;
+  dirs -> mo -> mp -> ko; va -> mp [style=dashed, label="vmlinux symbols"];
+}

@@ -1,0 +1,19 @@
+// vi-chardev-open.dot - from open("/dev/ring0") to the driver's fops (7.3)
+digraph chardev {
+  rankdir=TB;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  app   [label="open(\"/dev/ring0\", O_RDWR)\nread() write() ioctl() poll()", fillcolor="#ffffff"];
+  vfs   [label="VFS: path lookup on devtmpfs\ninode: S_IFCHR, i_rdev = MKDEV(240, 0)\ninit_special_inode(): i_fop = def_chr_fops"];
+  chr   [label="chrdev_open()\nkobj_lookup(cdev_map, i_rdev)\n-> struct cdev, try_module_get(owner)"];
+  swap  [label="replace_fops(filp, cdev->ops)\nthen fops->open(inode, filp)"];
+  drv   [label="driver: ring_open()\nfilp->private_data = container_of(i_cdev)\nstream_open()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  calls [label="later syscalls go straight to\nfilp->f_op->read / write /\nunlocked_ioctl / poll / fasync / release", fillcolor="#dfe9d8", color="#4f7a3a"];
+  reg   [label="module init:\nalloc_chrdev_region() -> major/minors\ncdev_init() + cdev_device_add()\n(cdev_add + device_add)", fillcolor="#ffffff"];
+  node2 [label="device_add() -> uevent + devtmpfs\n/dev/ring0 created (mode from class->devnode)\nudevd: permissions, symlinks", fillcolor="#ffffff"];
+  app -> vfs -> chr -> swap -> drv -> calls;
+  reg -> chr [style=dashed, label=" cdev_map"];
+  reg -> node2 [style=dashed];
+  node2 -> vfs [style=dashed, label=" the node"];
+}

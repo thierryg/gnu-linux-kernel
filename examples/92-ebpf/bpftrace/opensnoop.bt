@@ -1,0 +1,25 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// opensnoop.bt - trace openat() calls: entry saves the path, exit prints it with the fd.
+// Keyed by tid because the entry and exit of one syscall run in the same thread.
+BEGIN
+{
+	printf("%-7s %-16s %4s %3s %s\n", "PID", "COMM", "FD", "ERR", "PATH");
+}
+
+tracepoint:syscalls:sys_enter_openat
+{
+	@path[tid] = args.filename;		// user pointer, read at exit
+}
+
+tracepoint:syscalls:sys_exit_openat
+/@path[tid]/
+{
+	$ret = args.ret;
+	$fd = $ret >= 0 ? $ret : -1;
+	$err = $ret >= 0 ? 0 : -$ret;
+	printf("%-7d %-16s %4d %3d %s\n", pid, comm, $fd, $err, str(@path[tid]));
+	delete(@path, tid);
+}
+
+END { clear(@path); }

@@ -1,0 +1,25 @@
+// viii-memtools.dot - which kernel memory tool catches which bug, and when
+digraph mem {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  oob [label="out-of-bounds\naccess", fillcolor="#ffffff"];
+  uaf [label="use-after-free", fillcolor="#ffffff"];
+  leak [label="leak", fillcolor="#ffffff"];
+  ref [label="refcount / object\nlifetime errors", fillcolor="#ffffff"];
+  err [label="untested error\npaths", fillcolor="#ffffff"];
+  kasan [label="KASAN\n(every access, ~2-3x)"];
+  kfence [label="KFENCE\n(sampled, production)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  slub [label="slub_debug=FZPU\n(red zones, poison, at free/alloc)"];
+  dpa [label="debug_pagealloc\n(unmap freed pages)"];
+  kml [label="kmemleak\n(mark & scan)"];
+  prof [label="/proc/allocinfo\n(per call site)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  po [label="page_owner"];
+  rc [label="refcount_t, DEBUG_OBJECTS"];
+  fi [label="fault injection\n(failslab, fail_page_alloc)"];
+  oob -> kasan; oob -> kfence; oob -> slub;
+  uaf -> kasan; uaf -> kfence; uaf -> slub; uaf -> dpa;
+  leak -> kml; leak -> prof; leak -> po;
+  ref -> rc;
+  err -> fi;
+}

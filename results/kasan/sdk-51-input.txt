@@ -1,0 +1,156 @@
+### 51-input: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/51-input KDIR=/opt/linux-kasan
+built: 51-input/vinput.ko (484000 bytes)
+
+### 51-input: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 51-input/test.sh
+### vinput: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load: one platform device, two input devices ========
+$ insmod ./51-input/vinput.ko
+$ grep -A9 'vinput keypad' /proc/bus/input/devices
+N: Name="vinput keypad"
+P: Phys=vinput/input0
+S: Sysfs=/devices/platform/vinput/input/input4
+U: Uniq=
+H: Handlers=kbd leds event3 
+B: PROP=0
+B: EV=120013
+B: KEY=168000000000 1000050000002
+B: MSC=10
+B: LED=2
+$ ls /sys/class/input/input4
+capabilities
+device
+event3
+id
+inhibited
+input4::capslock
+modalias
+name
+phys
+power
+properties
+subsystem
+uevent
+uniq
+$ (cd /sys/class/input/input4/capabilities && grep . ev key msc led)
+ev:120013
+key:168000000000 1000050000002
+msc:10
+led:2
+$ cat /sys/bus/platform/devices/vinput/power/runtime_status
+active
+
+======== keypad: remap scancode 6 (KEY_A=30) to KEY_X=45, Caps Lock LED, 4 keys ========
+$ echo '0 1' > /sys/kernel/debug/vinput/key
+$ echo '0 0' > /sys/kernel/debug/vinput/key
+$ echo '6 1' > /sys/kernel/debug/vinput/key
+$ echo '6 0' > /sys/kernel/debug/vinput/key
+$ wait 120
+$ ./51-input/user/evdump /dev/input/event3 4 -k 6 45 -l 1 1
+name "vinput keypad" phys "vinput/input0" bus 0x19 vendor 0x0001 product 0x0001
+types: EV_SYN EV_KEY EV_MSC EV_LED EV_REP
+keys: 1 28 30 48 103 105 106 108
+autorepeat: delay 250 ms period 33 ms
+scancode 6: keycode 30 -> 45
+LED 1 set to 1
+ready
+EV_LED code 1 value 1
+EV_SYN code 0 value 0
+EV_MSC code 4 value 0
+EV_KEY code 103 value 1
+EV_SYN code 0 value 0
+EV_MSC code 4 value 0
+EV_KEY code 103 value 0
+EV_SYN code 0 value 0
+EV_MSC code 4 value 6
+EV_KEY code 45 value 1
+EV_SYN code 0 value 0
+EV_MSC code 4 value 6
+EV_KEY code 45 value 0
+check: remapped key reported as KEY_X: ok
+
+======== inhibit: close() is called although kbd, leds and evdump hold it open ========
+$ echo 1 > /sys/class/input/input4/inhibited
+$ cat /sys/bus/platform/devices/vinput/power/runtime_status
+suspended
+check: inhibited keypad is runtime-suspended: ok
+$ echo '7 1' > /sys/kernel/debug/vinput/key
+51-input/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+$ echo 0 > /sys/class/input/input4/inhibited
+$ cat /sys/bus/platform/devices/vinput/power/runtime_status
+active
+$ echo '7 1' > /sys/kernel/debug/vinput/key
+$ wait 124
+$ tail -3 /tmp/kp2.out
+EV_LED code 1 value 0
+EV_MSC code 4 value 7
+EV_KEY code 48 value 1
+$ echo '7 0' > /sys/kernel/debug/vinput/key
+$ cat /sys/kernel/debug/vinput/state
+keypad_on 1
+key_events 6
+leds 0x0
+joy 511 511 0
+
+======== joystick: polled every 20 ms while open ========
+$ (cd /sys/class/input/input5 && grep . poll min max)
+poll:20
+min:10
+max:1000
+$ echo '700 300 1' > /sys/kernel/debug/vinput/joy
+$ wait 133
+$ ./51-input/user/evdump /dev/input/event4 3
+name "vinput joystick" phys "vinput/input1" bus 0x19 vendor 0x0001 product 0x0002
+types: EV_SYN EV_KEY EV_ABS
+keys: 288
+abs 0: value 511 min 0 max 1023 fuzz 4 flat 8
+abs 1: value 511 min 0 max 1023 fuzz 4 flat 8
+ready
+EV_ABS code 0 value 700
+EV_ABS code 1 value 300
+EV_KEY code 288 value 1
+$ echo 50 > /sys/class/input/input5/poll
+$ cat /sys/class/input/input5/poll
+50
+$ echo 5 > /sys/class/input/input5/poll
+51-input/test.sh: 1: echo: echo: I/O error
+[exit status 1, as expected]
+
+======== uinput: an input device implemented in user space ========
+$ modprobe uinput
+$ wait 145
+$ wait 140
+$ ./51-input/user/uinput_demo 'uinput demo'
+uinput version 5
+created input6: /dev/input/event5
+destroyed input6
+$ ./51-input/user/evdump /dev/input/event5 3
+name "uinput demo" phys "" bus 0x6 vendor 0x1234 product 0x5678
+types: EV_SYN EV_KEY EV_ABS
+keys: 30
+abs 0: value 0 min 0 max 255 fuzz 0 flat 0
+ready
+EV_KEY code 30 value 1
+EV_SYN code 0 value 0
+EV_KEY code 30 value 0
+EV_SYN code 0 value 0
+EV_ABS code 0 value 200
+
+======== unload ========
+$ rmmod vinput
+check: devices gone: ok
+
+======== kernel log (dmesg | grep -E 'vinput') ========
+[    5.245406] vinput: loading out-of-tree module taints kernel.
+[    5.252113] input: vinput keypad as /devices/platform/vinput/input/input4
+[    5.252202] vinput vinput: LED 1 -> 0
+[    5.257847] input: vinput joystick as /devices/platform/vinput/input/input5
+[    5.258922] vinput vinput: keypad input4, joystick input5
+[    5.625584] vinput vinput: LED 1 -> 1
+[    6.697277] vinput vinput: LED 1 -> 0
+[    6.938798] vinput vinput: LED 1 -> 1
+[    6.938821] vinput vinput: LED 1 -> 0
+SDK-RESULT: PASS vinput

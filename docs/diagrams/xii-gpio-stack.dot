@@ -1,0 +1,20 @@
+// xii-gpio-stack.dot - GPIO and its interrupts in 7.3: providers, gpiolib, consumers (sdk/50-gpio)
+digraph gpio {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  user  [label="user space: libgpiod tools (gpioget/gpioset/gpiomon),\nraw ioctls on /dev/gpiochipN (GPIO v2 uAPI)", fillcolor="#ffffff"];
+  cons  [label="consumer driver (vgpio_consumer)\ndevm_gpiod_get(dev, \"button\", GPIOD_IN)\ngpiod_to_irq() + devm_request_threaded_irq()"];
+  fw    [label="firmware description\nDT / ACPI _DSD / software node\nbutton-gpios = <&gpio0 0 ...>", fillcolor="#dfe9d8", color="#4f7a3a"];
+  subgraph cluster_core {
+    label="gpiolib (drivers/gpio/gpiolib*.c)"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    cdev  [label="gpiolib-cdev\nline requests, edge events"];
+    desc  [label="gpio_device / gpio_desc\nlookup (of, acpi, swnode, table)"];
+  }
+  irq   [label="genirq: irq_domain (linear)\nirq_desc + handle_edge_irq\nimmutable irq_chip"];
+  prov  [label="provider driver (vgpio)\nstruct gpio_chip: get/set/direction,\nget_multiple/set_multiple, to_irq,\nrequest/free (runtime PM)"];
+  hw    [label="controller registers / parent IRQ\n(here: memory + debugfs inject + irq_work)", fillcolor="#ffffff"];
+  user -> cdev; cons -> desc; fw -> desc [style=dashed, label="properties"];
+  cdev -> desc; desc -> prov [label="gc->get/set"]; cons -> irq [label="request_irq"];
+  prov -> irq [label="to_irq: irq_create_mapping"]; prov -> hw; hw -> irq [label="generic_handle_domain_irq"];
+}

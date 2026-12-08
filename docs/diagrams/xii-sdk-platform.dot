@@ -1,0 +1,17 @@
+// xii-sdk-platform.dot - the objects behind 00-template-platform
+digraph sdkplat {
+  rankdir=TB; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  fw    [label="firmware description\nDT node | ACPI _HID XMPL0001 | software node\n(sdkplat_board.c in the lab)", fillcolor="#ffffff"];
+  pdev  [label="platform_device sdkplat.0\nresources: IRQ (irq_sim domain)"];
+  drv   [label="platform_driver sdkplat\nof / acpi / platform ID tables"];
+  probe [label="sdkplat_probe()\ndevice_property_read_*()\nplatform_get_irq()"];
+  map   [label="regmap (REGCACHE_MAPLE)\nreg_read / reg_write\n(real HW: devm_regmap_init_mmio)"];
+  hw    [label="simulated registers + hrtimer\n(ID, CTRL, STATUS, DATA, PERIOD)", fillcolor="#ffffff"];
+  irq   [label="devm_request_threaded_irq()\nsdkplat_irq_thread()"];
+  pm    [label="runtime PM, autosuspend 200 ms\ncache-only while suspended\nregcache_sync() at resume"];
+  ui    [label="sysfs dev_groups: sample, period_ms,\nirq_count, label + debugfs state", fillcolor="#dfe9d8", color="#4f7a3a"];
+  fw -> pdev; pdev -> probe [label="bus match"]; drv -> probe;
+  probe -> map -> hw; hw -> irq [label="irq_sim\nfires"]; probe -> irq; probe -> pm; probe -> ui;
+}

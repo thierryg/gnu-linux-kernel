@@ -1,0 +1,213 @@
+### 58-power: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/58-power KDIR=/opt/linux-kasan
+built: 58-power/power_board.ko (412944 bytes)
+built: 58-power/vbat.ko (437552 bytes)
+built: 58-power/vreg.ko (462520 bytes)
+built: 58-power/vreg_consumer.ko (471624 bytes)
+built: 58-power/vthermal.ko (406600 bytes)
+
+### 58-power: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 58-power/test.sh
+### power: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load the drivers, then the board module that declares the devices ========
+$ insmod ./58-power/vreg.ko
+$ insmod ./58-power/vreg_consumer.ko
+$ insmod ./58-power/vbat.ko
+$ insmod ./58-power/vthermal.ko
+$ insmod ./58-power/power_board.ko
+
+======== thermal zone and cooling device ========
+zone: /sys/class/thermal/thermal_zone0  fan: /sys/class/thermal/cooling_device2
+$ grep . /sys/class/thermal/thermal_zone0/type /sys/class/thermal/thermal_zone0/temp /sys/class/thermal/thermal_zone0/mode /sys/class/thermal/thermal_zone0/policy
+/sys/class/thermal/thermal_zone0/type:vthermal
+/sys/class/thermal/thermal_zone0/temp:25000
+/sys/class/thermal/thermal_zone0/mode:enabled
+/sys/class/thermal/thermal_zone0/policy:step_wise
+$ grep . /sys/class/thermal/thermal_zone0/trip_point_0_type /sys/class/thermal/thermal_zone0/trip_point_0_temp /sys/class/thermal/thermal_zone0/trip_point_0_hyst /sys/class/thermal/thermal_zone0/trip_point_1_type /sys/class/thermal/thermal_zone0/trip_point_2_type
+/sys/class/thermal/thermal_zone0/trip_point_0_type:passive
+/sys/class/thermal/thermal_zone0/trip_point_0_temp:50000
+/sys/class/thermal/thermal_zone0/trip_point_0_hyst:2000
+/sys/class/thermal/thermal_zone0/trip_point_1_type:hot
+/sys/class/thermal/thermal_zone0/trip_point_2_type:critical
+$ ls /sys/class/thermal/thermal_zone0 | grep cdev
+cdev0
+cdev0_trip_point
+cdev0_weight
+$ grep . /sys/class/thermal/thermal_zone0/cdev0_trip_point /sys/class/thermal/cooling_device2/max_state /sys/class/thermal/cooling_device2/cur_state
+/sys/class/thermal/thermal_zone0/cdev0_trip_point:0
+/sys/class/thermal/cooling_device2/max_state:3
+/sys/class/thermal/cooling_device2/cur_state:0
+$ grep . /sys/class/hwmon/hwmon2/name /sys/class/hwmon/hwmon2/temp1_input
+/sys/class/hwmon/hwmon2/name:vthermal
+/sys/class/hwmon/hwmon2/temp1_input:25000
+$ echo 52000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ cat /sys/class/thermal/cooling_device2/cur_state
+1
+$ echo 55000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ cat /sys/class/thermal/cooling_device2/cur_state
+2
+$ echo 58000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ cat /sys/class/thermal/cooling_device2/cur_state
+3
+check: fan at max state: ok
+$ echo 85000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ echo 101000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ echo 30000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ cat /sys/class/thermal/thermal_zone0/temp /sys/class/thermal/cooling_device2/cur_state
+30000
+0
+check: fan off below trip - hysteresis: ok
+$ echo 45000 > /sys/class/thermal/thermal_zone0/trip_point_0_temp
+$ echo 47000 > /sys/bus/platform/devices/vthermal/sim_temp
+$ cat /sys/class/thermal/cooling_device2/cur_state
+1
+check: writable trip moved: ok
+$ echo 20000 > /sys/class/thermal/thermal_zone0/emul_temp
+$ cat /sys/class/thermal/thermal_zone0/temp /sys/class/thermal/cooling_device2/cur_state
+20000
+0
+$ echo 0 > /sys/class/thermal/thermal_zone0/emul_temp
+$ cat /sys/class/thermal/thermal_zone0/temp
+47000
+
+======== power supply: battery and adapter ========
+$ ls /sys/class/power_supply
+vbat
+vbat-ac
+$ cat /sys/class/power_supply/vbat/uevent
+DEVTYPE=power_supply
+POWER_SUPPLY_NAME=vbat
+POWER_SUPPLY_TYPE=Battery
+POWER_SUPPLY_STATUS=Charging
+POWER_SUPPLY_HEALTH=Good
+POWER_SUPPLY_PRESENT=1
+POWER_SUPPLY_TECHNOLOGY=Li-ion
+POWER_SUPPLY_VOLTAGE_NOW=4020000
+POWER_SUPPLY_CURRENT_NOW=500000
+POWER_SUPPLY_CHARGE_FULL_DESIGN=3000000
+POWER_SUPPLY_CAPACITY=80
+POWER_SUPPLY_CAPACITY_LEVEL=High
+POWER_SUPPLY_TEMP=250
+POWER_SUPPLY_TYPE=Battery
+POWER_SUPPLY_SCOPE=System
+POWER_SUPPLY_MODEL_NAME=VBAT-3000
+POWER_SUPPLY_MANUFACTURER=Example
+$ grep . /sys/class/power_supply/vbat-ac/type /sys/class/power_supply/vbat-ac/online
+/sys/class/power_supply/vbat-ac/type:Mains
+/sys/class/power_supply/vbat-ac/online:1
+$ stat -c '%A %n' /sys/class/power_supply/vbat/capacity /sys/class/power_supply/vbat/status
+-rw-r--r-- /sys/class/power_supply/vbat/capacity
+-r--r--r-- /sys/class/power_supply/vbat/status
+$ udevadm monitor --kernel --property --subsystem-match=power_supply &
+$ echo 0 > /sys/class/power_supply/vbat-ac/online
+$ grep . /sys/class/power_supply/vbat/status /sys/class/power_supply/vbat/current_now
+/sys/class/power_supply/vbat/status:Discharging
+/sys/class/power_supply/vbat/current_now:-250000
+check: discharging: ok
+$ echo 1 > /sys/class/power_supply/vbat-ac/online
+$ echo 100 > /sys/class/power_supply/vbat/capacity
+$ echo 600 > /sys/class/power_supply/vbat/temp
+$ grep . /sys/class/power_supply/vbat/status /sys/class/power_supply/vbat/capacity_level /sys/class/power_supply/vbat/health
+/sys/class/power_supply/vbat/status:Full
+/sys/class/power_supply/vbat/capacity_level:Full
+/sys/class/power_supply/vbat/health:Overheat
+check: full: ok
+$ /bin/echo 150 > /sys/class/power_supply/vbat/capacity
+echo: write error: Invalid argument
+[exit status 1, as expected]
+--- uevents received (first one in full, then one line each):
+KERNEL[8.459815] change   /devices/platform/vbat/power_supply/vbat-ac (power_supply)
+ACTION=change
+DEVPATH=/devices/platform/vbat/power_supply/vbat-ac
+SUBSYSTEM=power_supply
+DEVTYPE=power_supply
+POWER_SUPPLY_NAME=vbat-ac
+POWER_SUPPLY_TYPE=Mains
+POWER_SUPPLY_ONLINE=0
+SEQNUM=1574
+
+KERNEL[8.459815] change   /devices/platform/vbat/power_supply/vbat-ac (power_supply)
+KERNEL[8.460099] change   /devices/platform/vbat/power_supply/vbat (power_supply)
+KERNEL[8.833428] change   /devices/platform/vbat/power_supply/vbat-ac (power_supply)
+KERNEL[8.833787] change   /devices/platform/vbat/power_supply/vbat (power_supply)
+KERNEL[8.834367] change   /devices/platform/vbat/power_supply/vbat (power_supply)
+KERNEL[8.835501] change   /devices/platform/vbat/power_supply/vbat (power_supply)
+
+======== regulator provider and consumer ========
+$ grep . /sys/class/regulator/regulator.1/name /sys/class/regulator/regulator.1/type /sys/class/regulator/regulator.1/state /sys/class/regulator/regulator.1/microvolts /sys/class/regulator/regulator.1/min_microvolts /sys/class/regulator/regulator.1/max_microvolts /sys/class/regulator/regulator.1/num_users
+/sys/class/regulator/regulator.1/name:vreg-ldo1
+/sys/class/regulator/regulator.1/type:voltage
+/sys/class/regulator/regulator.1/state:disabled
+/sys/class/regulator/regulator.1/microvolts:1300000
+/sys/class/regulator/regulator.1/min_microvolts:1000000
+/sys/class/regulator/regulator.1/max_microvolts:3300000
+/sys/class/regulator/regulator.1/num_users:0
+$ grep . /sys/bus/platform/devices/vreg-consumer/microvolts /sys/bus/platform/devices/vreg-consumer/busy /sys/bus/platform/devices/vreg-consumer/power/runtime_status
+/sys/bus/platform/devices/vreg-consumer/microvolts:1300000
+/sys/bus/platform/devices/vreg-consumer/busy:0
+/sys/bus/platform/devices/vreg-consumer/power/runtime_status:suspended
+$ echo 1 > /sys/bus/platform/devices/vreg-consumer/busy
+$ grep . /sys/class/regulator/regulator.1/state /sys/class/regulator/regulator.1/num_users /sys/bus/platform/devices/vreg-consumer/power/runtime_status
+/sys/class/regulator/regulator.1/state:enabled
+/sys/class/regulator/regulator.1/num_users:1
+/sys/bus/platform/devices/vreg-consumer/power/runtime_status:active
+check: regulator on while busy: ok
+$ echo 1800000 > /sys/bus/platform/devices/vreg-consumer/microvolts
+$ grep . /sys/class/regulator/regulator.1/microvolts /sys/bus/platform/devices/vreg-consumer/microvolts
+/sys/class/regulator/regulator.1/microvolts:1800000
+/sys/bus/platform/devices/vreg-consumer/microvolts:1800000
+$ echo 2500000 > /sys/bus/platform/devices/vreg-consumer/microvolts
+$ cat /sys/class/regulator/regulator.1/microvolts
+2500000
+$ /bin/echo 5000000 > /sys/bus/platform/devices/vreg-consumer/microvolts
+echo: write error: Invalid argument
+[exit status 1, as expected]
+$ echo oc > /sys/kernel/debug/vreg/fault
+$ echo 0 > /sys/bus/platform/devices/vreg-consumer/busy
+$ grep . /sys/class/regulator/regulator.1/state /sys/bus/platform/devices/vreg-consumer/power/runtime_status /sys/bus/platform/devices/vreg-consumer/events
+/sys/class/regulator/regulator.1/state:disabled
+/sys/bus/platform/devices/vreg-consumer/power/runtime_status:suspended
+/sys/bus/platform/devices/vreg-consumer/events:8
+check: regulator off when idle: ok
+$ grep -E 'regulator|vreg' /sys/kernel/debug/regulator/regulator_summary
+ regulator                      use open bypass  opmode voltage current     min     max
+ regulator-dummy                  1    0      0 unknown     0mV     0mA     0mV     0mV 
+ vreg-ldo1                        0    1      0 unknown  2500mV     0mA  1000mV  3300mV 
+    vreg-consumer-vdd             0                                 0mA  2500mV  2549mV
+
+======== unload ========
+$ rmmod power_board
+$ rmmod vthermal
+$ rmmod vbat
+$ rmmod vreg_consumer
+$ rmmod vreg
+
+======== kernel log (dmesg | grep -E 'vreg|vbat|vthermal') ========
+[    4.797212] vreg: loading out-of-tree module taints kernel.
+[    4.972101] vreg vreg: vreg-ldo1 registered, 42 voltages
+[    4.973751] vreg-consumer vreg-consumer: vdd supply acquired (1300000 uV)
+[    4.983819] vbat vbat: battery vbat and adapter vbat-ac registered
+[    4.993227] vthermal vthermal: thermal zone 0 with 3 trips, fan bound
+[    4.995879] vbat vbat: external power changed: adapter plugged
+[    5.257502] vthermal vthermal: fan state 0 -> 1
+[    5.583908] vthermal vthermal: fan state 1 -> 2
+[    5.907037] vthermal vthermal: fan state 2 -> 3
+[    6.244568] vthermal vthermal: hot trip crossed (85000 mC)
+[    6.244766] vthermal vthermal: critical trip crossed: a real board powers off
+[    6.244905] vthermal vthermal: fan state 3 -> 0
+[    6.780433] vthermal vthermal: fan state 0 -> 1
+[    7.317169] vthermal vthermal: fan state 1 -> 0
+[    7.845578] vthermal vthermal: fan state 0 -> 1
+[    8.460985] vbat vbat: external power changed: adapter unplugged
+[    8.834927] vbat vbat: external power changed: adapter plugged
+[    9.309668] vreg-consumer vreg-consumer: supply enabled
+[    9.334278] vreg-consumer vreg-consumer: supply now 1800000 uV
+[    9.347119] vreg-consumer vreg-consumer: supply now 2500000 uV
+[    9.366485] vreg-ldo1: unsupportable voltage range: 5000000-3300000uV
+[    9.368086] vreg vreg: over-current detected
+[    9.368098] vreg-consumer vreg-consumer: supply over-current: stopping I/O
+[    9.368742] vreg-consumer vreg-consumer: supply disabled
+[    9.656389] vreg-consumer vreg-consumer: supply enabled
+[    9.656426] vreg-consumer vreg-consumer: supply disabled
+SDK-RESULT: PASS power

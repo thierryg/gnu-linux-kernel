@@ -1,0 +1,24 @@
+// xii-usb-bench.dot - the USB test bench of the SDK (drivers 40-45): both
+// sides of a USB link in one kernel, through dummy_hcd
+digraph usbbench {
+  rankdir=LR;
+  bgcolor="transparent"; nodesep=0.25; ranksep=0.4;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  subgraph cluster_g {
+    label="gadget (device) side"; fontname="DejaVu Sans"; fontsize=9; color="#4f7a3a";
+    cfs  [label="configfs\n/sys/kernel/config/usb_gadget/G\nidVendor, strings, configs/c.1", fillcolor="#ffffff"];
+    fn   [label="functions (usb_function)\nLoopback, SourceSink, gser, ecm,\nhid, mass_storage, ffs, sdkgadget"];
+    comp [label="libcomposite\nenumeration, ep0, descriptors"];
+    udc  [label="UDC: dummy_udc.0"];
+    cfs -> fn -> comp -> udc;
+  }
+  subgraph cluster_h {
+    label="host side"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    hcd  [label="HCD: dummy_hcd.0\nroot hub usb1, device 1-1"];
+    core [label="usbcore\nenumeration, URBs, usbfs, usbmon"];
+    drv  [label="drivers under test\nsdkbulk, sdkhid (usbhid), sdkserial,\nsdknet, usb-storage, usbdevfs programs"];
+    hcd -> core -> drv;
+  }
+  udc -> hcd [label=" software \"cable\"\n (dummy_timer moves\n the data)", dir=both, color="#4f7a3a"];
+}

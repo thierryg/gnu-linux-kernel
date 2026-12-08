@@ -1,0 +1,96 @@
+### 55-rtc: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/55-rtc KDIR=/opt/linux
+built: 55-rtc/vrtc.ko (412232 bytes)
+
+### 55-rtc: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 55-rtc/test.sh
+### vrtc: test on 7.3.8, 2 CPU(s)
+
+======== load the driver: a second RTC next to the CMOS one ========
+$ ls /sys/class/rtc
+rtc0
+$ insmod ./55-rtc/vrtc.ko
+vrtc is rtc1
+$ ls /sys/class/rtc/rtc1
+date
+dev
+device
+hctosys
+max_user_freq
+name
+offset
+power
+range
+since_epoch
+subsystem
+time
+uevent
+wakealarm
+$ grep . /sys/class/rtc/rtc1/name /sys/class/rtc/rtc1/date /sys/class/rtc/rtc1/time /sys/class/rtc/rtc1/since_epoch /sys/class/rtc/rtc1/max_user_freq /sys/class/rtc/rtc1/hctosys /sys/class/rtc/rtc1/range /sys/class/rtc/rtc1/offset
+/sys/class/rtc/rtc1/name:vrtc vrtc
+/sys/class/rtc/rtc1/date:2026-12-08
+/sys/class/rtc/rtc1/time:12:08:03
+/sys/class/rtc/rtc1/since_epoch:1796731683
+/sys/class/rtc/rtc1/max_user_freq:64
+/sys/class/rtc/rtc1/hctosys:0
+/sys/class/rtc/rtc1/range:[0,4294967295]
+/sys/class/rtc/rtc1/offset:0
+$ cat /sys/class/rtc/rtc1/wakealarm
+
+======== ioctls: features, set/read time, alarm, update interrupts ========
+$ ./55-rtc/user/rtc_test /dev/rtc1
+features 0x31: ALARM UIE CORRECTION
+time   2026-12-08 12:08:03
+set to 2030-01-01 12:00:00
+alarm  2030-01-01 12:00:02
+alarm irq: data 0x1a0 (count 1, AF)
+now    2030-01-01 12:00:02
+alarm enabled 0 pending 0
+update irq 1: data 0x190 (count 1, UF)
+update irq 2: data 0x190 (count 1, UF)
+$ cat /sys/class/rtc/rtc1/date /sys/class/rtc/rtc1/time
+2030-01-01
+12:00:04
+
+======== busybox hwclock: read, then write the system time to the RTC (UTC) ========
+$ busybox hwclock -u -r -f /dev/rtc1
+Tue Jan  1 12:00:04 2030  0.000000 seconds
+$ busybox hwclock -u -w -f /dev/rtc1
+$ echo since_epoch $(cat /sys/class/rtc/rtc1/since_epoch) date $(date +%s)
+since_epoch 1796731687 date 1796731687
+check: systohc set the RTC: ok
+
+======== wakealarm via sysfs and rtcwake (mode no: set the alarm, do not sleep) ========
+$ echo +3 > /sys/class/rtc/rtc1/wakealarm
+$ cat /sys/class/rtc/rtc1/wakealarm
+1796731690
+$ echo 0 > /sys/class/rtc/rtc1/wakealarm
+$ rtcwake -d rtc1 -m no -s 5
+rtcwake: assuming RTC uses UTC ...
+rtcwake: wakeup using rtc1 at Tue Dec  8 12:08:13 2026
+$ cat /sys/class/rtc/rtc1/wakealarm
+1796731693
+$ cat /proc/driver/rtc | head -6
+rtc_time	: 12:08:07
+rtc_date	: 2026-12-08
+alrm_time	: 00:00:00
+alrm_date	: 2026-12-09
+alarm_IRQ	: no
+alrm_pending	: no
+
+======== calibration offset (ppb, 100 ppb steps, +-50000) ========
+$ echo 1234 > /sys/class/rtc/rtc1/offset
+$ cat /sys/class/rtc/rtc1/offset
+1200
+check: rounded to 100 ppb: ok
+$ /bin/echo 999999 > /sys/class/rtc/rtc1/offset
+echo: write error: Numerical result out of range
+[exit status 1, as expected]
+
+======== unload ========
+$ rmmod vrtc
+
+======== kernel log (dmesg | grep -E 'vrtc|rtc') ========
+[   10.168349] vrtc: loading out-of-tree module taints kernel.
+[   10.183310] vrtc vrtc: registered as rtc1
+SDK-RESULT: PASS vrtc

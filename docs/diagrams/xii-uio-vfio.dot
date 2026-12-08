@@ -1,0 +1,14 @@
+// xii-uio-vfio.dot - three ways to drive the QEMU edu device
+digraph uiovfio {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edu [label="PCI device edu\n1234:11e8, BAR0 1 MiB, MSI, DMA", fillcolor="#ffffff"];
+  k   [label="sdkedu.ko (20-pci-edu)\nkernel driver, /dev/sdkedu0"];
+  uio [label="uio_pci_generic\n/dev/uioN: read() = IRQ count\nmmap resource0"];
+  vf  [label="vfio-pci\n/dev/vfio/G (type1 IOMMU)\nor noiommu-G (unsafe)"];
+  app1 [label="sdkedu_test", fillcolor="#dfe9d8", color="#4f7a3a"];
+  app2 [label="uio_edu: no DMA\n(no IOMMU mapping)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  app3 [label="vfio_edu: MAP_DMA, MSI eventfd,\nreset, DMAR fault on bad IOVA", fillcolor="#dfe9d8", color="#4f7a3a"];
+  edu -> k -> app1; edu -> uio -> app2; edu -> vf -> app3;
+}

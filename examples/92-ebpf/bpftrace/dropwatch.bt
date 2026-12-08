@@ -1,0 +1,10 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// dropwatch.bt - why are packets dropped? skb:kfree_skb carries an enum skb_drop_reason
+// (5.17+; include/net/dropreason-core.h). NOT_SPECIFIED drops are usually benign frees.
+tracepoint:skb:kfree_skb
+/args.reason != SKB_DROP_REASON_NOT_SPECIFIED/
+{
+	@reason[args.reason] = count();
+	@where[args.reason, ksym(args.location)] = count();
+}

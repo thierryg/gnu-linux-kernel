@@ -1,0 +1,110 @@
+### 61-drm: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/61-drm KDIR=/opt/linux-kasan
+built: 61-drm/vdrm.ko (587040 bytes)
+
+### 61-drm: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 61-drm/test.sh
+### vdrm: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load: DRM core and helpers may be modules or built in ========
+$ modprobe -a drm drm_kms_helper drm_shmem_helper
+$ insmod ./61-drm/vdrm.ko
+$ udevadm settle
+check: DRM card created: ok
+$ ls /sys/class/drm/
+card0
+card0-Virtual-1
+version
+$ ls /sys/bus/platform/devices/vdrm/drm
+card0
+controlD64
+$ cat /sys/class/drm/card0-Virtual-1/status /sys/class/drm/card0-Virtual-1/enabled
+unknown
+disabled
+$ wc -l < /sys/class/drm/card0-Virtual-1/modes
+0
+
+======== modeset + 4 page flips with raw ioctls ========
+$ ./61-drm/user/kmstest /dev/dri/card0 | tee /tmp/kms.out
+driver vdrm 1.0.0 "SDK virtual KMS display"
+DRM_CAP_DUMB_BUFFER = 1
+resources: 1 crtc(s) [37], 1 encoder(s) [38], 1 connector(s) [39], size 64x64..1920x1080
+connector 39: type 15 status connected, 23 modes: 1024x768* 1920x1080 1680x1050 1680x1050 1400x1050 1400x1050 ...
+using mode 1024x768 60 Hz (clock 65000 kHz, htotal 1344, vtotal 806)
+dumb buffer handle 1 pitch 4096 size 3145728 -> fb 40, expected checksum 05f28300
+dumb buffer handle 2 pitch 4096 size 3145728 -> fb 41, expected checksum f9f28300
+SETCRTC crtc 37 fb 40: ok
+PAGE_FLIP to fb 41
+  flip complete: sequence 3 crtc 37 user_data 0
+PAGE_FLIP to fb 40
+  flip complete: sequence 4 crtc 37 user_data 1
+  16.7 ms since previous flip
+PAGE_FLIP to fb 41
+  flip complete: sequence 5 crtc 37 user_data 2
+  16.7 ms since previous flip
+PAGE_FLIP to fb 40
+  flip complete: sequence 6 crtc 37 user_data 3
+  16.7 ms since previous flip
+GETCRTC: fb 40 mode 1024x768 valid 1
+$ cat /sys/bus/platform/devices/vdrm/scanout /sys/bus/platform/devices/vdrm/vblanks
+updates 5 size 1024x768 pixel0 00ff0000 checksum 05f28300
+5
+$ cat /sys/class/drm/card0-Virtual-1/status; head -3 /sys/class/drm/card0-Virtual-1/modes
+connected
+1024x768
+1920x1080
+1680x1050
+check: driver checksum = buffer A checksum (05f28300): ok
+check: 4 flip events: ok
+check: vblank interrupts were simulated: ok
+
+======== atomic state as seen by debugfs ========
+$ grep -A3 -E '^(plane|crtc)\[' /sys/kernel/debug/dri/0/state | head -16
+plane[35]: plane-0
+	crtc=(null)
+	fb=0
+	crtc-pos=1024x768+0+0
+--
+crtc[37]: crtc-0
+	enable=0
+	active=0
+	self_refresh_active=0
+
+======== the same device with libdrm's modetest (when installed) ========
+$ modetest -M vdrm -c | head -12
+opened device `SDK virtual KMS display` on driver `vdrm` (version 1.0.0 at 0)
+Connectors:
+id	encoder	status		name		size (mm)	modes	encoders
+39	0	connected	Virtual-1      	0x0		23	38
+  modes:
+	index name refresh (Hz) hdisp hss hse htot vdisp vss vse vtot
+  #0 1024x768 60.00 1024 1048 1184 1344 768 771 777 806 65000 flags: nhsync, nvsync; type: preferred, driver
+  #1 1920x1080 60.00 1920 2008 2052 2200 1080 1084 1089 1125 148500 flags: nhsync, nvsync; type: driver
+  #2 1680x1050 59.95 1680 1784 1960 2240 1050 1053 1059 1089 146250 flags: nhsync, pvsync; type: driver
+  #3 1680x1050 59.88 1680 1728 1760 1840 1050 1053 1059 1080 119000 flags: phsync, nvsync; type: driver
+  #4 1400x1050 59.98 1400 1488 1632 1864 1050 1053 1057 1089 121750 flags: nhsync, pvsync; type: driver
+  #5 1400x1050 59.95 1400 1448 1480 1560 1050 1053 1057 1080 101000 flags: phsync, nvsync; type: driver
+$ modetest -M vdrm -p | head -8
+opened device `SDK virtual KMS display` on driver `vdrm` (version 1.0.0 at 0)
+CRTCs:
+id	fb	pos	size
+37	0	(0,0)	(0x0)
+  #0  -nan 0 0 0 0 0 0 0 0 0 flags: ; type: 
+  props:
+	25 VRR_ENABLED:
+		flags: range
+$ modetest -M vdrm -s 39@37:1024x768 < /dev/null
+opened device `SDK virtual KMS display` on driver `vdrm` (version 1.0.0 at 0)
+setting mode 1024x768-60.00Hz on connectors 39, crtc 37
+$ cat /sys/bus/platform/devices/vdrm/scanout
+updates 7 size 1024x768 pixel0 00c0c0c0 checksum 99680517
+
+======== unload ========
+$ rmmod vdrm
+check: card gone: ok
+
+======== kernel log (dmesg | grep -E 'vdrm|\[drm\]') ========
+[    5.163699] vdrm: loading out-of-tree module taints kernel.
+[    5.179019] [drm] Initialized vdrm 1.0.0 for vdrm on minor 0
+[    5.179032] vdrm vdrm: [drm] initialized SDK virtual KMS display on minor 0
+SDK-RESULT: PASS vdrm

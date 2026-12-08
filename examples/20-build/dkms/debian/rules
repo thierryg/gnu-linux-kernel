@@ -1,0 +1,7 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: BSD-3-Clause
+# dh-sequence-dkms (Build-Depends) adds dh_dkms to the dh sequence: it
+# generates the maintainer scripts that call "dkms add/build/install" at
+# package installation and "dkms remove" at removal.
+%:
+	dh $@

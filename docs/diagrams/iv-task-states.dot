@@ -1,0 +1,20 @@
+// iv-task-states.dot - task states and transitions (redraw of KDT2010 slide 104, 7.3 names)
+digraph states {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.4; ranksep=0.5;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  new   [label="new task\nfork()/clone3()\nkernel_clone()", fillcolor="#ffffff"];
+  ready [label="TASK_RUNNING\non a runqueue\n(ready, not current)"];
+  cur   [label="TASK_RUNNING\ncurrent on a CPU", fillcolor="#dfe9d8", color="#4f7a3a"];
+  sleep [label="TASK_INTERRUPTIBLE (S)\nTASK_UNINTERRUPTIBLE (D)\nTASK_KILLABLE, TASK_IDLE (I)\non a wait queue"];
+  stop  [label="__TASK_STOPPED (T)\n__TASK_TRACED (t)"];
+  zomb  [label="EXIT_ZOMBIE (Z)\nwaits for wait4()\nthen EXIT_DEAD", fillcolor="#ffffff"];
+  new -> ready [label="wake_up_new_task()"];
+  ready -> cur [label="__schedule() picks it\ncontext_switch()"];
+  cur -> ready [label="preempted (slice over,\nhigher class/deadline)"];
+  cur -> sleep [label="wait_event*(),\nschedule()"];
+  sleep -> ready [label="wake_up*(),\ntry_to_wake_up();\nsignal (S, killable)"];
+  cur -> stop [label="SIGSTOP, ptrace"];
+  stop -> ready [label="SIGCONT"];
+  cur -> zomb [label="do_exit()"];
+}

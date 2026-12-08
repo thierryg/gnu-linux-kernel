@@ -1,0 +1,22 @@
+// ixb-iptables-chains.dot - the "general diagram" of OSP005 slide 51, updated:
+// tables traversed at each hook, in priority order (raw and conntrack added)
+digraph chains {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  inA  [label="Network A (packet in)", shape=ellipse, fillcolor="#ffffff"];
+  pre  [label="PREROUTING\nraw (-300) | conntrack (-200)\nmangle (-150) | nat DNAT (-100)"];
+  r1   [label="routing: for the firewall?", shape=diamond, fillcolor="#ffffff"];
+  in   [label="INPUT\nmangle (-150) | filter (0)\nnat SNAT (100) | conntrack confirm"];
+  loc  [label="local process", fillcolor="#dfe9d8", color="#4f7a3a"];
+  r2   [label="routing (reply)", shape=diamond, fillcolor="#ffffff"];
+  out  [label="OUTPUT\nraw | conntrack | mangle\nnat DNAT | filter (0)"];
+  fwd  [label="FORWARD\nmangle (-150) | filter (0)"];
+  post [label="POSTROUTING\nmangle (-150) | nat SNAT/MASQUERADE (100)\nconntrack confirm (last)"];
+  outB [label="Network B (packet out)", shape=ellipse, fillcolor="#ffffff"];
+  inA -> pre -> r1;
+  r1 -> in [label="yes"];
+  r1 -> fwd [label="no"];
+  in -> loc -> r2 -> out -> post;
+  fwd -> post -> outB;
+}

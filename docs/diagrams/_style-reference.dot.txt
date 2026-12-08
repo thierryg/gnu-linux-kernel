@@ -1,0 +1,18 @@
+// build-chain.dot - what "gcc hello.c -o hello" runs
+digraph buildchain {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  c   [label="hello.c\n+ headers", fillcolor="#ffffff"];
+  i   [label="hello.i\npreprocessed C", fillcolor="#ffffff"];
+  s   [label="hello.s\nassembly", fillcolor="#ffffff"];
+  o   [label="hello.o\nrelocatable ELF", fillcolor="#ffffff"];
+  exe [label="hello\nexecutable ELF", fillcolor="#dfe9d8", color="#4f7a3a"];
+  crt [label="crt1.o crti.o crtbegin.o\ncrtend.o crtn.o", fillcolor="#ffffff"];
+  lib [label="libc.so / libc.a\nlibgcc", fillcolor="#ffffff"];
+  c -> i [label="cpp\ngcc -E"];
+  i -> s [label="cc1\ngcc -S"];
+  s -> o [label="as\ngcc -c"];
+  o -> exe [label="collect2 / ld\ngcc"];
+  crt -> exe; lib -> exe;
+}

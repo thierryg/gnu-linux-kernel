@@ -1,0 +1,11 @@
+// ixa-skb-layout.dot - sk_buff, its linear buffer and skb_shared_info (OSP005 slides 17-20, 7.3)
+digraph skblayout {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.4;
+  node [shape=record, style="filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  skb [label="{struct sk_buff (224 B)|next / prev (queue)|sk, dev|cb[48]|len, data_len|mac_header, network_header,\ntransport_header (u16 offsets)|<t>tail (offset)|<e>end (offset)|<h>head|<d>data|truesize, users}"];
+  buf [label="{<h>headroom|<d>packet data (linear part)\nskb_headlen() = len - data_len|<t>tailroom|<e>struct skb_shared_info\nnr_frags, gso_size, gso_type,\nfrag_list, dataref, frags[MAX_SKB_FRAGS]}", fillcolor="#ffffff"];
+  pg  [label="{page fragments\n(paged data: data_len bytes)|frag 0: page, offset, size|frag 1 ...}", fillcolor="#dfe9d8", color="#4f7a3a"];
+  skb:h -> buf:h; skb:d -> buf:d; skb:t -> buf:t; skb:e -> buf:e;
+  buf:e -> pg [label="frags[]"];
+}

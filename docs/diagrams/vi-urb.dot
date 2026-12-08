@@ -1,0 +1,18 @@
+// vi-urb.dot - KDT2010 slide 258: life cycle of a URB
+digraph urb {
+  rankdir=TB;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  create [label="usb_alloc_urb(iso_packets, gfp)"];
+  fill   [label="usb_fill_{bulk,int,control}_urb()\npipe = usb_{snd,rcv}bulkpipe(udev, ep)\nbuffer, length, complete(), context"];
+  submit [label="usb_submit_urb(urb, gfp)\n-> HCD enqueues (DMA mapping)"];
+  xfer   [label="transferred by the host controller", fillcolor="#ffffff"];
+  done   [label="complete(urb) in atomic context\nurb->status, urb->actual_length", fillcolor="#dfe9d8", color="#4f7a3a"];
+  reuse  [label="resubmit?", shape=diamond];
+  kill   [label="usb_kill_urb() / usb_poison_urb()\n(cancel, waits for completion)"];
+  free   [label="usb_free_urb() (refcounted)\nURB_FREE_BUFFER frees the buffer"];
+  create -> fill -> submit -> xfer -> done -> reuse;
+  reuse -> submit [label=" yes"]; reuse -> free [label=" no"];
+  submit -> kill [style=dashed, label=" timeout,\n disconnect"]; kill -> free;
+}

@@ -1,0 +1,18 @@
+// vi-block-structs.dot - KDT2010 slide 211 (data structures) for 7.3
+digraph blockstructs {
+  rankdir=LR;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  node [shape=record, style="filled", fillcolor="#eef3fa"];
+  gd   [label="{struct gendisk|major, first_minor, minors\l|disk_name\l|fops\l|queue\l|private_data\l|part0 (block_device)\l|capacity via set_capacity()\l}"];
+  bdo  [label="{struct block_device_operations|open(gendisk, blk_mode_t)\l|release(gendisk)\l|ioctl / compat_ioctl\l|getgeo\l|check_events\l|submit_bio (bio-based only)\l|report_zones, pr_ops...\l}"];
+  q    [label="{struct request_queue|limits: struct queue_limits\l(block sizes, max_hw_sectors,\lfeatures BLK_FEAT_*)\l|queuedata\l|elevator (scheduler)\l|hctx table\l}"];
+  ts   [label="{struct blk_mq_tag_set|ops: blk_mq_ops (queue_rq...)\l|nr_hw_queues, queue_depth\l|cmd_size (per-request PDU)\l|driver_data\l}"];
+  rq   [label="{struct request|q, mq_hctx, tag\l|__sector, __data_len\l|cmd_flags (REQ_OP_*)\l|bio chain\l|PDU: blk_mq_rq_to_pdu()\l}"];
+  bio  [label="{struct bio|bi_iter (sector, size)\l|bi_io_vec[]: page, offset, len\l|bi_opf, bi_end_io\l}"];
+  dev  [label="{driver data (krd)|storage, locks...\l}", fillcolor="#dfe9d8", color="#4f7a3a"];
+  gd -> bdo [label="fops"]; gd -> q [label="queue"]; gd -> dev [label="private_data"];
+  q -> ts [label="tag_set"]; q -> dev [label="queuedata", style=dashed];
+  ts -> rq [label="preallocated\nper tag"]; rq -> bio [label="bio, biotail"]; rq -> q [label="q", style=dashed];
+}

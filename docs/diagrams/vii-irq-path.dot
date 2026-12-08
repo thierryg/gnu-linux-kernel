@@ -1,0 +1,20 @@
+// vii-irq-path.dot - from a device's interrupt to the deferred work it triggers (7.3, x86)
+digraph irqpath {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.25; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  dev   [label="device\n(edu, NIC, gpio-sim...)", fillcolor="#ffffff"];
+  msi   [label="MSI / MSI-X write\nor INTx line\n(IO-APIC, GIC, irq_sim)", fillcolor="#ffffff"];
+  vec   [label="CPU vector\ncommon_interrupt()\n(hardirq context)"];
+  desc  [label="irq domain: hwirq -> irq N\nirq_desc[N]\nflow handler\nhandle_edge_irq()\nhandle_fasteoi_irq()"];
+  hard  [label="primary handler\nirqreturn_t h(irq, dev)\nIRQ_NONE / IRQ_HANDLED\n/ IRQ_WAKE_THREAD"];
+  thr   [label="irq/N-name kthread\nSCHED_FIFO 50\nthreaded handler", fillcolor="#dfe9d8", color="#4f7a3a"];
+  soft  [label="softirq / BH\n(TIMER, NET_RX, TASKLET,\nBH workqueues)\nirq_exit() or ksoftirqd/N"];
+  wq    [label="workqueue\nkworker/C:N, kworker/uP:N\n(process context)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  wake  [label="woken task\nwait_event / completion", fillcolor="#dfe9d8", color="#4f7a3a"];
+  dev -> msi -> vec -> desc -> hard;
+  hard -> thr  [label="IRQ_WAKE_THREAD"];
+  hard -> soft [label="raise_softirq()\nqueue_work(system_bh_wq)"];
+  hard -> wq   [label="schedule_work()"];
+  thr -> wake; soft -> wake; wq -> wake;
+}

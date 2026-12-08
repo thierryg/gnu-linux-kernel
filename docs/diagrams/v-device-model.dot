@@ -1,0 +1,21 @@
+// v-device-model.dot - the objects of the driver model and their sysfs view
+digraph devmodel {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  bus [label="struct bus_type platform_bus_type\n.match .probe .remove .uevent\n/sys/bus/platform"];
+  drv [label="struct platform_driver\n  struct device_driver driver\n  .name .of_match_table .acpi_match_table\n  .dev_groups .pm\n/sys/bus/platform/drivers/kdt_sensor", fillcolor="#dfe9d8", color="#4f7a3a"];
+  dev [label="struct platform_device\n  struct device dev\n    struct kobject kobj (kref)\n    .parent .bus .driver .fwnode .devres_head\n/sys/devices/platform/kdt-sensor.0", fillcolor="#dfe9d8", color="#4f7a3a"];
+  cls [label="struct class (e.g. misc, net, input)\n/sys/class/<name>"];
+  fw [label="firmware node (fwnode)\nDT node / ACPI device / software node\nproperties: label, kdt,period-ms", fillcolor="#ffffff"];
+  attr [label="attribute groups\n(dev_groups, ATTRIBUTE_GROUPS)\nvalue threshold label period_ms", fillcolor="#ffffff"];
+  mod [label="struct module (kdt_sensor_drv)\n/sys/module/kdt_sensor_drv", fillcolor="#ffffff"];
+  bus -> drv [label="drivers kset"];
+  bus -> dev [label="devices kset\n(symlinks)"];
+  dev -> drv [label="match + probe\n-> dev->driver"];
+  dev -> fw [label="dev_fwnode()"];
+  drv -> attr [label="created at bind"];
+  attr -> dev [style=dashed, label="files in\nthe device dir"];
+  drv -> mod [label="owner"];
+  dev -> cls [style=dashed, label="class devices\n(not platform)"];
+}

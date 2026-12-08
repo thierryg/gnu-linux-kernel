@@ -1,0 +1,19 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// ucalc.bt - uprobe/uretprobe on compute() of the ucalc test binary (path in $1).
+// arg0/arg1: first two integer arguments (rdi, rsi on x86-64); retval: rax.
+uprobe:$1:compute
+{
+	@t[tid] = nsecs;
+	printf("compute(%d, %d)", arg0, arg1);
+}
+
+uretprobe:$1:compute
+/@t[tid]/
+{
+	printf(" = %d  (%d ns)\n", retval, nsecs - @t[tid]);
+	@lat = stats(nsecs - @t[tid]);
+	delete(@t, tid);
+}
+
+END { clear(@t); }

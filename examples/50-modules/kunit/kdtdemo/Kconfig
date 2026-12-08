@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0
+config KDT_DEMO
+	tristate "KDT demo helpers"
+	help
+	  Key=value parser and Internet checksum used by the training
+	  examples. Say N unless you follow the training.
+
+config KDT_DEMO_KUNIT_TEST
+	tristate "KUnit tests for the KDT demo helpers" if !KUNIT_ALL_TESTS
+	depends on KDT_DEMO && KUNIT
+	default KUNIT_ALL_TESTS
+	help
+	  Unit tests for kdt_parse_kv() and kdt_csum16(). Run them with
+	  tools/testing/kunit/kunit.py run --kunitconfig=drivers/misc/kdtdemo

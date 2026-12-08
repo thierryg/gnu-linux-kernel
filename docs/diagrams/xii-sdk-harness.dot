@@ -1,0 +1,21 @@
+// xii-sdk-harness.dot - how examples/sdk/run.sh builds and tests one driver
+digraph sdkharness {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_c { label="container lab/kernel:7.3"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5";
+    run   [label="run.sh [-k] [-t] NN-name"];
+    make  [label="make -C NN-name KDIR=/opt/linux\n(W=1; any warning = FAIL-WARN)"];
+    opts  [label="vms | qemu.opts + cmdline\n(one boot per line)"];
+    vmsh  [label="lab/vm.sh -q OPTS -a PARAMS\n(virtme-ng, 9p root, /work rw)"];
+    res   [label="results/sdk-NN-name.txt\n(piped through cat)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  }
+  subgraph cluster_v { label="QEMU guest, kernel 7.3.8"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5";
+    test  [label="sh NN-name/test.sh\n(SDK_VM=NAME)"];
+    lib   [label="test-lib.sh\nsdk_begin / run / check / sdk_end"];
+    verdict [label="dmesg scan (WARNING, BUG, KASAN,\nlockdep...) -> SDK-RESULT: PASS|FAIL"];
+  }
+  run -> make -> opts -> vmsh -> test;
+  test -> lib -> verdict;
+  verdict -> res [label="stdout + exit status"];
+}

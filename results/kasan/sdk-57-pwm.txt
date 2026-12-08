@@ -1,0 +1,162 @@
+### 57-pwm: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/57-pwm KDIR=/opt/linux-kasan
+built: 57-pwm/vpwm.ko (453184 bytes)
+built: 57-pwm/vpwm_board.ko (375600 bytes)
+built: 57-pwm/vpwm_consumer.ko (421200 bytes)
+
+### 57-pwm: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 57-pwm/test.sh
+### vpwm: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load the provider, the consumer and the board ========
+$ insmod ./57-pwm/vpwm.ko
+$ insmod ./57-pwm/vpwm_consumer.ko
+$ insmod ./57-pwm/vpwm_board.ko
+$ ls /sys/firmware/devicetree/base
+#address-cells
+#size-cells
+buzzer
+name
+pwm-controller
+$ ls /sys/firmware/devicetree/base/buzzer
+compatible
+pwm-names
+pwms
+$ od -An -tx4 --endian=big /sys/firmware/devicetree/base/buzzer/pwms
+ 5dc00001 00000001 000f4240 00000000
+$ ls /sys/class/pwm/pwmchip0
+dev
+device
+export
+npwm
+power
+subsystem
+uevent
+unexport
+$ cat /sys/class/pwm/pwmchip0/npwm
+4
+$ cat /sys/kernel/debug/pwm
+0: platform/pwm-controller, npwm: 4
+ pwm-0   ((null)              ):
+  requested configuration: disabled, 0/0 ns, normal polarity
+  actual configuration: 0/0 [+0]
+ pwm-1   (buzzer              ): requested
+  requested configuration: disabled, 0/1000000 ns, normal polarity
+  actual configuration: 0/0 [+0]
+ pwm-2   ((null)              ):
+  requested configuration: disabled, 0/0 ns, normal polarity
+  actual configuration: 0/0 [+0]
+ pwm-3   ((null)              ):
+  requested configuration: disabled, 0/0 ns, normal polarity
+  actual configuration: 0/0 [+0]
+$ cat /sys/bus/platform/devices/pwm-controller/power/runtime_status
+active
+check: active while the buzzer holds channel 1: ok
+
+======== sysfs export ABI: channel 0, 1 ms period, 1/3 duty ========
+$ echo 0 > /sys/class/pwm/pwmchip0/export
+$ ls /sys/class/pwm/pwmchip0/pwm0
+capture
+duty_cycle
+enable
+period
+polarity
+power
+uevent
+$ echo 1000000 > /sys/class/pwm/pwmchip0/pwm0/period
+$ echo 333333 > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
+$ echo 1 > /sys/class/pwm/pwmchip0/pwm0/enable
+$ grep . /sys/class/pwm/pwmchip0/pwm0/period /sys/class/pwm/pwmchip0/pwm0/duty_cycle /sys/class/pwm/pwmchip0/pwm0/polarity /sys/class/pwm/pwmchip0/pwm0/enable
+/sys/class/pwm/pwmchip0/pwm0/period:1000000
+/sys/class/pwm/pwmchip0/pwm0/duty_cycle:333333
+/sys/class/pwm/pwmchip0/pwm0/polarity:normal
+/sys/class/pwm/pwmchip0/pwm0/enable:1
+$ grep ch0 /sys/kernel/debug/pwm-controller/regs
+ch0 PERIOD 10000 DUTY  3333 OFFSET     0 (ticks)
+check: duty rounded down to 100 ns ticks: ok
+$ grep -A2 pwm-0 /sys/kernel/debug/pwm
+ pwm-0   (sysfs               ): requested
+  requested configuration:  enabled, 333333/1000000 ns, normal polarity
+  actual configuration: 333300/1000000 [+0]
+$ echo 0 > /sys/class/pwm/pwmchip0/pwm0/enable
+$ echo inversed > /sys/class/pwm/pwmchip0/pwm0/polarity
+$ echo 1 > /sys/class/pwm/pwmchip0/pwm0/enable
+$ grep . /sys/class/pwm/pwmchip0/pwm0/polarity /sys/class/pwm/pwmchip0/pwm0/duty_cycle
+/sys/class/pwm/pwmchip0/pwm0/polarity:inversed
+/sys/class/pwm/pwmchip0/pwm0/duty_cycle:333333
+$ grep ch0 /sys/kernel/debug/pwm-controller/regs
+ch0 PERIOD 10000 DUTY  6666 OFFSET  3333 (ticks)
+$ echo 0 > /sys/class/pwm/pwmchip0/pwm0/enable
+$ echo 0 > /sys/class/pwm/pwmchip0/unexport
+
+======== kernel consumer: the buzzer on channel 1 ========
+$ echo 440 > /sys/bus/platform/devices/buzzer/tone_hz
+$ cat /sys/bus/platform/devices/buzzer/tone_hz
+440
+$ grep ch1 /sys/kernel/debug/pwm-controller/regs
+ch1 PERIOD 22727 DUTY 11363 OFFSET     0 (ticks)
+$ echo 15000 > /sys/bus/platform/devices/buzzer/tone_hz
+$ cat /sys/bus/platform/devices/buzzer/tone_hz
+15015
+$ echo 10 > /sys/bus/platform/devices/buzzer/volume
+$ grep ch1 /sys/kernel/debug/pwm-controller/regs
+ch1 PERIOD   666 DUTY    66 OFFSET     0 (ticks)
+$ echo 25 > /sys/bus/platform/devices/buzzer/tone_hz
+$ cat /sys/bus/platform/devices/buzzer/tone_hz
+153
+$ grep ch1 /sys/kernel/debug/pwm-controller/regs
+ch1 PERIOD 65535 DUTY 40000 OFFSET     0 (ticks)
+$ /bin/echo 5 > /sys/bus/platform/devices/buzzer/tone_hz
+echo: write error: Invalid argument
+[exit status 1, as expected]
+$ echo 0 > /sys/bus/platform/devices/buzzer/tone_hz
+$ cat /sys/kernel/debug/pwm
+0: platform/pwm-controller, npwm: 4
+ pwm-0   ((null)              ):
+  requested configuration: disabled, 333333/1000000 ns, inverse polarity
+  actual configuration: 0/0 [+0]
+ pwm-1   (buzzer              ): requested
+  requested configuration: disabled, 0/1000000 ns, normal polarity
+  actual configuration: 0/0 [+0]
+ pwm-2   ((null)              ):
+  requested configuration: disabled, 0/0 ns, normal polarity
+  actual configuration: 0/0 [+0]
+ pwm-3   ((null)              ):
+  requested configuration: disabled, 0/0 ns, normal polarity
+  actual configuration: 0/0 [+0]
+
+======== character device /dev/pwmchip0 (PWM_IOCTL_*) ========
+$ ls -l /dev/pwmchip0
+crw------- 1 root root 253, 0 Dec  8 12:16 /dev/pwmchip0
+$ ./57-pwm/user/pwm_cdev /dev/pwmchip0 2 1234567 333333 100000
+requested      period 1234567 ns duty 333333 ns offset 100000 ns
+rounded        period 1234500 ns duty 333300 ns offset 100000 ns
+set exact      Numerical argument out of domain
+programmed     period 1234500 ns duty 333300 ns offset 100000 ns
+$ grep ch2 /sys/kernel/debug/pwm-controller/regs
+ch2 PERIOD 12345 DUTY  3333 OFFSET  1000 (ticks)
+$ ./57-pwm/user/pwm_cdev /dev/pwmchip0 1 1000000 500000 0
+PWM_IOCTL_REQUEST: Device or resource busy
+[exit status 1, as expected]
+
+======== runtime PM: no channel requested -> suspended after 100 ms ========
+$ echo buzzer > /sys/bus/platform/drivers/vpwm-consumer/unbind
+$ cat /sys/bus/platform/devices/pwm-controller/power/runtime_status
+suspended
+check: suspended: ok
+$ echo buzzer > /sys/bus/platform/drivers/vpwm-consumer/bind
+$ cat /sys/bus/platform/devices/pwm-controller/power/runtime_status
+active
+
+======== unload ========
+$ rmmod vpwm_board
+$ rmmod vpwm_consumer
+$ rmmod vpwm
+
+======== kernel log (dmesg | grep -E 'vpwm|pwm') ========
+[    4.725232] vpwm: loading out-of-tree module taints kernel.
+[    4.792084] vpwm pwm-controller: 4 channels, 10000000 Hz clock, pwmchip0
+[    4.793514] vpwm-consumer buzzer: using buzzer, default period 1000000 ns
+[    4.793667] vpwm_board: added /pwm-controller and /buzzer
+[    5.603148] vpwm-consumer buzzer: using buzzer, default period 1000000 ns
+SDK-RESULT: PASS vpwm

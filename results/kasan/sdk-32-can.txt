@@ -1,0 +1,94 @@
+### 32-can: build against 7.3.8 (/opt/linux-kasan), W=1
+$ make -C examples/sdk/32-can KDIR=/opt/linux-kasan
+built: 32-can/sdkcan.ko (724952 bytes)
+
+### 32-can: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 32-can/test.sh
+### sdkcan: test on 7.3.8-kasan, 2 CPU(s)
+
+======== load: two CAN interfaces on one bus ========
+$ modinfo -F depends ./32-can/sdkcan.ko
+can-dev
+$ modprobe can-dev
+$ modprobe can-raw
+$ insmod ./32-can/sdkcan.ko ndevs=2
+$ ip -br link show type can
+sdkcan0          DOWN           <NOARP,ECHO> 
+sdkcan1          DOWN           <NOARP,ECHO> 
+$ ip link set sdkcan0 up
+RTNETLINK answers: Invalid argument
+[exit status 2, as expected]
+$ ip link set sdkcan0 type can bitrate 500000
+$ ip link set sdkcan1 type can bitrate 500000 berr-reporting on
+$ ip link set sdkcan0 up; ip link set sdkcan1 up
+$ ip -details link show sdkcan0 | sed -n '1,8p'
+2: sdkcan0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 10
+    link/can  promiscuity 0 allmulti 0 minmtu 16 maxmtu 16 
+    can state ERROR-ACTIVE (berr-counter tx 0 rx 0) restart-ms 0 
+	  bitrate 500000 sample-point 0.875
+	  tq 125 prop-seg 6 phase-seg1 7 phase-seg2 2 sjw 1 brp 1
+	  sdkcan: tseg1 1..16 tseg2 1..8 sjw 1..4 brp 1..64 brp_inc 1
+	  clock 8000000 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+
+======== can-utils: cansend / candump ========
+$ (timeout 1 candump -L sdkcan1 > /tmp/dump.txt &); sleep 0.2; cansend sdkcan0 123#DEADBEEF; cansend sdkcan0 7FF#R; cansend sdkcan0 456#11.22.33; sleep 0.9; sed 's/^([0-9.]*)/(T)/' /tmp/dump.txt
+(T) sdkcan1 123#DEADBEEF
+(T) sdkcan1 7FF#R
+(T) sdkcan1 456#112233
+check: 3 frames: ok
+
+======== SocketCAN in C ========
+$ ./32-can/user/can_test sdkcan0 sdkcan1
+received on B:               123 [8] DE AD BE EF 01 02 03 04
+echo on A's other socket:    123 [8] DE AD BE EF 01 02 03 04
+sender socket: no copy (CAN_RAW_RECV_OWN_MSGS off)
+B with filter 0x200/0x7F0:   205 [2] DE AD
+PASS
+$ ip -s link show sdkcan1 | sed -n '3,6p'
+    RX:  bytes packets errors dropped  missed   mcast           
+            25       6      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+             0       0      0       0       0       0 
+
+======== timing: 1000 frames of 8 bytes at 125 kbit/s and at 1 Mbit/s (111 bits each) ========
+$ ip link set sdkcan0 down; ip link set sdkcan0 type can bitrate 125000; ip link set sdkcan0 up
+$ ./32-can/user/can_test --burst sdkcan0 1000
+1000 frames in 0.986 s: 1014 frames/s
+$ ip link set sdkcan0 down; ip link set sdkcan0 type can bitrate 1000000; ip link set sdkcan0 up
+$ ./32-can/user/can_test --burst sdkcan0 1000
+1000 frames in 0.208 s: 4816 frames/s
+
+======== no receiver: ACK errors, error-passive, bus-off, restart ========
+$ ip link set sdkcan1 down
+$ (timeout 2 candump -n 3 sdkcan0,0:0,#FFFFFFFF > /tmp/err.txt &); sleep 0.2; for i in $(seq 40); do cansend sdkcan0 001#01 2>/dev/null; sleep 0.01; done; sleep 0.5; sed 's/^ *//' /tmp/err.txt | head -12
+sdkcan0  20000220   [8]  00 00 00 00 00 00 08 00   ERRORFRAME
+sdkcan0  20000220   [8]  00 00 00 00 00 00 10 00   ERRORFRAME
+sdkcan0  20000220   [8]  00 00 00 00 00 00 18 00   ERRORFRAME
+$ ip -details link show sdkcan0 | grep -E 'state|berr'
+2: sdkcan0: <NO-CARRIER,NOARP,UP,ECHO> mtu 16 qdisc pfifo_fast state DOWN mode DEFAULT group default qlen 10
+    can state BUS-OFF (berr-counter tx 256 rx 0) restart-ms 0 
+check: bus-off: ok
+$ ip link set sdkcan0 type can restart
+$ ip -details link show sdkcan0 | grep -E 'state|berr'
+2: sdkcan0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 10
+    can state ERROR-ACTIVE (berr-counter tx 0 rx 0) restart-ms 0 
+$ ip -details -s link show sdkcan0 | grep -A1 -E 're-started'
+	  re-started bus-errors arbit-lost error-warn error-pass bus-off
+	  1          32         0          1          1          1         numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+
+======== unload ========
+$ ip link set sdkcan0 down
+$ rmmod sdkcan
+
+======== kernel log (dmesg | grep -E 'sdkcan|can:') ========
+[    8.152185] can: controller area network core
+[    8.162264] can: raw protocol
+[    8.203859] sdkcan: loading out-of-tree module taints kernel.
+[    8.216850] sdkcan: 2 interfaces on one virtual bus
+[    8.336290] sdkcan0: bit-timing not yet defined
+[    8.498358] sdkcan0: started at 500000 bit/s (sample point 87.5%)
+[    8.546307] sdkcan1: started at 500000 bit/s (sample point 87.5%)
+[   10.315756] sdkcan0: started at 125000 bit/s (sample point 87.5%)
+[   11.509859] sdkcan0: started at 1000000 bit/s (sample point 75.0%)
+[   13.559618] sdkcan0: bus-off
+SDK-RESULT: PASS sdkcan

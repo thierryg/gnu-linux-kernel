@@ -1,0 +1,13 @@
+// vii-contexts.dot - execution contexts and what each may do
+digraph contexts {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  nmi  [label="NMI\nno locks except raw/lockless; irq_work, llist", fillcolor="#ffffff"];
+  hard [label="hardirq: primary IRQ handler, hrtimer (HARD), irq_work (HARD)\nno sleep, GFP_ATOMIC, spinlock (irqsave)", fillcolor="#ffffff"];
+  soft [label="softirq / BH: timer_list, hrtimer (SOFT), tasklet, BH workqueue, NAPI\nno sleep, GFP_ATOMIC, spin_lock_bh() against it"];
+  task [label="process context: syscalls, kthreads, workqueues, threaded IRQs\nmay sleep: mutex, rw_semaphore, GFP_KERNEL, copy_to_user (syscalls only)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  nmi -> hard [label="can interrupt"];
+  hard -> soft [label="can interrupt"];
+  soft -> task [label="can interrupt"];
+}

@@ -1,0 +1,19 @@
+// vii-dma.dot - the DMA API: coherent and streaming mappings, swiotlb and IOMMU
+digraph dma {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.3; ranksep=0.4;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  drv  [label="driver\ndma_set_mask_and_coherent()", fillcolor="#ffffff"];
+  coh  [label="coherent\ndma_alloc_coherent()\nlong-lived rings,\ndescriptors"];
+  str  [label="streaming\ndma_map_single/_page/_sgtable()\nper transfer, then unmap\nor dma_sync_*_for_cpu/device"];
+  ops  [label="dma_map_ops\n(dma-direct if no IOMMU)"];
+  dir  [label="dma-direct\ndma addr = phys addr\n(+ bus offset)"];
+  tlb  [label="swiotlb bounce buffer\nif phys > device mask"];
+  iom  [label="IOMMU (VT-d, SMMU)\nIOVA -> phys page tables\nisolation, scatter-gather"];
+  dev  [label="device\nbus master", fillcolor="#dfe9d8", color="#4f7a3a"];
+  drv -> coh; drv -> str;
+  coh -> ops; str -> ops;
+  ops -> dir -> dev;
+  dir -> tlb [label="out of reach"]; tlb -> dev;
+  ops -> iom -> dev;
+}

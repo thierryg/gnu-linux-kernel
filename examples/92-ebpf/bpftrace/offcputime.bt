@@ -1,0 +1,19 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// offcputime.bt - where do threads block? Sum of off-CPU time (usecs) per kernel stack
+// of the thread when it was switched out, recorded when it is switched back in.
+// Usage: offcputime.bt PID   (0 = everything except the idle task)
+tracepoint:sched:sched_switch
+{
+	if ($1 == 0 || args.prev_pid == (int32)$1) {
+		@off[args.prev_pid] = nsecs;
+		@stk[args.prev_pid] = kstack(6);
+	}
+	$t = @off[args.next_pid];
+	if ($t) {
+		@us[args.next_comm, @stk[args.next_pid]] = sum((nsecs - $t) / 1000);
+		@off[args.next_pid] = 0;	// reset instead of delete: the key stays
+	}
+}
+
+END { clear(@off); clear(@stk); print(@us, 3); clear(@us); }

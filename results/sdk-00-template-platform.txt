@@ -1,0 +1,112 @@
+### 00-template-platform: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/00-template-platform KDIR=/opt/linux
+built: 00-template-platform/sdkplat.ko (470104 bytes)
+built: 00-template-platform/sdkplat_board.ko (374544 bytes)
+
+### 00-template-platform: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 00-template-platform/test.sh
+### sdkplat: test on 7.3.8, 2 CPU(s)
+
+======== load the driver, then the board that declares the device ========
+$ modinfo -F alias ./00-template-platform/sdkplat.ko
+of:N*T*Cexample,sdkplatC*
+of:N*T*Cexample,sdkplat
+acpi*:XMPL0001:*
+platform:sdkplat
+$ insmod ./00-template-platform/sdkplat.ko dyndbg=+p
+$ insmod ./00-template-platform/sdkplat_board.ko
+$ readlink /sys/bus/platform/devices/sdkplat.0/driver
+../../../bus/platform/drivers/sdkplat
+$ ls /sys/bus/platform/devices/sdkplat.0
+driver
+driver_override
+irq_count
+label
+modalias
+period_ms
+power
+sample
+software_node
+subsystem
+uevent
+$ cat /sys/bus/platform/devices/sdkplat.0/modalias /sys/bus/platform/devices/sdkplat.0/uevent
+platform:sdkplat
+DRIVER=sdkplat
+MODALIAS=platform:sdkplat
+$ cat /proc/interrupts | grep -E 'CPU|sdkplat'
+            CPU0       CPU1       
+  40:          0          0  irq_sim                  0  sdkplat.0
+
+======== firmware properties (software node) and sysfs attributes ========
+$ cat /sys/bus/platform/devices/sdkplat.0/label /sys/bus/platform/devices/sdkplat.0/period_ms
+board-sampler
+5
+check: label from the software node: ok
+check: period-ms from the software node: ok
+$ for i in 1 2 3; do cat /sys/bus/platform/devices/sdkplat.0/sample; done
+1
+9
+12
+$ cat /sys/bus/platform/devices/sdkplat.0/irq_count
+14
+check: interrupts were handled: ok
+$ /bin/echo 0 > /sys/bus/platform/devices/sdkplat.0/period_ms
+echo: write error: Invalid argument
+[exit status 1, as expected]
+$ echo 50 > /sys/bus/platform/devices/sdkplat.0/period_ms
+$ cat /sys/bus/platform/devices/sdkplat.0/sample; cat /sys/bus/platform/devices/sdkplat.0/sample
+24
+25
+
+======== runtime PM: autosuspend after 200 ms, cache-only writes, resume ========
+$ cat /sys/bus/platform/devices/sdkplat.0/power/runtime_status /sys/bus/platform/devices/sdkplat.0/power/autosuspend_delay_ms
+active
+200
+$ cat /sys/bus/platform/devices/sdkplat.0/power/runtime_status
+suspended
+check: suspended after the autosuspend delay: ok
+$ echo 7 > /sys/bus/platform/devices/sdkplat.0/period_ms
+$ cat /sys/kernel/debug/regmap/sdkplat.0/registers
+00: 53444b50
+04: 00000000
+08: XXXXXXXX
+0c: XXXXXXXX
+10: 00000007
+$ cat /sys/bus/platform/devices/sdkplat.0/sample /sys/bus/platform/devices/sdkplat.0/power/runtime_status
+31
+active
+$ cat /sys/kernel/debug/sdkplat.0/state
+label:     board-sampler
+irq:       40
+samples:   32
+last:      32
+runtime:   active
+$ cat /sys/bus/platform/devices/sdkplat.0/power/runtime_active_time /sys/bus/platform/devices/sdkplat.0/power/runtime_suspended_time >/dev/null
+
+======== system sleep callbacks (wired to the runtime PM ones) ========
+$ cat /sys/power/state /sys/power/mem_sleep
+freeze mem disk
+s2idle [deep]
+
+======== unbind / bind by hand, then unload ========
+$ echo sdkplat.0 > /sys/bus/platform/drivers/sdkplat/unbind
+check: unbound: ok
+$ echo sdkplat.0 > /sys/bus/platform/drivers/sdkplat/bind
+$ cat /sys/bus/platform/devices/sdkplat.0/sample
+1
+$ rmmod sdkplat_board
+$ rmmod sdkplat
+check: no device left: ok
+
+======== kernel log (dmesg | grep -E 'sdkplat') ========
+[    3.915802] sdkplat: loading out-of-tree module taints kernel.
+[    3.985202] sdkplat_board: created sdkplat.0 with irq 40
+[    3.986434] sdkplat sdkplat.0: board-sampler: period 5 ms, irq 40
+[    4.657010] sdkplat sdkplat.0: runtime suspend
+[    5.001010] sdkplat sdkplat.0: runtime resume
+[    5.046602] sdkplat sdkplat.0: removed
+[    5.047165] sdkplat sdkplat.0: runtime suspend
+[    5.049532] sdkplat sdkplat.0: board-sampler: period 5 ms, irq 40
+[    5.099567] sdkplat sdkplat.0: removed
+[    5.099993] sdkplat sdkplat.0: runtime suspend
+SDK-RESULT: PASS sdkplat

@@ -1,0 +1,130 @@
+### 43-usb-net: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/43-usb-net KDIR=/opt/linux
+built: 43-usb-net/sdknet.ko (779424 bytes)
+
+### 43-usb-net: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 43-usb-net/test.sh
+### sdknet: test on 7.3.8, 2 CPU(s)
+
+======== bench: ECM gadget function + host driver ========
+$ usb_bench_start
+$ gadget_create net 0x1209 0x0003 "SDK ECM adapter"
+$ gadget_function net ecm.usb0
+$ echo 02:00:00:00:43:01 > /sys/kernel/config/usb_gadget/net/functions/ecm.usb0/dev_addr
+$ echo 02:00:00:00:43:02 > /sys/kernel/config/usb_gadget/net/functions/ecm.usb0/host_addr
+$ gadget_link net ecm.usb0
+$ insmod ./43-usb-net/sdknet.ko dyndbg=+p
+$ gadget_bind net
+check: device enumerated: ok
+check: net_device registered: ok
+$ ls /sys/bus/usb/devices/1-1:1.0/net
+enx020000004302
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    1209:0003  480 Mb/s  SDK ECM adapter            pm=on/active
+  1-1:1.0      class 02/06/00  ep_85  driver=sdknet
+  1-1:1.1      class 0a/00/00   driver=sdknet
+usb1   1d6b:0002  480 Mb/s  Dummy host controller      pm=auto/active
+$ cat /sys/kernel/config/usb_gadget/net/functions/ecm.usb0/ifname
+usb0
+$ readlink /sys/class/net/enx020000004302/device
+../../../1-1:1.0
+
+======== link up on both sides (gadget netdev in its own namespace) ========
+$ ip netns add gad
+$ ip link set usb0 netns gad
+$ ip -n gad addr add 10.43.0.1/24 dev usb0
+$ ip -n gad link set usb0 up
+$ ip addr add 10.43.0.2/24 dev enx020000004302
+$ ip link set enx020000004302 up
+$ ip -br link show enx020000004302
+enx020000004302  UP             02:00:00:00:43:02 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+$ ip -n gad -br link show usb0
+usb0             UP             02:00:00:00:43:01 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+$ ethtool -i enx020000004302 | head -3
+driver: sdknet
+version: 7.3.8
+firmware-version: 
+$ ethtool enx020000004302 | grep -E 'Speed|Duplex|Link detected'
+	Speed: 425Mb/s
+	Duplex: Full
+	Link detected: yes
+check: carrier on: ok
+
+======== traffic ========
+$ ping -c 3 -i 0.2 -W 2 10.43.0.1
+PING 10.43.0.1 (10.43.0.1) 56(84) bytes of data.
+64 bytes from 10.43.0.1: icmp_seq=1 ttl=64 time=1.29 ms
+64 bytes from 10.43.0.1: icmp_seq=2 ttl=64 time=0.349 ms
+64 bytes from 10.43.0.1: icmp_seq=3 ttl=64 time=0.341 ms
+
+--- 10.43.0.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 407ms
+rtt min/avg/max/mdev = 0.341/0.658/1.286/0.443 ms
+$ ip netns exec gad iperf3 -s -1 -D
+$ iperf3 -c 10.43.0.1 -t 2 -f m | grep -E 'sender|receiver' | sed 's/^\[ *[0-9]*\]//'
+   0.00-2.03   sec   129 MBytes   533 Mbits/sec    0            sender
+   0.00-2.03   sec   128 MBytes   528 Mbits/sec                  receiver
+$ ip -s link show enx020000004302
+3: enx020000004302: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP mode DEFAULT group default qlen 1000
+    link/ether 02:00:00:00:43:02 brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast           
+        308389    5969      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+     140670951   92943      0       0       0       0 
+$ ip link set enx020000004302 promisc on
+$ ip link set enx020000004302 promisc off
+
+======== down/up (URBs killed and resubmitted, altsetting 0/1) ========
+$ ip link set enx020000004302 down
+$ ip link set enx020000004302 up
+$ ping -c 2 -i 0.2 -W 2 10.43.0.1
+PING 10.43.0.1 (10.43.0.1) 56(84) bytes of data.
+64 bytes from 10.43.0.1: icmp_seq=1 ttl=64 time=0.881 ms
+64 bytes from 10.43.0.1: icmp_seq=2 ttl=64 time=0.237 ms
+
+--- 10.43.0.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 200ms
+rtt min/avg/max/mdev = 0.237/0.559/0.881/0.322 ms
+
+======== unplug while up ========
+$ gadget_unbind net
+check: netdev gone: ok
+$ ip netns del gad
+$ gadget_remove net
+$ rmmod sdknet
+
+======== kernel log (dmesg | grep -E 'sdknet|usb_f_ecm|ecm|usb0') ========
+[    9.109872] sdknet: loading out-of-tree module taints kernel.
+[    9.129362] usbcore: registered new interface driver sdknet
+[    9.612395] sdknet 1-1:1.0 sdknet0: CDC ECM device 1-1:1.0, MAC 02:00:00:00:43:02, data interface 1
+[    9.755847] sdknet 1-1:1.0 enx020000004302: renamed from sdknet0
+[   12.094234] sdknet 1-1:1.0 enx020000004302: CDC: carrier off
+[   12.094489] sdknet 1-1:1.0 enx020000004302: CDC: speed 425/425 Mbit/s (down/up)
+[   12.094635] sdknet 1-1:1.0 enx020000004302: CDC: carrier on
+[   12.094807] sdknet 1-1:1.0 enx020000004302: CDC: speed 425/425 Mbit/s (down/up)
+[   12.096634] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   12.100864] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   17.147752] sdknet 1-1:1.0 enx020000004302: entered promiscuous mode
+[   17.147854] sdknet 1-1:1.0 enx020000004302: packet filter 0x0f
+[   17.148002] sdknet 1-1:1.0 enx020000004302: packet filter 0x0f
+[   17.558039] sdknet 1-1:1.0 enx020000004302: left promiscuous mode
+[   17.560095] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   17.660369] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   17.764668] sdknet 1-1:1.0 enx020000004302: CDC: carrier on
+[   17.765593] sdknet 1-1:1.0 enx020000004302: CDC: speed 425/425 Mbit/s (down/up)
+[   17.765739] sdknet 1-1:1.0 enx020000004302: CDC: carrier on
+[   17.765881] sdknet 1-1:1.0 enx020000004302: CDC: speed 425/425 Mbit/s (down/up)
+[   17.766301] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   17.766435] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   17.771645] sdknet 1-1:1.0 enx020000004302: packet filter 0x0e
+[   19.569947] sdknet 1-1:1.0 enx020000004302: notification URB status -71, stopped
+[   19.569959] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569963] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569967] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569970] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569973] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569976] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569979] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   19.569983] sdknet 1-1:1.0 enx020000004302: RX URB status -71, retired
+[   30.008790] usbcore: deregistering interface driver sdknet
+SDK-RESULT: PASS sdknet

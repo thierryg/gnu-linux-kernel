@@ -1,0 +1,1851 @@
+=== build: kernel modules (W=1)
+nf_stats/nfstats.ko
+nf_xconnect/nf_xconnect.ko
+=== build: in-tree modules missing from the lab config
+intree/inet_diag.ko
+intree/nf_log_syslog.ko
+intree/nfnetlink_hook.ko
+intree/nfnetlink_queue.ko
+intree/nft_queue.ko
+intree/tcp_diag.ko
+intree/udp_diag.ko
+intree/unix_diag.ko
+=== build: user-space programs (gcc -Wall -Wextra)
+bin/sockaddr_info
+bin/tcp_echo_epoll
+bin/tcp_client
+bin/udp_mmsg
+bin/unix_fdpass
+bin/raw_ping
+bin/cbpf_filter
+bin/nl_dump
+bin/nfq_verdict
+bin/wg_setup
+=== build: BPF programs (clang -target bpf)
+bin/xdp_count.bpf.o
+
+==================================================================
+=== nf-hooks.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### load the module: pernet init runs for every existing namespace
+$ insmod /work/examples/91-netstack/nf_stats/nfstats.ko
+$ dmesg | grep nfstats
+[   10.848316] nfstats: loading out-of-tree module taints kernel.
+[   10.876274] nfstats: hooks registered, priority -10, drop UDP port 9999
+$ ls -l /proc/net/nfstats
+-r--r--r-- 1 root root 0 Dec  8 07:39 /proc/net/nfstats
+
+### traffic: 3 pings h1 -> h2 (forwarded by r), UDP to 9999 and 9998
+$ ip netns exec h1 ping -c3 -i0.2 -q 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+
+--- 10.0.2.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 411ms
+rtt min/avg/max/mdev = 0.128/0.277/0.516/0.170 ms
+$ echo hello | ip netns exec h1 socat -u - UDP:10.0.2.1:9998
+$ echo blocked | ip netns exec h1 socat -u - UDP:10.0.2.1:9999
+$ cat /tmp/udp9998.txt
+hello
+
+### the same module, three different sets of counters
+$ ip netns exec h1 cat /proc/net/nfstats
+hook              icmp      tcp      udp    other  dropped
+PRE_ROUTING          3        0        0        0        0
+LOCAL_IN             3        0        0        0        0
+FORWARD              0        0        0        0        0
+LOCAL_OUT            3        0        2        0        0
+POST_ROUTING         3        0        2        0        0
+$ ip netns exec r cat /proc/net/nfstats
+hook              icmp      tcp      udp    other  dropped
+PRE_ROUTING          6        0        2        0        0
+LOCAL_IN             0        0        0        0        0
+FORWARD              6        0        2        0        0
+LOCAL_OUT            0        0        0        0        0
+POST_ROUTING         6        0        2        0        0
+$ ip netns exec h2 cat /proc/net/nfstats
+hook              icmp      tcp      udp    other  dropped
+PRE_ROUTING          3        0        2        0        0
+LOCAL_IN             3        0        2        0        1
+FORWARD              0        0        0        0        0
+LOCAL_OUT            3        0        0        0        0
+POST_ROUTING         3        0        0        0        0
+$ dmesg | grep "nfstats: drop"
+[   12.426335] nfstats: drop UDP 10.0.1.1:51477 -> 10.0.2.1:9999 on h2-r
+
+### the parameter is writable (0644): drop 9998 instead
+$ echo 9998 > /sys/module/nfstats/parameters/drop_port
+$ echo again | ip netns exec h1 socat -u - UDP:10.0.2.1:9998
+$ ip netns exec h2 cat /proc/net/nfstats | grep -E "hook|LOCAL_IN"
+hook              icmp      tcp      udp    other  dropped
+LOCAL_IN             3        0        3        0        2
+
+### where the hook sits: nft list hooks (all hooks, all users)
+$ insmod /work/examples/91-netstack/intree/nfnetlink_hook.ko
+$ ip netns exec r nft list hooks ip
+family ip {
+	hook prerouting {
+		-0000000010 nfstats_hook [nfstats]
+	}
+	hook input {
+		-0000000010 nfstats_hook [nfstats]
+		 0000000000 chain ip demo in [nf_tables]
+	}
+	hook forward {
+		-0000000010 nfstats_hook [nfstats]
+	}
+	hook output {
+		-0000000010 nfstats_hook [nfstats]
+	}
+	hook postrouting {
+		-0000000010 nfstats_hook [nfstats]
+	}
+}
+
+### unload: pernet exit runs for every namespace
+$ rmmod nfstats
+$ dmesg | grep nfstats | tail -1
+[   15.355581] nfstats: unloaded
+$ ip netns exec h1 cat /proc/net/nfstats
+cat: /proc/net/nfstats: No such file or directory
+[exit status 1]
+
+dmesg: no warnings after nf-hooks
+
+==================================================================
+=== nf-xconnect.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### r does not route: ip_forward is 0 in a new namespace
+$ ip netns exec r sysctl net.ipv4.ip_forward
+net.ipv4.ip_forward = 0
+$ ip netns exec h1 ping -c2 -W1 -q 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+
+--- 10.0.2.1 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1023ms
+
+[exit status 1]
+
+### load the hook inside r
+$ ip netns exec r insmod /work/examples/91-netstack/nf_xconnect/nf_xconnect.ko dev_a=r-h1 dev_b=r-h2 ip_a=10.0.1.1 ip_b=10.0.2.1 mac_a=02:00:0a:00:01:01 mac_b=02:00:0a:00:02:01
+$ ip netns exec h1 ping -c3 -i0.2 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+64 bytes from 10.0.2.1: icmp_seq=1 ttl=64 time=0.218 ms
+64 bytes from 10.0.2.1: icmp_seq=2 ttl=64 time=0.155 ms
+64 bytes from 10.0.2.1: icmp_seq=3 ttl=64 time=0.097 ms
+
+--- 10.0.2.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 403ms
+rtt min/avg/max/mdev = 0.097/0.156/0.218/0.049 ms
+(TTL 64: the hook does not decrement it, routing would)
+
+### compare with real routing
+$ rmmod nf_xconnect
+$ dmesg | grep nf_xconnect
+[   10.245368] nf_xconnect: loading out-of-tree module taints kernel.
+[   10.252960] nf_xconnect: r-h1 <-> r-h2 (10.0.1.1, 10.0.2.1)
+[   10.833619] nf_xconnect: 3 packets a->b, 3 packets b->a
+$ ip netns exec r sysctl -w net.ipv4.ip_forward=1
+net.ipv4.ip_forward = 1
+$ ip netns exec h1 ping -c1 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+64 bytes from 10.0.2.1: icmp_seq=1 ttl=63 time=0.096 ms
+
+--- 10.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.096/0.096/0.096/0.000 ms
+
+dmesg: no warnings after nf-xconnect
+
+==================================================================
+=== nft-router.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### the ruleset
+$ cat /work/examples/91-netstack/scripts/fw.nft
+#!/usr/sbin/nft -f
+# SPDX-License-Identifier: BSD-3-Clause
+# fw.nft - firewall + NAT for the router "fw" of nft-router.sh
+flush ruleset
+
+define LAN = "fw-lan"
+define WAN = "fw-wan"
+
+table inet fw {
+	set allowed_tcp {			# a named set, editable at run time
+		type inet_service
+		elements = { 22, 80 }
+	}
+	set icmp_flood {			# dynamic set filled by the rule
+		type ipv4_addr
+		flags dynamic, timeout
+		timeout 1m
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		# before "established": every echo request of a ping run
+		# belongs to the same conntrack entry, established after the first
+		ip protocol icmp icmp type echo-request \
+			add @icmp_flood { ip saddr limit rate over 10/second burst 5 packets } \
+			counter drop comment "ping flood"
+		ct state established,related accept
+		ct state invalid counter drop
+		iif lo accept
+		ip protocol icmp counter accept
+		iifname $LAN tcp dport @allowed_tcp ct state new counter accept
+		counter comment "input policy drop"
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related counter accept
+		iifname $LAN oifname $WAN counter accept
+		iifname $WAN ct status dnat counter accept
+		counter comment "forward policy drop"
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}
+
+table ip nat {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname $WAN tcp dport 8080 counter dnat to 192.168.10.2:80
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname $WAN counter masquerade
+	}
+}
+$ ip netns exec fw nft -f /work/examples/91-netstack/scripts/fw.nft
+
+### LAN -> WAN: masqueraded (the WAN server sees 203.0.113.1)
+$ ip netns exec lan ping -c2 -i0.2 -q 203.0.113.2
+PING 203.0.113.2 (203.0.113.2) 56(84) bytes of data.
+
+--- 203.0.113.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 201ms
+rtt min/avg/max/mdev = 0.162/0.524/0.886/0.362 ms
+$ ip netns exec lan socat -T2 - TCP:203.0.113.2:7000
+wan server: peer is 203.0.113.1
+
+### WAN -> fw:8080: DNAT to lan:80
+$ ip netns exec wan socat -T2 - TCP:203.0.113.1:8080
+lan web server: peer is 203.0.113.2
+
+### WAN -> fw:22 (not in @allowed_tcp from the WAN side): dropped
+$ ip netns exec wan socat -T1 - TCP:203.0.113.1:22,connect-timeout=1
+2026/12/08 07:40:12 socat[188] W connecting to AF=2 203.0.113.1:22: Connection timed out
+2026/12/08 07:40:12 socat[188] E TCP:203.0.113.1:22: Operation now in progress
+[exit status 1]
+
+### WAN -> LAN directly: no route on wan, and forward policy drop on fw
+$ ip netns exec wan ping -c1 -W1 -q 192.168.10.2
+ping: connect: Network is unreachable
+[exit status 2]
+
+### rate-limit meter: 30 fast pings from the LAN to the firewall
+$ ip netns exec lan ping -c30 -i0.01 -q 192.168.10.1
+PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
+
+--- 192.168.10.1 ping statistics ---
+30 packets transmitted, 8 received, 73.3333% packet loss, time 319ms
+rtt min/avg/max/mdev = 0.081/0.104/0.234/0.049 ms
+
+### counters after the tests
+$ ip netns exec fw nft list ruleset
+table inet fw {
+	set allowed_tcp {
+		type inet_service
+		elements = { 22, 80 }
+	}
+
+	set icmp_flood {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+		elements = { 192.168.10.2 limit rate over 10/second burst 5 packets expires 59s466ms }
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ip protocol icmp icmp type echo-request add @icmp_flood { ip saddr limit rate over 10/second burst 5 packets } counter packets 22 bytes 1848 drop comment "ping flood"
+		ct state established,related accept
+		ct state invalid counter packets 0 bytes 0 drop
+		iif "lo" accept
+		ip protocol icmp counter packets 1 bytes 84 accept
+		iifname "fw-lan" tcp dport @allowed_tcp ct state new counter packets 0 bytes 0 accept
+		counter packets 1 bytes 60 comment "input policy drop"
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related counter packets 19 bytes 1168 accept
+		iifname "fw-lan" oifname "fw-wan" counter packets 2 bytes 144 accept
+		iifname "fw-wan" ct status dnat counter packets 1 bytes 60 accept
+		counter packets 0 bytes 0 comment "forward policy drop"
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}
+table ip nat {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname "fw-wan" tcp dport 8080 counter packets 1 bytes 60 dnat to 192.168.10.2:80
+	}
+
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "fw-wan" counter packets 2 bytes 144 masquerade
+	}
+}
+$ ip netns exec fw nft list set inet fw icmp_flood
+table inet fw {
+	set icmp_flood {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+		elements = { 192.168.10.2 limit rate over 10/second burst 5 packets expires 59s153ms }
+	}
+}
+
+### the rules as JSON (nft -j), first characters
+$ ip netns exec fw nft -j list chain ip nat postrouting | cut -c1-300
+{"nftables": [{"metainfo": {"version": "1.1.3", "release_name": "Commodore Bullmoose #4", "json_schema_version": 1}}, {"chain": {"family": "ip", "table": "nat", "name": "postrouting", "handle": 2, "type": "nat", "hook": "postrouting", "prio": 100, "policy": "accept"}}, {"rule": {"family": "ip", "tab
+
+dmesg: no warnings after nft-router
+
+==================================================================
+=== iptables-compare.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### which iptables is 'iptables'?
+$ iptables --version
+iptables v1.8.11 (nf_tables)
+$ readlink -f /usr/sbin/iptables
+/usr/sbin/xtables-nft-multi
+$ update-alternatives --display iptables
+iptables - auto mode
+  link best version is /usr/sbin/iptables-nft
+  link currently points to /usr/sbin/iptables-nft
+  link iptables is /usr/sbin/iptables
+  slave iptables-restore is /usr/sbin/iptables-restore
+  slave iptables-save is /usr/sbin/iptables-save
+/usr/sbin/iptables-legacy - priority 10
+  slave iptables-restore: /usr/sbin/iptables-legacy-restore
+  slave iptables-save: /usr/sbin/iptables-legacy-save
+/usr/sbin/iptables-nft - priority 20
+  slave iptables-restore: /usr/sbin/iptables-nft-restore
+  slave iptables-save: /usr/sbin/iptables-nft-save
+
+### iptables-nft: the rule lands in nf_tables
+$ ip netns exec b iptables-nft -A INPUT -p udp --dport 9 -j DROP
+$ ip netns exec b iptables-nft -L INPUT -n -v
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+    0     0 DROP       udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpt:9
+$ ip netns exec b nft list ruleset
+table ip filter {
+	chain INPUT {
+		type filter hook input priority filter; policy accept;
+		udp dport 9 counter packets 0 bytes 0 drop
+	}
+}
+$ lsmod | grep -E "^(nf_tables|nft_compat|x_tables|ip_tables|iptable_filter|xt_tcpudp) "
+xt_tcpudp              12288  0
+nft_compat             24576  0
+x_tables               65536  2 nft_compat,xt_tcpudp
+nf_tables             450560  7 nft_compat
+
+### iptables-legacy: the same rule in x_tables (another namespace)
+$ ip netns exec a iptables-legacy -A INPUT -p udp --dport 9 -j DROP
+$ ip netns exec a iptables-legacy -L INPUT -n -v
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+    0     0 DROP       udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpt:9
+$ ip netns exec a nft list ruleset
+$ ip netns exec a cat /proc/net/ip_tables_names
+filter
+$ lsmod | grep -E "^(ip_tables|iptable_filter|x_tables|xt_tcpudp) "
+iptable_filter         12288  1
+ip_tables              28672  1 iptable_filter
+xt_tcpudp              12288  1
+x_tables               65536  4 iptable_filter,nft_compat,xt_tcpudp,ip_tables
+
+### both families are now active hooks in netns a
+$ insmod /work/examples/91-netstack/intree/nfnetlink_hook.ko
+$ ip netns exec a nft list hooks ip
+family ip {
+	hook input {
+		 0000000000 ipt_do_table [ip_tables]
+	}
+	hook forward {
+		 0000000000 ipt_do_table [ip_tables]
+	}
+	hook output {
+		 0000000000 ipt_do_table [ip_tables]
+	}
+}
+
+### the slide's commands, translated (iptables-translate)
+$ iptables-translate -P INPUT DROP
+Translation not implemented
+nft [exit status 1]
+$ iptables-translate -A INPUT -i eth0 -p tcp --dport 80 -j ACCEPT
+nft 'add rule ip filter INPUT iifname "eth0" tcp dport 80 counter accept'
+$ iptables-translate -A OUTPUT -o eth0 -p tcp --sport 80 -j ACCEPT
+nft 'add rule ip filter OUTPUT oifname "eth0" tcp sport 80 counter accept'
+$ iptables-translate -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+nft 'add rule ip filter INPUT ct state related,established counter accept'
+$ iptables-translate -A INPUT -p icmp --icmp-type echo-request -m limit --limit 5/s -j ACCEPT
+nft 'add rule ip filter INPUT icmp type echo-request limit rate 5/second burst 5 packets counter accept'
+$ iptables-translate -A INPUT -p tcp --dport 22 -j LOG --log-prefix ssh:
+nft 'add rule ip filter INPUT tcp dport 22 counter log prefix "ssh:"'
+$ iptables-translate -A INPUT -p tcp --dport 23 -j REJECT --reject-with tcp-reset
+nft 'add rule ip filter INPUT tcp dport 23 counter reject with tcp reset'
+$ iptables-translate -t nat -A POSTROUTING -o ppp0 -j MASQUERADE
+nft 'add rule ip nat POSTROUTING oifname "ppp0" counter masquerade'
+$ iptables-translate -t nat -A PREROUTING -i eth1 -p tcp --dport 80 -j DNAT --to-destination 192.168.1.10:8080
+nft 'add rule ip nat PREROUTING iifname "eth1" tcp dport 80 counter dnat to 192.168.1.10:8080'
+$ iptables-translate -t nat -A POSTROUTING -s 192.168.1.0/24 -o eth1 -j SNAT --to-source 203.0.113.1
+nft 'add rule ip nat POSTROUTING oifname "eth1" ip saddr 192.168.1.0/24 counter snat to 203.0.113.1'
+$ iptables-translate -t mangle -A PREROUTING -p tcp --dport 25 -j MARK --set-mark 2
+nft 'add rule ip mangle PREROUTING tcp dport 25 counter meta mark set 0x2'
+$ iptables-translate -A INPUT -p udp -j NFQUEUE --queue-num 0
+nft 'add rule ip filter INPUT ip protocol udp counter queue num 0'
+
+dmesg: no warnings after iptables-compare
+
+==================================================================
+=== nfqueue.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### the lab kernel has CONFIG_NETFILTER_NETLINK_QUEUE=n
+$ zcat /proc/config.gz | grep -E "NETLINK_QUEUE|NFT_QUEUE"
+# CONFIG_NETFILTER_NETLINK_QUEUE is not set
+$ modprobe nfnetlink_queue
+modprobe: FATAL: Module nfnetlink_queue not found in directory /lib/modules/7.3.8
+[exit status 1]
+(rebuilt here as out-of-tree modules from /opt/linux, see intree/Makefile)
+$ modprobe nf_tables
+$ insmod /work/examples/91-netstack/intree/nfnetlink_queue.ko
+$ insmod /work/examples/91-netstack/intree/nft_queue.ko
+
+### queue rule, receiver, and the user-space verdict program
+$ ip netns exec b nft add table inet q
+$ ip netns exec b nft add chain inet q in '{ type filter hook input priority 0; }'
+$ ip netns exec b nft add rule inet q in udp dport 5000 counter queue num 0
+$ echo 'hello 1' | ip netns exec a socat -u - UDP:10.8.0.2:5000
+$ echo 'drop this' | ip netns exec a socat -u - UDP:10.8.0.2:5000
+$ echo 'hello 2' | ip netns exec a socat -u - UDP:10.8.0.2:5000
+$ echo 'drop that' | ip netns exec a socat -u - UDP:10.8.0.2:5000
+
+### the queue as the kernel sees it, while nfq_verdict is bound
+$ ip netns exec b cat /proc/net/netfilter/nfnetlink_queue
+    0    126     0 2 65531     0     0        4  1
+(queue, portid, waiting, copy mode, copy range, queue dropped, user dropped, last id, 1)
+
+### the verdicts
+$ cat /tmp/nfq.txt
+nfq: bound to queue 0
+nfq: packet id 1 hook 1 from 10.8.0.1, 36 bytes, payload "hello 1." -> NF_ACCEPT
+nfq: packet id 2 hook 1 from 10.8.0.1, 38 bytes, payload "drop this." -> NF_DROP
+nfq: packet id 3 hook 1 from 10.8.0.1, 36 bytes, payload "hello 2." -> NF_ACCEPT
+nfq: packet id 4 hook 1 from 10.8.0.1, 38 bytes, payload "drop that." -> NF_DROP
+
+### what the UDP socket received
+$ cat /tmp/q.txt
+hello 1
+hello 2
+$ ip netns exec b nft list chain inet q in
+table inet q {
+	chain in {
+		type filter hook input priority filter; policy accept;
+		udp dport 5000 counter packets 4 bytes 148 queue to 0
+	}
+}
+
+### with no listener: 'bypass' accepts, the default drops
+$ ip netns exec b nft flush chain inet q in
+$ ip netns exec b nft add rule inet q in udp dport 5000 queue num 3 bypass
+$ ip netns exec b nft add rule inet q in udp dport 5001 counter queue num 4
+$ echo 'bypass' | ip netns exec a socat -u - UDP:10.8.0.2:5000
+$ echo 'no bypass' | ip netns exec a socat -u - UDP:10.8.0.2:5001
+$ cat /tmp/q2.txt
+bypass
+$ cat /tmp/q3.txt
+$ ip netns exec b nft list chain inet q in
+table inet q {
+	chain in {
+		type filter hook input priority filter; policy accept;
+		udp dport 5000 queue flags bypass to 3
+		udp dport 5001 counter packets 1 bytes 38 queue to 4
+	}
+}
+
+dmesg: no warnings after nfqueue
+
+==================================================================
+=== routing.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### static routes (2007: route add default gw ...; today: ip route)
+$ ip -n h1 route add default via 10.0.1.254
+$ ip -n h2 route add default via 10.0.2.254
+$ ip -n r1 route add 10.0.2.0/24 via 10.0.12.2
+$ ip -n r2 route add 10.0.1.0/24 via 10.0.12.1
+$ ip -n r1 route show
+10.0.1.0/24 dev r1-h1 proto kernel scope link src 10.0.1.254 
+10.0.2.0/24 via 10.0.12.2 dev r1-a 
+10.0.12.0/30 dev r1-a proto kernel scope link src 10.0.12.1 
+10.0.12.4/30 dev r1-b proto kernel scope link src 10.0.12.5 
+$ ip netns exec r1 busybox route -n
+Kernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+10.0.1.0        0.0.0.0         255.255.255.0   U     0      0        0 r1-h1
+10.0.2.0        10.0.12.2       255.255.255.0   UG    0      0        0 r1-a
+10.0.12.0       0.0.0.0         255.255.255.252 U     0      0        0 r1-a
+10.0.12.4       0.0.0.0         255.255.255.252 U     0      0        0 r1-b
+(busybox route: the net-tools view of the same table, read from /proc/net/route)
+$ ip netns exec r1 cat /proc/net/route
+Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT                                                       
+r1-h1	0001000A	00000000	0001	0	0	0	00FFFFFF	0	0	0                                                                              
+r1-a	0002000A	020C000A	0003	0	0	0	00FFFFFF	0	0	0                                                                               
+r1-a	000C000A	00000000	0001	0	0	0	FCFFFFFF	0	0	0                                                                               
+r1-b	040C000A	00000000	0001	0	0	0	FCFFFFFF	0	0	0                                                                               
+
+### every hop decrements the TTL
+$ ip netns exec h1 ping -c1 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+64 bytes from 10.0.2.1: icmp_seq=1 ttl=62 time=0.547 ms
+
+--- 10.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.547/0.547/0.547/0.000 ms
+$ ip netns exec h1 busybox traceroute -n -q1 -w1 10.0.2.1
+traceroute to 10.0.2.1 (10.0.2.1), 30 hops max, 46 byte packets
+ 1  10.0.1.254  0.818 ms
+ 2  10.0.12.2  0.010 ms
+ 3  10.0.2.1  0.004 ms
+
+### the lookup the kernel would do (fib_lookup through rtnetlink)
+$ ip -n r1 route get 10.0.2.1
+10.0.2.1 via 10.0.12.2 dev r1-a src 10.0.12.1 uid 0 
+    cache 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1
+10.0.2.1 from 10.0.1.1 via 10.0.12.2 dev r1-a 
+    cache iif r1-h1 
+$ ip -n r1 route get 8.8.8.8
+RTNETLINK answers: Network is unreachable
+[exit status 2]
+
+### all tables: local (255), main (254), default (253)
+$ ip -n r1 route show table local
+local 10.0.1.254 dev r1-h1 proto kernel scope host src 10.0.1.254 
+broadcast 10.0.1.255 dev r1-h1 proto kernel scope link src 10.0.1.254 
+local 10.0.12.1 dev r1-a proto kernel scope host src 10.0.12.1 
+broadcast 10.0.12.3 dev r1-a proto kernel scope link src 10.0.12.1 
+local 10.0.12.5 dev r1-b proto kernel scope host src 10.0.12.5 
+broadcast 10.0.12.7 dev r1-b proto kernel scope link src 10.0.12.5 
+local 127.0.0.0/8 dev lo proto kernel scope host src 127.0.0.1 
+local 127.0.0.1 dev lo proto kernel scope host src 127.0.0.1 
+broadcast 127.255.255.255 dev lo proto kernel scope link src 127.0.0.1 
+$ ip -n r1 rule show
+0:	from all lookup local
+32766:	from all lookup main
+32767:	from all lookup default
+
+### the LC-trie: /proc/net/fib_trie and fib_triestat
+$ ip netns exec r1 cat /proc/net/fib_trie
+Main:
+  +-- 0.0.0.0/1 2 0 2
+     +-- 10.0.0.0/20 2 1 2
+        +-- 10.0.0.0/22 2 1 2
+           +-- 10.0.1.0/24 2 0 2
+              |-- 10.0.1.0
+                 /24 link UNICAST
+              +-- 10.0.1.254/31 1 0 0
+                 |-- 10.0.1.254
+                    /32 host LOCAL
+                 |-- 10.0.1.255
+                    /32 link BROADCAST
+           |-- 10.0.2.0
+              /24 universe UNICAST
+        +-- 10.0.12.0/29 3 0 2
+           |-- 10.0.12.0
+              /30 link UNICAST
+           |-- 10.0.12.1
+              /32 host LOCAL
+           |-- 10.0.12.3
+              /32 link BROADCAST
+           |-- 10.0.12.4
+              /30 link UNICAST
+           |-- 10.0.12.5
+              /32 host LOCAL
+           |-- 10.0.12.7
+              /32 link BROADCAST
+     +-- 127.0.0.0/8 2 0 2
+        +-- 127.0.0.0/31 1 0 0
+           |-- 127.0.0.0
+              /8 host LOCAL
+           |-- 127.0.0.1
+              /32 host LOCAL
+        |-- 127.255.255.255
+           /32 link BROADCAST
+Local:
+  +-- 0.0.0.0/1 2 0 2
+     +-- 10.0.0.0/20 2 1 2
+        +-- 10.0.0.0/22 2 1 2
+           +-- 10.0.1.0/24 2 0 2
+              |-- 10.0.1.0
+                 /24 link UNICAST
+              +-- 10.0.1.254/31 1 0 0
+                 |-- 10.0.1.254
+                    /32 host LOCAL
+                 |-- 10.0.1.255
+                    /32 link BROADCAST
+           |-- 10.0.2.0
+              /24 universe UNICAST
+        +-- 10.0.12.0/29 3 0 2
+           |-- 10.0.12.0
+              /30 link UNICAST
+           |-- 10.0.12.1
+              /32 host LOCAL
+           |-- 10.0.12.3
+              /32 link BROADCAST
+           |-- 10.0.12.4
+              /30 link UNICAST
+           |-- 10.0.12.5
+              /32 host LOCAL
+           |-- 10.0.12.7
+              /32 link BROADCAST
+     +-- 127.0.0.0/8 2 0 2
+        +-- 127.0.0.0/31 1 0 0
+           |-- 127.0.0.0
+              /8 host LOCAL
+           |-- 127.0.0.1
+              /32 host LOCAL
+        |-- 127.255.255.255
+           /32 link BROADCAST
+$ ip netns exec r1 cat /proc/net/fib_triestat | head -24
+Basic info: size of leaf: 48 bytes, size of tnode: 40 bytes.
+Main:
+	Aver depth:     3.30
+	Max depth:      5
+	Leaves:         13
+	Prefixes:       13
+	Internal nodes: 8
+	  1: 2  2: 5  3: 1
+	Pointers: 32
+Null ptrs: 12
+Total size: 2  kB
+Local:
+	Aver depth:     3.30
+	Max depth:      5
+	Leaves:         13
+	Prefixes:       13
+	Internal nodes: 8
+	  1: 2  2: 5  3: 1
+	Pointers: 32
+Null ptrs: 12
+Total size: 2  kB
+
+### policy routing: traffic from 10.0.1.128/25 uses table 100 (link b)
+$ ip -n h1 addr add 10.0.1.200/24 dev h1-r1
+$ ip -n r1 route add 10.0.2.0/24 via 10.0.12.6 table 100
+$ ip -n r1 rule add from 10.0.1.128/25 lookup 100 priority 1000
+$ ip -n r1 rule show
+0:	from all lookup local
+1000:	from 10.0.1.128/25 lookup 100
+32766:	from all lookup main
+32767:	from all lookup default
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1
+10.0.2.1 from 10.0.1.1 via 10.0.12.2 dev r1-a 
+    cache iif r1-h1 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.200 iif r1-h1
+10.0.2.1 from 10.0.1.200 via 10.0.12.6 dev r1-b table 100 
+    cache iif r1-h1 
+$ ip -n r1 rule del priority 1000
+
+### ECMP with nexthop objects (5.3+): one route, two paths
+$ ip -n r1 nexthop add id 1 via 10.0.12.2 dev r1-a
+$ ip -n r1 nexthop add id 2 via 10.0.12.6 dev r1-b
+$ ip -n r1 nexthop add id 10 group 1/2
+$ ip -n r1 route replace 10.0.2.0/24 nhid 10
+$ ip -n r1 nexthop show
+id 1 via 10.0.12.2 dev r1-a scope link 
+id 2 via 10.0.12.6 dev r1-b scope link 
+id 10 group 1/2 
+$ ip -n r1 route show 10.0.2.0/24
+10.0.2.0/24 nhid 10 
+	nexthop via 10.0.12.2 dev r1-a weight 1 
+	nexthop via 10.0.12.6 dev r1-b weight 1 
+$ ip netns exec r1 sysctl -w net.ipv4.fib_multipath_hash_policy=1
+net.ipv4.fib_multipath_hash_policy = 1
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1 ipproto udp sport 1000 dport 53
+10.0.2.1 from 10.0.1.1 via 10.0.12.6 dev r1-b 
+    cache iif r1-h1 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1 ipproto udp sport 1001 dport 53
+10.0.2.1 from 10.0.1.1 via 10.0.12.2 dev r1-a 
+    cache iif r1-h1 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1 ipproto udp sport 1002 dport 53
+10.0.2.1 from 10.0.1.1 via 10.0.12.6 dev r1-b 
+    cache iif r1-h1 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1 ipproto udp sport 1003 dport 53
+10.0.2.1 from 10.0.1.1 via 10.0.12.6 dev r1-b 
+    cache iif r1-h1 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1 ipproto udp sport 1004 dport 53
+10.0.2.1 from 10.0.1.1 via 10.0.12.2 dev r1-a 
+    cache iif r1-h1 
+$ ip -n r1 route get 10.0.2.1 from 10.0.1.1 iif r1-h1 ipproto udp sport 1005 dport 53
+10.0.2.1 from 10.0.1.1 via 10.0.12.6 dev r1-b 
+    cache iif r1-h1 
+$ ip netns exec h1 ping -c1 -q 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+
+--- 10.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.136/0.136/0.136/0.000 ms
+
+### rtnetlink from C: dump links and routes, then watch changes
+$ ip netns exec r1 nl_dump links
+     1: lo         mtu 65536 UP   00:00:00:00:00:00
+     2: r1-h1      mtu 1500  UP   02:00:0a:00:01:fe kind veth
+     3: r1-a       mtu 1500  UP   02:00:0a:00:0c:01 kind veth
+     4: r1-b       mtu 1500  UP   02:00:0a:00:0c:05 kind veth
+$ ip netns exec r1 nl_dump routes
+    table 100   10.0.2.0/24 via 10.0.12.6 dev r1-b proto boot scope 0 type 1
+    table 254   10.0.1.0/24 dev r1-h1 proto kernel scope 253 type 1
+    table 254   10.0.2.0/24 nexthop via 10.0.12.2 weight 1 nexthop via 10.0.12.6 weight 1 proto boot scope 0 type 1
+    table 254   10.0.12.0/30 dev r1-a proto kernel scope 253 type 1
+    table 254   10.0.12.4/30 dev r1-b proto kernel scope 253 type 1
+    table 255   10.0.1.254/32 dev r1-h1 proto kernel scope 254 type 2
+    table 255   10.0.1.255/32 dev r1-h1 proto kernel scope 253 type 3
+    table 255   10.0.12.1/32 dev r1-a proto kernel scope 254 type 2
+    table 255   10.0.12.3/32 dev r1-a proto kernel scope 253 type 3
+    table 255   10.0.12.5/32 dev r1-b proto kernel scope 254 type 2
+    table 255   10.0.12.7/32 dev r1-b proto kernel scope 253 type 3
+    table 255   127.0.0.0/8 dev lo proto kernel scope 254 type 2
+    table 255   127.0.0.1/32 dev lo proto kernel scope 254 type 2
+    table 255   127.255.255.255/32 dev lo proto kernel scope 253 type 3
+$ ip -n r1 route add 192.0.2.0/24 via 10.0.12.2
+$ ip -n r1 link add dummy0 address 02:00:00:00:00:99 type dummy
+$ ip -n r1 route del 192.0.2.0/24
+$ cat /tmp/mon.txt
+monitor: waiting for 3 events
+    table 254   192.0.2.0/24 via 10.0.12.2 dev r1-a proto boot scope 0 type 1
+     5: dummy0     mtu 1500  DOWN 02:00:00:00:00:99 kind dummy
+DEL table 254   192.0.2.0/24 via 10.0.12.2 dev r1-a proto boot scope 0 type 1
+
+dmesg: no warnings after routing
+
+==================================================================
+=== resolver.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### the NSS configuration (glibc reads it, not the kernel)
+$ grep -E '^(hosts|networks):' /etc/nsswitch.conf
+hosts:          files dns
+networks:       files
+$ grep localhost /etc/hosts
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+$ head -2 /etc/resolv.conf; grep -c ^nameserver /etc/resolv.conf
+# This is /run/systemd/resolve/resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+2
+
+### getent walks the same NSS chain as getaddrinfo()
+$ getent hosts localhost
+::1             localhost ip6-localhost ip6-loopback
+$ getent ahosts localhost
+::1             STREAM localhost
+::1             DGRAM  
+::1             RAW    
+127.0.0.1       STREAM 
+127.0.0.1       DGRAM  
+127.0.0.1       RAW    
+
+### getaddrinfo() from C, and the sockaddr formats
+$ sockaddr_info localhost http
+structure               size  family     address field
+struct sockaddr           16  generic    sa_data at offset 2
+struct sockaddr_in        16  AF_INET    sin_addr at offset 4
+struct sockaddr_in6       28  AF_INET6   sin6_addr at offset 8
+struct sockaddr_un       110  AF_UNIX    sun_path at offset 2
+struct sockaddr_ll        20  AF_PACKET  sll_addr at offset 12
+struct sockaddr_nl        12  AF_NETLINK nl_pid at offset 4
+struct sockaddr_storage  128  any        ss_family at offset 0
+
+inet_pton("192.168.1.1") = 0x0101a8c0 (network order), ntohl() = 0xc0a80101
+
+getaddrinfo("localhost", "http"):
+  AF_INET6 ::1                        port 80, addrlen 28
+  AF_INET  127.0.0.1                  port 80, addrlen 16
+
+### the hostname is per UTS namespace (kernel.hostname)
+$ hostname
+virtme-ng
+$ sysctl kernel.hostname kernel.domainname
+kernel.hostname = virtme-ng
+kernel.domainname = (none)
+$ unshare --uts sh -c 'hostname superserver; sysctl kernel.hostname; uname -n'
+kernel.hostname = superserver
+superserver
+$ hostname
+virtme-ng
+
+dmesg: no warnings after resolver
+
+==================================================================
+=== sockets.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### socket address structures (x86-64)
+$ sockaddr_info localhost http
+structure               size  family     address field
+struct sockaddr           16  generic    sa_data at offset 2
+struct sockaddr_in        16  AF_INET    sin_addr at offset 4
+struct sockaddr_in6       28  AF_INET6   sin6_addr at offset 8
+struct sockaddr_un       110  AF_UNIX    sun_path at offset 2
+struct sockaddr_ll        20  AF_PACKET  sll_addr at offset 12
+struct sockaddr_nl        12  AF_NETLINK nl_pid at offset 4
+struct sockaddr_storage  128  any        ss_family at offset 0
+
+inet_pton("192.168.1.1") = 0x0101a8c0 (network order), ntohl() = 0xc0a80101
+
+getaddrinfo("localhost", "http"):
+  AF_INET6 ::1                        port 80, addrlen 28
+  AF_INET  127.0.0.1                  port 80, addrlen 16
+
+### TCP: epoll echo server, one IPv4 and one IPv6 client
+$ tcp_client 127.0.0.1 7000 'hello over IPv4'
+client: sent "hello over IPv4", received "hello over IPv4"
+$ tcp_client ::1 7000 'hello over IPv6'
+client: sent "hello over IPv6", received "hello over IPv6"
+$ cat /tmp/srv.txt
+server: listening on [::]:7000 (dual stack)
+server: accept4() -> fd 8 from [::ffff:127.0.0.1]:44878
+server: fd 8 echoes 15 bytes
+server: fd 8 closed by peer
+server: accept4() -> fd 8 from [::1]:40216
+server: fd 8 echoes 15 bytes
+server: fd 8 closed by peer
+
+### ss and /proc/net/tcp (inet_diag rebuilt out of tree, see intree/)
+$ insmod /work/examples/91-netstack/intree/inet_diag.ko
+$ insmod /work/examples/91-netstack/intree/tcp_diag.ko
+$ insmod /work/examples/91-netstack/intree/udp_diag.ko
+$ insmod /work/examples/91-netstack/intree/unix_diag.ko
+$ ss -tanpi | sed "s/[[:space:]]*\$//"
+State     Recv-Q Send-Q      Local Address:Port        Peer Address:Port Process
+TIME-WAIT 0      0               127.0.0.1:44878          127.0.0.1:7000
+
+ESTAB     0      0               127.0.0.1:36862          127.0.0.1:7001  users:(("tcp_client",pid=111,fd=6))
+	 cubic wscale:7,7 rto:204 rtt:3.102/1.824 ato:40 mss:32768 pmtu:65535 rcvmss:536 advmss:65483 cwnd:10 bytes_sent:12 bytes_acked:13 bytes_received:12 segs_out:4 segs_in:3 data_segs_out:1 data_segs_in:1 send 845080593bps lastsnd:926 lastrcv:926 lastack:926 pacing_rate 1689956880bps delivery_rate 8192000000bps delivered:2 app_limited rcv_space:65495 rcv_ssthresh:65495 minrtt:0.032 snd_wnd:65536 rcv_wnd:65536
+LISTEN    0      4096                    *:7001                   *:*     users:(("tcp_echo_epoll",pid=108,fd=6))
+	 cubic cwnd:10
+ESTAB     0      0      [::ffff:127.0.0.1]:7001  [::ffff:127.0.0.1]:36862 users:(("tcp_echo_epoll",pid=108,fd=8))
+	 cubic wscale:7,7 rto:204 rtt:3.073/1.801 ato:40 mss:32768 pmtu:65535 rcvmss:536 advmss:65483 cwnd:10 bytes_sent:12 bytes_acked:12 bytes_received:12 segs_out:2 segs_in:4 data_segs_out:1 data_segs_in:1 send 853055646bps lastsnd:945 lastrcv:945 lastack:945 pacing_rate 1705764360bps delivery_rate 2945438200bps delivered:2 app_limited rcv_space:65483 rcv_ssthresh:65483 minrtt:0.089 snd_wnd:65536 rcv_wnd:65536
+TIME-WAIT 0      0                   [::1]:40216              [::1]:7000
+
+$ ss -s
+Total: 19
+TCP:   5 (estab 2, closed 2, orphaned 0, timewait 2)
+
+Transport Total     IP        IPv6
+RAW	  0         0         0        
+UDP	  0         0         0        
+TCP	  3         1         2        
+INET	  3         1         2        
+FRAG	  0         0         0        
+
+$ cat /proc/net/tcp | cut -c1-120
+  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode                        
+   0: 0100007F:AF4E 0100007F:1B58 06 00000000:00000000 03:000016A4 00000000     0        0 0 3 00000000ccf45ce1         
+   1: 0100007F:8FFE 0100007F:1B59 01 00000000:00000000 00:00000000 00000000     0        0 331 1 000000008a5eaeac 20 4 3
+
+### decode /proc/net/tcp (hex addresses, little-endian on x86)
+$ sh /work/examples/91-netstack/scripts/proc-net-tcp.sh
+local                  remote                 state        uid inode
+127.0.0.1:44878        127.0.0.1:7000         TIME_WAIT    0 0
+127.0.0.1:36862        127.0.0.1:7001         ESTABLISHED  0 331
+$ ss -tan state time-wait
+Recv-Q Send-Q Local Address:Port  Peer Address:Port
+0      0          127.0.0.1:44878    127.0.0.1:7000
+0      0          127.0.0.1:36862    127.0.0.1:7001
+0      0              [::1]:40216        [::1]:7000
+
+### UDP: sendmmsg/recvmmsg
+$ udp_mmsg send 127.0.0.1 7100 20
+send: 20 datagrams in 3 sendmmsg() calls
+$ cat /tmp/udp.txt
+recv: bound to UDP port 7100
+recv: recvmmsg() call 1 returned 8 datagrams (first: "datagram 0")
+recv: recvmmsg() call 2 returned 8 datagrams (first: "datagram 8")
+recv: recvmmsg() call 3 returned 4 datagrams (first: "datagram 16")
+
+### AF_UNIX: pass a file descriptor with SCM_RIGHTS
+$ unix_fdpass /tmp/secret.txt
+parent 182: opened /tmp/secret.txt as fd 7, sending it
+child  183: peer is pid 182 uid 0 gid 0
+child  183: received fd 6, read 26 bytes: secret held by the parent
+$ ss -xa
+Netid State  Recv-Q Send-Q     Local Address:Port Peer Address:Port
+u_dgr ESTAB  0      0                      * 1108            * 1107
+u_seq LISTEN 0      0      /run/udev/control 271             * 0   
+u_dgr ESTAB  0      0                      * 1107            * 1108
+
+### ICMP: raw socket (CAP_NET_RAW) and ping socket
+$ raw_ping raw 127.0.0.1 2
+raw: 84 bytes from 127.0.0.1: type 0 seq 1 ttl 64 time 0.149 ms
+raw: 84 bytes from 127.0.0.1: type 0 seq 2 ttl 64 time 0.030 ms
+$ sysctl net.ipv4.ping_group_range
+net.ipv4.ping_group_range = 1	0
+$ raw_ping dgram 127.0.0.1 2
+socket: Permission denied
+[exit status 1]
+$ sysctl -w 'net.ipv4.ping_group_range=0 0'
+net.ipv4.ping_group_range = 0 0
+$ raw_ping dgram 127.0.0.1 2
+dgram: 64 bytes from 127.0.0.1: type 0 seq 1 time 0.081 ms
+dgram: 64 bytes from 127.0.0.1: type 0 seq 2 time 0.024 ms
+
+### classic BPF socket filter on AF_PACKET (udp dst port 7777)
+$ tcpdump -d -y EN10MB "udp dst port 7777"
+(000) ldh      [12]
+(001) jeq      #0x86dd          jt 2	jf 6
+(002) ldb      [20]
+(003) jeq      #0x11            jt 4	jf 15
+(004) ldh      [56]
+(005) jeq      #0x1e61          jt 14	jf 15
+(006) jeq      #0x800           jt 7	jf 15
+(007) ldb      [23]
+(008) jeq      #0x11            jt 9	jf 15
+(009) ldh      [20]
+(010) jset     #0x1fff          jt 15	jf 11
+(011) ldxb     4*([14]&0xf)
+(012) ldh      [x + 16]
+(013) jeq      #0x1e61          jt 14	jf 15
+(014) ret      #262144
+(015) ret      #0
+$ cat /tmp/bpf.txt
+filter: 16 classic BPF instructions attached on lo
+unfiltered socket: 32 packets, filtered socket: 6 packets
+$ sysctl net.core.bpf_jit_enable
+net.core.bpf_jit_enable = 1
+
+dmesg: no warnings after sockets
+
+==================================================================
+=== admin-tools.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### interfaces: ifconfig vs ip addr
+$ ip netns exec a busybox ifconfig a0 192.168.5.96 netmask 255.255.255.0
+$ ip netns exec a busybox ifconfig a0:1 192.168.6.1 netmask 255.255.255.0
+$ ip netns exec a busybox ifconfig
+a0        Link encap:Ethernet  HWaddr 02:00:C0:A8:05:01  
+          inet addr:192.168.5.96  Bcast:192.168.5.255  Mask:255.255.255.0
+          inet6 addr: fe80::c0ff:fea8:501/64 Scope:Link
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+          RX packets:0 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:2 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000 
+          RX bytes:0 (0.0 B)  TX bytes:180 (180.0 B)
+
+a0:1      Link encap:Ethernet  HWaddr 02:00:C0:A8:05:01  
+          inet addr:192.168.6.1  Bcast:192.168.6.255  Mask:255.255.255.0
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+
+lo        Link encap:Local Loopback  
+          inet addr:127.0.0.1  Mask:255.0.0.0
+          inet6 addr: ::1/128 Scope:Host
+          UP LOOPBACK RUNNING  MTU:65536  Metric:1
+          RX packets:0 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:0 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000 
+          RX bytes:0 (0.0 B)  TX bytes:0 (0.0 B)
+
+$ ip -n a addr show dev a0
+2: a0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
+    link/ether 02:00:c0:a8:05:01 brd ff:ff:ff:ff:ff:ff link-netns b
+    inet 192.168.5.96/24 brd 192.168.5.255 scope global a0
+       valid_lft forever preferred_lft forever
+    inet 192.168.6.1/24 brd 192.168.6.255 scope global a0:1
+       valid_lft forever preferred_lft forever
+    inet6 fe80::c0ff:fea8:501/64 scope link tentative proto kernel_ll 
+       valid_lft forever preferred_lft forever
+$ ip -n a -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+a0@if2           UP             192.168.5.96/24 192.168.6.1/24 fe80::c0ff:fea8:501/64 
+(the alias a0:1 is only a label on a second address of a0)
+$ ip -n a addr add 2001:db8:10:1::1000/64 dev a0 nodad
+$ ip -n a -6 addr show dev a0
+2: a0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000 link-netns b
+    inet6 2001:db8:10:1::1000/64 scope global nodad 
+       valid_lft forever preferred_lft forever
+    inet6 fe80::c0ff:fea8:501/64 scope link tentative proto kernel_ll 
+       valid_lft forever preferred_lft forever
+
+### routes: route vs ip route
+$ ip netns exec a busybox route add default gw 192.168.5.2
+$ ip netns exec a busybox route -n
+Kernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+0.0.0.0         192.168.5.2     0.0.0.0         UG    0      0        0 a0
+192.168.5.0     0.0.0.0         255.255.255.0   U     0      0        0 a0
+192.168.6.0     0.0.0.0         255.255.255.0   U     0      0        0 a0
+$ ip -n a route
+default via 192.168.5.2 dev a0 
+192.168.5.0/24 dev a0 proto kernel scope link src 192.168.5.96 
+192.168.6.0/24 dev a0 proto kernel scope link src 192.168.6.1 
+$ ip -n a route add 2001:db8::/32 via 2001:db8:10:1::ffff
+$ ip -n a -6 route
+2001:db8:10:1::/64 dev a0 proto kernel metric 256 pref medium
+2001:db8::/32 via 2001:db8:10:1::ffff dev a0 metric 1024 pref medium
+fe80::/64 dev a0 proto kernel metric 256 pref medium
+
+### neighbours: arp vs ip neigh
+$ ip netns exec a ping -c1 -q 192.168.5.2
+PING 192.168.5.2 (192.168.5.2) 56(84) bytes of data.
+
+--- 192.168.5.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.434/0.434/0.434/0.000 ms
+$ ip netns exec a busybox arp -n
+? (192.168.5.2) at 02:00:c0:a8:05:02 [ether]  on a0
+$ ip -n a neigh show
+192.168.5.2 dev a0 lladdr 02:00:c0:a8:05:02 REACHABLE 
+
+### sockets: netstat vs ss
+$ ip netns exec a busybox netstat -tln
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       
+tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      
+$ ip netns exec a ss -tln
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 0      0            0.0.0.0:22        0.0.0.0:*   
+
+### statistics: netstat -s vs nstat, ip -s link
+$ ip -n a -s link show a0
+2: a0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 02:00:c0:a8:05:01 brd ff:ff:ff:ff:ff:ff link-netns b
+    RX:  bytes packets errors dropped  missed   mcast           
+           566       7      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+           806       9      0       0       0       0 
+$ ip netns exec a nstat -az | grep -E "IpInReceives|IpOutRequests|IcmpInEchoReps|TcpActiveOpens"
+IpInReceives                    1                  0.0
+IpOutRequests                   1                  0.0
+IcmpInEchoReps                  1                  0.0
+TcpActiveOpens                  0                  0.0
+
+### ethtool on a veth
+$ ip netns exec a ethtool -i a0
+driver: veth
+version: 1.0
+firmware-version: 
+expansion-rom-version: 
+bus-info: 
+supports-statistics: yes
+supports-test: no
+supports-eeprom-access: no
+supports-register-dump: no
+supports-priv-flags: no
+$ ip netns exec a ethtool -k a0 | head -20
+Features for a0:
+rx-checksumming: on
+tx-checksumming: on
+	tx-checksum-ipv4: off [fixed]
+	tx-checksum-ip-generic: on
+	tx-checksum-ipv6: off [fixed]
+	tx-checksum-fcoe-crc: off [fixed]
+	tx-checksum-sctp: on
+scatter-gather: on
+	tx-scatter-gather: on
+	tx-scatter-gather-fraglist: on
+tcp-segmentation-offload: on
+	tx-tcp-segmentation: on
+	tx-tcp-ecn-segmentation: on
+	tx-tcp-mangleid-segmentation: on
+	tx-tcp6-segmentation: on
+	tx-tcp-accecn-segmentation: on
+generic-segmentation-offload: on
+generic-receive-offload: off
+large-receive-offload: off [fixed]
+$ ip netns exec a ethtool -S a0
+NIC statistics:
+     peer_ifindex: 2
+     rx_queue_0_xdp_packets: 0
+     rx_queue_0_xdp_bytes: 0
+     rx_queue_0_drops: 0
+     rx_queue_0_xdp_redirect: 0
+     rx_queue_0_xdp_drops: 0
+     rx_queue_0_xdp_tx: 0
+     rx_queue_0_xdp_tx_errors: 0
+     tx_queue_0_xdp_xmit: 0
+     tx_queue_0_xdp_xmit_errors: 0
+$ ip netns exec a ethtool -l a0
+Channel parameters for a0:
+Pre-set maximums:
+RX:		2
+TX:		2
+Other:		n/a
+Combined:	n/a
+Current hardware settings:
+RX:		1
+TX:		1
+Other:		n/a
+Combined:	n/a
+
+### ethtool on netdevsim (a simulated multi-queue NIC)
+$ modprobe netdevsim
+$ echo "1 1 4" > /sys/bus/netdevsim/new_device
+netdevsim interface: eni1np1
+$ ethtool -i eni1np1
+driver: netdevsim
+version: 7.3.8
+firmware-version: 10.20.30 
+expansion-rom-version: 
+bus-info: netdevsim1
+supports-statistics: no
+supports-test: no
+supports-eeprom-access: no
+supports-register-dump: no
+supports-priv-flags: no
+$ ethtool -g eni1np1
+Ring parameters for eni1np1:
+Pre-set maximums:
+RX:			4096
+RX Mini:		4096
+RX Jumbo:		4096
+TX:			4096
+TX push buff len:	n/a
+Current hardware settings:
+RX:			512
+RX Mini:		0
+RX Jumbo:		0
+TX:			512
+RX Buf Len:		n/a
+CQE Size:		n/a
+TX Push:		off
+RX Push:		off
+TX push buff len:	n/a
+TCP data split:		on
+$ ethtool -G eni1np1 rx 512 tx 512
+$ ethtool -g eni1np1
+Ring parameters for eni1np1:
+Pre-set maximums:
+RX:			4096
+RX Mini:		4096
+RX Jumbo:		4096
+TX:			4096
+TX push buff len:	n/a
+Current hardware settings:
+RX:			512
+RX Mini:		0
+RX Jumbo:		0
+TX:			512
+RX Buf Len:		n/a
+CQE Size:		n/a
+TX Push:		off
+RX Push:		off
+TX push buff len:	n/a
+TCP data split:		on
+$ ethtool -c eni1np1
+Coalesce parameters for eni1np1:
+Adaptive RX: off  TX: off
+stats-block-usecs:	0
+sample-interval:	0
+pkt-rate-low:		0
+pkt-rate-high:		0
+
+rx-usecs:	0
+rx-frames:	0
+rx-usecs-irq:	0
+rx-frames-irq:	0
+
+tx-usecs:	0
+tx-frames:	0
+tx-usecs-irq:	0
+tx-frames-irq:	0
+
+rx-usecs-low:	0
+rx-frame-low:	0
+tx-usecs-low:	0
+tx-frame-low:	0
+
+rx-usecs-high:	0
+rx-frame-high:	0
+tx-usecs-high:	0
+tx-frame-high:	0
+
+CQE mode RX: off  TX: off
+
+tx-aggr-max-bytes:	0
+tx-aggr-max-frames:	0
+tx-aggr-time-usecs:	0
+
+$ ethtool -C eni1np1 rx-usecs 50
+$ ethtool -c eni1np1 | grep -E '^(rx|tx)-usecs:'
+rx-usecs:	50
+tx-usecs:	0
+$ ethtool -l eni1np1
+Channel parameters for eni1np1:
+Pre-set maximums:
+RX:		n/a
+TX:		n/a
+Other:		n/a
+Combined:	4
+Current hardware settings:
+RX:		n/a
+TX:		n/a
+Other:		n/a
+Combined:	4
+$ ip link set eni1np1 up
+$ tc qdisc show dev eni1np1
+qdisc mq 0: root 
+qdisc pfifo_fast 0: parent :4 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+qdisc pfifo_fast 0: parent :3 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+qdisc pfifo_fast 0: parent :2 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+qdisc pfifo_fast 0: parent :1 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+$ echo 1 > /sys/bus/netdevsim/del_device
+
+dmesg: no warnings after admin-tools
+
+==================================================================
+=== sysctl-report.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### values: initial namespace | fresh namespace
+key                                        init_net                 new netns
+net.core.default_qdisc                     pfifo_fast               -
+net.core.somaxconn                         4096                     4096
+net.core.netdev_max_backlog                1000                     -
+net.core.netdev_budget                     300                      -
+net.core.netdev_budget_usecs               2000                     -
+net.core.rmem_default                      212992                   212992
+net.core.rmem_max                          4194304                  4194304
+net.core.wmem_default                      212992                   212992
+net.core.wmem_max                          4194304                  4194304
+net.core.optmem_max                        131072                   131072
+net.core.busy_read                         0                        -
+net.core.busy_poll                         0                        -
+net.core.bpf_jit_enable                    1                        -
+net.ipv4.ip_forward                        0                        0
+net.ipv4.conf.all.rp_filter                0                        0
+net.ipv4.conf.default.rp_filter            0                        0
+net.ipv4.conf.all.accept_redirects         1                        1
+net.ipv4.conf.all.send_redirects           1                        1
+net.ipv4.ip_local_port_range               32768 60999              32768 60999
+net.ipv4.ip_default_ttl                    64                       64
+net.ipv4.ip_no_pmtu_disc                   0                        0
+net.ipv4.tcp_congestion_control            cubic                    cubic
+net.ipv4.tcp_available_congestion_control  reno cubic               reno cubic
+net.ipv4.tcp_rmem                          4096 131072 7642496      4096 131072 7642496
+net.ipv4.tcp_wmem                          4096 16384 4194304       4096 16384 4194304
+net.ipv4.tcp_mem                           11193 14926 22386        -
+net.ipv4.tcp_syncookies                    1                        1
+net.ipv4.tcp_max_syn_backlog               128                      128
+net.ipv4.tcp_fin_timeout                   60                       60
+net.ipv4.tcp_tw_reuse                      2                        2
+net.ipv4.tcp_timestamps                    1                        1
+net.ipv4.tcp_sack                          1                        1
+net.ipv4.tcp_window_scaling                1                        1
+net.ipv4.tcp_ecn                           2                        2
+net.ipv4.tcp_fastopen                      1                        1
+net.ipv4.tcp_mtu_probing                   0                        0
+net.ipv4.tcp_notsent_lowat                 4294967295               4294967295
+net.ipv4.tcp_slow_start_after_idle         1                        1
+net.ipv4.tcp_keepalive_time                7200                     7200
+net.ipv4.udp_mem                           22389 29853 44778        -
+net.ipv4.ping_group_range                  1 0                      1 0
+net.ipv4.icmp_echo_ignore_broadcasts       1                        1
+net.ipv4.icmp_ratelimit                    1000                     1000
+net.ipv4.neigh.default.gc_thresh3          1024                     -
+net.ipv4.fib_multipath_hash_policy         0                        0
+net.ipv6.conf.all.forwarding               0                        0
+net.ipv6.conf.default.accept_ra            1                        1
+net.ipv6.conf.default.use_tempaddr         0                        0
+net.ipv6.conf.default.addr_gen_mode        0                        0
+net.ipv6.conf.all.disable_ipv6             0                        0
+net.netfilter.nf_conntrack_max             7680                     7680
+
+### change one: congestion control bbr (module tcp_bbr)
+$ sysctl -w net.ipv4.tcp_congestion_control=bbr
+net.ipv4.tcp_congestion_control = bbr
+$ sysctl net.ipv4.tcp_available_congestion_control
+net.ipv4.tcp_available_congestion_control = reno cubic bbr
+$ lsmod | grep tcp_bbr
+tcp_bbr                24576  1
+$ sysctl -w net.ipv4.tcp_congestion_control=cubic
+net.ipv4.tcp_congestion_control = cubic
+
+### the /proc/sys/net tree of 2007, today
+$ ls /proc/sys/net
+core
+ipv4
+ipv6
+netfilter
+nf_conntrack_max
+unix
+vsock
+$ ls /proc/sys/net/ipv4 | wc -l
+144
+$ ls /proc/sys/net/ipv4 | grep -E "^tcp_" | wc -l
+91
+$ ls /proc/sys/net/ipv4/route
+error_burst
+error_cost
+flush
+gc_elasticity
+gc_interval
+gc_min_interval
+gc_min_interval_ms
+gc_thresh
+gc_timeout
+max_size
+min_adv_mss
+min_pmtu
+mtu_expires
+redirect_load
+redirect_number
+redirect_silence
+$ ls /proc/sys/net/ipv4/conf/all | column -c 100
+accept_local				igmpv2_unsolicited_report_interval
+accept_redirects			igmpv3_unsolicited_report_interval
+accept_source_route			ignore_routes_with_linkdown
+arp_accept				log_martians
+arp_announce				mc_forwarding
+arp_evict_nocarrier			medium_id
+arp_filter				promote_secondaries
+arp_ignore				proxy_arp
+arp_notify				proxy_arp_pvlan
+bc_forwarding				route_localnet
+bootp_relay				rp_filter
+disable_policy				secure_redirects
+disable_xfrm				send_redirects
+drop_gratuitous_arp			shared_media
+drop_unicast_in_l2_multicast		src_valid_mark
+force_igmp_version			tag
+forwarding
+$ ls /proc/sys/net/core
+bpf_jit_enable
+bpf_jit_harden
+bpf_jit_kallsyms
+bpf_jit_limit
+busy_poll
+busy_read
+bypass_prot_mem
+default_qdisc
+dev_weight
+dev_weight_rx_bias
+dev_weight_tx_bias
+devconf_inherit_init_net
+fb_tunnels_only_for_init_net
+flow_limit_cpu_bitmap
+flow_limit_table_len
+gro_normal_batch
+high_order_alloc_disable
+max_skb_frags
+mem_pcpu_rsv
+message_burst
+message_cost
+netdev_budget
+netdev_budget_usecs
+netdev_max_backlog
+netdev_rss_key
+netdev_tstamp_prequeue
+netdev_unregister_timeout_secs
+optmem_max
+qdisc_max_burst
+rmem_default
+rmem_max
+rps_default_mask
+rps_sock_flow_entries
+skb_defer_max
+somaxconn
+tstamp_allow_data
+txq_reselection_ms
+txrehash
+warnings
+wmem_default
+wmem_max
+
+### two knobs of the 2007 listing: tcp_abc (removed) and tcp_low_latency (kept, no-op)
+$ ls /proc/sys/net/ipv4/tcp_abc /proc/sys/net/ipv4/tcp_low_latency
+ls: cannot access '/proc/sys/net/ipv4/tcp_abc': No such file or directory
+/proc/sys/net/ipv4/tcp_low_latency
+[exit status 2]
+
+### /proc/net (per namespace: a link to /proc/self/net)
+$ ls -l /proc/net
+lrwxrwxrwx 1 root root 8 Dec  8 07:41 /proc/net -> self/net
+$ ls /proc/net | column -c 100
+anycast6	icmp		ipconfig	pnp		rt_cache	tcp6
+arp		icmp6		ipv6_route	protocols	snmp		udp
+connector	if_inet6	mcfilter	psched		snmp6		udp6
+dev		igmp		mcfilter6	ptype		sockstat	unix
+dev_mcast	igmp6		netfilter	raw		sockstat6
+dev_snmp6	ip6_flowlabel	netlink		raw6		softnet_stat
+fib_trie	ip_mr_cache	netstat		route		stat
+fib_triestat	ip_mr_vif	packet		rt6_stats	tcp
+
+### /proc/net/dev and /proc/net/snmp, the raw counters
+$ cat /proc/net/dev
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+$ grep -E "^(Ip|Tcp):" /proc/net/snmp
+Ip: Forwarding DefaultTTL InReceives InHdrErrors InAddrErrors ForwDatagrams InUnknownProtos InDiscards InDelivers OutRequests OutDiscards OutNoRoutes ReasmTimeout ReasmReqds ReasmOKs ReasmFails FragOKs FragFails FragCreates OutTransmits
+Ip: 2 64 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+Tcp: RtoAlgorithm RtoMin RtoMax MaxConn ActiveOpens PassiveOpens AttemptFails EstabResets CurrEstab InSegs OutSegs RetransSegs InErrs OutRsts InCsumErrors
+Tcp: 1 200 120000 -1 0 0 0 0 0 0 0 0 0 0 0
+
+dmesg: no warnings after sysctl-report
+
+==================================================================
+=== netem.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### default qdiscs
+$ sysctl net.core.default_qdisc
+net.core.default_qdisc = pfifo_fast
+$ ip -n a link show a0
+2: a0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 02:00:0a:07:00:01 brd ff:ff:ff:ff:ff:ff link-netns b
+(a veth has no queue of its own: noqueue, unless one is added)
+$ tc -n a qdisc show dev a0
+qdisc noqueue 0: root refcnt 2 
+
+### baseline
+$ ip netns exec a ping -c5 -i0.2 -q 10.7.0.2
+PING 10.7.0.2 (10.7.0.2) 56(84) bytes of data.
+
+--- 10.7.0.2 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 822ms
+rtt min/avg/max/mdev = 0.076/0.160/0.349/0.099 ms
+
+### netem: 50 ms +- 5 ms on a0's egress
+$ tc -n a qdisc add dev a0 root netem delay 50ms 5ms
+$ tc -n a qdisc show dev a0
+qdisc netem 8001: root refcnt 3 limit 1000 delay 50ms  5ms seed 7575659306654277678
+$ ip netns exec a ping -c5 -i0.2 -q 10.7.0.2
+PING 10.7.0.2 (10.7.0.2) 56(84) bytes of data.
+
+--- 10.7.0.2 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 804ms
+rtt min/avg/max/mdev = 48.572/51.542/54.993/2.233 ms
+
+### netem: 20% loss as well
+$ tc -n a qdisc change dev a0 root netem delay 50ms 5ms loss 20%
+$ ip netns exec a ping -c50 -i0.05 -q 10.7.0.2
+PING 10.7.0.2 (10.7.0.2) 56(84) bytes of data.
+
+--- 10.7.0.2 ping statistics ---
+50 packets transmitted, 41 received, 18% packet loss, time 2492ms
+rtt min/avg/max/mdev = 45.458/50.342/54.756/2.854 ms, pipe 2
+$ tc -n a -s qdisc show dev a0
+qdisc netem 8001: root refcnt 3 limit 1000 delay 50ms  5ms loss 20% seed 7575659306654277678
+ Sent 4598 bytes 47 pkt (dropped 9, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+
+### netem rate: 20 Mbit/s, measured with iperf3
+$ tc -n a qdisc replace dev a0 root netem rate 20mbit
+$ ip netns exec a iperf3 -c 10.7.0.2 -t 3 -f m | grep -E "sender|receiver"
+[  8]   0.00-3.04   sec  7.88 MBytes  21.8 Mbits/sec    0            sender
+[  8]   0.00-3.19   sec  7.25 MBytes  19.1 Mbits/sec                  receiver
+
+### fq_codel, the usual distribution default
+$ tc -n a qdisc replace dev a0 root fq_codel
+$ tc -n a -s qdisc show dev a0
+qdisc fq_codel 8002: root refcnt 3 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+ Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+  maxpacket 0 drop_overlimit 0 new_flow_count 0 ecn_mark 0
+  new_flows_len 0 old_flows_len 0
+$ tc -n a qdisc del dev a0 root
+
+dmesg: no warnings after netem
+
+==================================================================
+=== ipv6-demo.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### is IPv6 there? (the 2007 test, then today's)
+$ test -f /proc/net/if_inet6
+$ test -f /proc/net/if_inet6 && echo "IPv6 support available"
+IPv6 support available
+$ zcat /proc/config.gz | grep "^CONFIG_IPV6="
+CONFIG_IPV6=y
+$ ip netns exec h1 cat /proc/net/if_inet6
+fe8000000000000000000afffe000101 02 40 20 80     h1-r
+00000000000000000000000000000001 01 80 10 80       lo
+
+### every interface gets a link-local fe80::/64 address
+$ ip -n h1 -6 addr show dev h1-r
+2: h1-r@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000 link-netns r
+    inet6 fe80::aff:fe00:101/64 scope link proto kernel_ll 
+       valid_lft forever preferred_lft forever
+$ ip -n r -6 addr add fd00:1::1/64 dev r-h1
+$ ip -n r -6 addr add fd00:2::1/64 dev r-h2
+$ ip netns exec h1 ping -6 -c1 -q fe80::aff:fe00:1fe%h1-r
+PING fe80::aff:fe00:1fe%h1-r (fe80::aff:fe00:1fe%h1-r) 56 data bytes
+
+--- fe80::aff:fe00:1fe%h1-r ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.583/0.583/0.583/0.000 ms
+
+### SLAAC: the router advertises fd00:1::/64 and fd00:2::/64
+$ ip netns exec r python3 /work/examples/91-netstack/bin/ra_send.py r-h1 fd00:1::/64 2
+ra_send: RA 1/2 on r-h1: prefix fd00:1::/64
+ra_send: RA 2/2 on r-h1: prefix fd00:1::/64
+$ ip netns exec r python3 /work/examples/91-netstack/bin/ra_send.py r-h2 fd00:2::/64 2
+ra_send: RA 1/2 on r-h2: prefix fd00:2::/64
+ra_send: RA 2/2 on r-h2: prefix fd00:2::/64
+$ ip -n h1 -6 addr show dev h1-r
+2: h1-r@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000 link-netns r
+    inet6 fd00:1::fff9:566f:e296:d170/64 scope global temporary dynamic 
+       valid_lft 86397sec preferred_lft 14397sec
+    inet6 fd00:1::aff:fe00:101/64 scope global dynamic mngtmpaddr proto kernel_ra 
+       valid_lft 86397sec preferred_lft 14397sec
+    inet6 fe80::aff:fe00:101/64 scope link proto kernel_ll 
+       valid_lft forever preferred_lft forever
+$ ip -n h1 -6 route
+fd00:1::/64 dev h1-r proto kernel metric 256 expires 86396sec pref medium
+fe80::/64 dev h1-r proto kernel metric 256 pref medium
+default via fe80::aff:fe00:1fe dev h1-r proto ra metric 1024 expires 1796sec hoplimit 64 pref medium
+$ ip -n h2 -6 -br addr
+lo               UNKNOWN        ::1/128 
+h2-r@if3         UP             fd00:2::aff:fe00:201/64 fe80::aff:fe00:201/64 
+(h1: use_tempaddr=2 adds a random temporary address, RFC 8981; h2: EUI-64 only)
+
+### dual-stack ping through the router
+$ ip netns exec h1 ping -c1 -q 10.0.2.1
+PING 10.0.2.1 (10.0.2.1) 56(84) bytes of data.
+
+--- 10.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.761/0.761/0.761/0.000 ms
+$ ip netns exec h1 ping -6 -c1 fd00:2::aff:fe00:201
+PING fd00:2::aff:fe00:201 (fd00:2::aff:fe00:201) 56 data bytes
+64 bytes from fd00:2::aff:fe00:201: icmp_seq=1 ttl=63 time=1.89 ms
+
+--- fd00:2::aff:fe00:201 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 1.894/1.894/1.894/0.000 ms
+$ ip netns exec h1 busybox traceroute6 -n -q1 -w1 fd00:2::aff:fe00:201
+traceroute to fd00:2::aff:fe00:201 (fd00:2::aff:fe00:201), 30 hops max, 72 byte packets
+ 1  fd00:1::1  13.163 ms
+ 2  fd00:2::aff:fe00:201  0.016 ms
+
+### NDP replaces ARP: neighbour cache after the pings
+$ ip -n h1 -6 neigh show
+fe80::aff:fe00:1fe dev h1-r lladdr 02:00:0a:00:01:fe router REACHABLE 
+$ ip -n r neigh show
+10.0.1.1 dev r-h1 lladdr 02:00:0a:00:01:01 DELAY 
+10.0.2.1 dev r-h2 lladdr 02:00:0a:00:02:01 REACHABLE 
+fd00:2::aff:fe00:201 dev r-h2 lladdr 02:00:0a:00:02:01 REACHABLE 
+fd00:1::fff9:566f:e296:d170 dev r-h1 lladdr 02:00:0a:00:01:01 REACHABLE 
+fe80::aff:fe00:201 dev r-h2 lladdr 02:00:0a:00:02:01 STALE 
+fe80::aff:fe00:2fe dev r-h2 lladdr 02:00:0a:00:02:fe router STALE 
+fe80::aff:fe00:1fe dev r-h1 lladdr 02:00:0a:00:01:fe router STALE 
+fe80::aff:fe00:101 dev r-h1 lladdr 02:00:0a:00:01:01 REACHABLE 
+
+### one AF_INET6 socket serves both families
+$ ip netns exec h1 tcp_client 10.0.2.1 7000 'via IPv4'
+client: sent "via IPv4", received "via IPv4"
+$ ip netns exec h1 tcp_client fd00:2::aff:fe00:201 7000 'via IPv6'
+client: sent "via IPv6", received "via IPv6"
+$ cat /tmp/srv6.txt
+server: listening on [::]:7000 (dual stack)
+server: accept4() -> fd 8 from [::ffff:10.0.1.1]:55280
+server: fd 8 echoes 8 bytes
+server: fd 8 closed by peer
+server: accept4() -> fd 8 from [fd00:1::fff9:566f:e296:d170]:52434
+server: fd 8 echoes 8 bytes
+server: fd 8 closed by peer
+
+### per-interface IPv6 knobs
+$ ip netns exec h1 sysctl -a 2>/dev/null | grep "net.ipv6.conf.h1-r\." | grep -E "accept_ra |autoconf|use_tempaddr|addr_gen_mode|forwarding|disable_ipv6|hop_limit|mtu |temp_prefered_lft|temp_valid_lft"
+net.ipv6.conf.h1-r.accept_ra = 1
+net.ipv6.conf.h1-r.accept_ra_min_hop_limit = 1
+net.ipv6.conf.h1-r.accept_ra_mtu = 1
+net.ipv6.conf.h1-r.addr_gen_mode = 0
+net.ipv6.conf.h1-r.autoconf = 1
+net.ipv6.conf.h1-r.disable_ipv6 = 0
+net.ipv6.conf.h1-r.force_forwarding = 0
+net.ipv6.conf.h1-r.forwarding = 0
+net.ipv6.conf.h1-r.hop_limit = 64
+net.ipv6.conf.h1-r.mtu = 1500
+net.ipv6.conf.h1-r.temp_prefered_lft = 86400
+net.ipv6.conf.h1-r.temp_valid_lft = 172800
+net.ipv6.conf.h1-r.use_tempaddr = 2
+$ ip netns exec h1 sysctl -w net.ipv6.conf.h1-r.disable_ipv6=1
+net.ipv6.conf.h1-r.disable_ipv6 = 1
+$ ip -n h1 -6 addr show dev h1-r
+
+dmesg: no warnings after ipv6-demo
+
+==================================================================
+=== xdp.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### the object file: an ELF with a section 'xdp' and a map
+$ llvm-objdump -h /work/examples/91-netstack/bin/xdp_count.bpf.o
+
+/work/examples/91-netstack/bin/xdp_count.bpf.o:	file format elf64-bpf
+
+Sections:
+Idx Name                   Size     VMA              Type
+  0                        00000000 0000000000000000 
+  1 .strtab                0000010e 0000000000000000 
+  2 .text                  00000000 0000000000000000 TEXT
+  3 xdp                    00000298 0000000000000000 TEXT
+  4 .relxdp                00000050 0000000000000000 
+  5 license                00000004 0000000000000000 DATA
+  6 .maps                  00000020 0000000000000000 DATA
+  7 .debug_loclists        00000092 0000000000000000 DEBUG
+  8 .debug_abbrev          000001c1 0000000000000000 DEBUG
+  9 .debug_info            00000403 0000000000000000 DEBUG
+ 10 .rel.debug_info        00000050 0000000000000000 
+ 11 .debug_str_offsets     000001a8 0000000000000000 DEBUG
+ 12 .rel.debug_str_offsets 00000680 0000000000000000 
+ 13 .debug_str             00000404 0000000000000000 DEBUG
+ 14 .debug_addr            00000050 0000000000000000 DEBUG
+ 15 .rel.debug_addr        00000090 0000000000000000 
+ 16 .BTF                   000004b9 0000000000000000 
+ 17 .rel.BTF               00000020 0000000000000000 
+ 18 .BTF.ext               00000240 0000000000000000 
+ 19 .rel.BTF.ext           00000210 0000000000000000 
+ 20 .debug_frame           00000028 0000000000000000 DEBUG
+ 21 .rel.debug_frame       00000020 0000000000000000 
+ 22 .debug_line            000001af 0000000000000000 DEBUG
+ 23 .rel.debug_line        00000100 0000000000000000 
+ 24 .debug_line_str        000000e1 0000000000000000 DEBUG
+ 25 .llvm_addrsig          00000003 0000000000000000 
+ 26 .symtab                00000150 0000000000000000 
+
+### attach to b0 (native veth XDP) and send traffic from a
+$ ip -n b link set dev b0 xdp obj /work/examples/91-netstack/bin/xdp_count.bpf.o sec xdp
+$ ip -n b link show dev b0
+2: b0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 xdp qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 02:00:0a:06:00:02 brd ff:ff:ff:ff:ff:ff link-netns a
+    prog/xdp id 6 name xdp_count tag e417653321f42d6b jited 
+$ ip netns exec b bpftool net show
+xdp:
+b0(2) driver id 6
+
+tc:
+
+flow_dissector:
+
+netfilter:
+
+$ ip netns exec a ping -c3 -i0.2 -q 10.6.0.2
+PING 10.6.0.2 (10.6.0.2) 56(84) bytes of data.
+
+--- 10.6.0.2 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 401ms
+rtt min/avg/max/mdev = 0.100/0.669/1.763/0.773 ms
+$ echo to-7777 | ip netns exec a socat -u - UDP:10.6.0.2:7777
+$ echo to-7777 | ip netns exec a socat -u - UDP:10.6.0.2:7777
+$ echo to-7777 | ip netns exec a socat -u - UDP:10.6.0.2:7777
+$ echo to-7000 | ip netns exec a socat -u - UDP:10.6.0.2:7000
+$ cat /tmp/u7000.txt
+to-7000
+
+### the per-CPU counters (keys: 0 icmp, 1 tcp, 2 udp, 3 other, 4 dropped)
+$ ip netns exec b bpftool map dump name xdp_stats
+[{
+        "key": 0,
+        "values": [{
+                "cpu": 0,
+                "value": 3
+            },{
+                "cpu": 1,
+                "value": 0
+            }
+        ]
+    },{
+        "key": 1,
+        "values": [{
+                "cpu": 0,
+                "value": 0
+            },{
+                "cpu": 1,
+                "value": 0
+            }
+        ]
+    },{
+        "key": 2,
+        "values": [{
+                "cpu": 0,
+                "value": 1
+            },{
+                "cpu": 1,
+                "value": 3
+            }
+        ]
+    },{
+        "key": 3,
+        "values": [{
+                "cpu": 0,
+                "value": 0
+            },{
+                "cpu": 1,
+                "value": 0
+            }
+        ]
+    },{
+        "key": 4,
+        "values": [{
+                "cpu": 0,
+                "value": 0
+            },{
+                "cpu": 1,
+                "value": 3
+            }
+        ]
+    }
+]
+$ ip netns exec b ethtool -S b0
+NIC statistics:
+     peer_ifindex: 2
+     rx_queue_0_xdp_packets: 9
+     rx_queue_0_xdp_bytes: 480
+     rx_queue_0_drops: 0
+     rx_queue_0_xdp_redirect: 0
+     rx_queue_0_xdp_drops: 3
+     rx_queue_0_xdp_tx: 0
+     rx_queue_0_xdp_tx_errors: 0
+     tx_queue_0_xdp_xmit: 0
+     tx_queue_0_xdp_xmit_errors: 0
+$ ip netns exec b bpftool prog show name xdp_count
+6: xdp  name xdp_count  tag e417653321f42d6b  gpl
+	loaded_at 2026-12-08T07:42:54+0000  uid 0
+	xlated 984B  jited 606B  memlock 4096B  map_ids 1
+	btf_id 13
+$ ip -n b link set dev b0 xdp off
+
+### generic (skb) mode on loopback, for any device
+$ ip link set dev lo xdpgeneric obj /work/examples/91-netstack/bin/xdp_count.bpf.o sec xdp
+$ ip link show dev lo
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 xdpgeneric qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    prog/xdp id 12 name xdp_count tag e417653321f42d6b jited 
+$ ip link set dev lo xdpgeneric off
+
+dmesg: no warnings after xdp
+
+==================================================================
+=== overlays.sh
+==================================================================
+(guest: 7.3.8, 2 CPUs)
+
+### 1. a bridge carrying 802.1Q VLANs: h1 and h2 in VLAN 10, h3 in VLAN 20
+$ zcat /proc/config.gz | grep -E "BRIDGE_VLAN_FILTERING|VLAN_8021Q="
+# CONFIG_BRIDGE_VLAN_FILTERING is not set
+CONFIG_VLAN_8021Q=m
+$ ip -n sw link add br0 type bridge
+$ ip -n h1 link add link eth0 name eth0.10 type vlan id 10
+$ ip -n h2 link add link eth0 name eth0.10 type vlan id 10
+$ ip -n h3 link add link eth0 name eth0.20 type vlan id 20
+$ ip -n sw link set br0 up
+$ ip -n h1 -d link show eth0.10
+3: eth0.10@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 02:00:00:00:10:01 brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 0 maxmtu 65535 
+    vlan protocol 802.1Q id 10 <REORDER_HDR> addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+$ ip netns exec h1 ping -c1 -W1 -q 10.10.0.2
+PING 10.10.0.2 (10.10.0.2) 56(84) bytes of data.
+
+--- 10.10.0.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.744/0.744/0.744/0.000 ms
+$ ip netns exec h1 ping -c1 -W1 -q 10.10.0.3
+PING 10.10.0.3 (10.10.0.3) 56(84) bytes of data.
+
+--- 10.10.0.3 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+[exit status 1]
+(same subnet, but h3 tags its frames with VLAN 20: h1 never gets an ARP reply)
+$ bridge -n sw link show
+3: p1@br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+4: p2@br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+5: p3@br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+$ bridge -n sw fdb show br br0 | grep -v permanent
+02:00:00:00:10:01 dev p1 master br0 
+02:00:00:00:10:02 dev p2 master br0 
+02:00:00:00:10:03 dev p3 master br0 
+$ ip netns exec h1 cat /proc/net/vlan/config
+VLAN Dev name	 | VLAN ID
+Name-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD
+eth0.10        | 10  | eth0
+
+### 2. VXLAN: an L2 overlay (VNI 42) over a routed underlay, UDP port 4789
+$ ip -n v1 link add vx42 type vxlan id 42 remote 172.16.0.2 local 172.16.0.1 dstport 4789 dev u1
+$ ip -n v2 link add vx42 type vxlan id 42 remote 172.16.0.1 local 172.16.0.2 dstport 4789 dev u2
+$ ip -n v1 -d link show vx42
+3: vx42: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1450 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 02:00:00:00:42:01 brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 
+    vxlan id 42 remote 172.16.0.2 local 172.16.0.1 dev u1 srcport 0 0 dstport 4789 ttl auto ageing 300 reserved_bits 0xf7ffffff000000ff addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+$ ip netns exec v1 ping -c2 -i0.2 -q 192.168.42.2
+PING 192.168.42.2 (192.168.42.2) 56(84) bytes of data.
+
+--- 192.168.42.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 215ms
+rtt min/avg/max/mdev = 0.254/0.286/0.318/0.032 ms
+$ bridge -n v1 fdb show dev vx42
+02:00:00:00:42:02 dst 172.16.0.2 self 
+00:00:00:00:00:00 dst 172.16.0.2 via u1 self permanent
+
+### 3. WireGuard (5.6+): keys from openssl, configuration over genetlink
+$ ip netns exec w1 wg_setup set wg0 $(cat /tmp/k1.priv) 51820 $(cat /tmp/k2.pub) 172.17.0.2 51820 10.200.0.2/32
+WG_CMD_SET_DEVICE wg0: ok
+$ ip netns exec w2 wg_setup set wg0 $(cat /tmp/k2.priv) 51820 $(cat /tmp/k1.pub) 172.17.0.1 51820 10.200.0.1/32
+WG_CMD_SET_DEVICE wg0: ok
+$ ip -n w1 -d link show wg0
+3: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/none  promiscuity 0 allmulti 0 minmtu 0 maxmtu 2147483552 
+    wireguard addrgenmode none numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+$ ip netns exec w1 ping -c3 -i0.2 10.200.0.2
+PING 10.200.0.2 (10.200.0.2) 56(84) bytes of data.
+64 bytes from 10.200.0.2: icmp_seq=1 ttl=64 time=5.39 ms
+64 bytes from 10.200.0.2: icmp_seq=2 ttl=64 time=1.96 ms
+64 bytes from 10.200.0.2: icmp_seq=3 ttl=64 time=1.39 ms
+
+--- 10.200.0.2 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 401ms
+rtt min/avg/max/mdev = 1.385/2.912/5.392/1.769 ms
+$ ip netns exec w1 wg_setup show wg0
+interface wg0: public key a45dc362..., listening port 51820
+  peer feba6903...: endpoint 172.17.0.2:51820, handshake done, rx 476 bytes, tx 532 bytes
+$ ip netns exec w1 ss -uan
+State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
+UNCONN 0      0            0.0.0.0:51820      0.0.0.0:*   
+UNCONN 0      0                  *:51820            *:*   
+
+dmesg: no warnings after overlays

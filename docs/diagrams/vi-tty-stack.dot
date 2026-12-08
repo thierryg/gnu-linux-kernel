@@ -1,0 +1,19 @@
+// vi-tty-stack.dot - KDT2010 slide 262 for 7.3
+digraph tty {
+  rankdir=TB;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  user [label="user: /dev/ttyS0, /dev/ttyloop0, /dev/pts/N\nread/write, termios (tcsetattr), ioctl", fillcolor="#ffffff"];
+  core [label="tty core (drivers/tty/tty_io.c)\nstruct tty_struct per open line, job control, hangup"];
+  ld   [label="line discipline (tty_ldisc_ops)\nn_tty: canonical mode, echo, signals\nn_gsm, n_hdlc, hci_uart (Bluetooth), slip/ppp"];
+  buf  [label="flip buffer (tty_buffer)\ntty_insert_flip_string() + tty_flip_buffer_push()\n-> flush_to_ldisc() work item", fillcolor="#ffffff"];
+  drv  [label="tty driver (tty_operations) + tty_port\nttyloop, pty, vt, usb-serial, cdc-acm"];
+  sc   [label="serial core (uart_ops)\n8250/16550, pl011, imx, ..."];
+  sd   [label="serdev (4.11+)\nkernel-side clients of a UART:\nBluetooth, GNSS, MCUs"];
+  hw   [label="hardware: UART, USB, virtual", fillcolor="#dfe9d8", color="#4f7a3a"];
+  user -> core -> ld [dir=both];
+  ld -> drv [label=" write()"]; drv -> buf [label=" received data"]; buf -> ld;
+  drv -> sc [dir=both, label=" uart_driver\n implements tty ops"]; sc -> hw [dir=both]; drv -> hw [dir=both];
+  sd -> sc [dir=both, label=" instead of\n the tty layer", style=dashed];
+}

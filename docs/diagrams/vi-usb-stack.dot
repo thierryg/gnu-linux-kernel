@@ -1,0 +1,18 @@
+// vi-usb-stack.dot - KDT2010 slides 251, 253, 254 for 7.3
+digraph usbstack {
+  rankdir=TB;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  app  [label="user applications (libusb via usbfs, /dev nodes, sockets)", fillcolor="#ffffff"];
+  sc   [label="system call interface"];
+  subs [label="other subsystems: input, tty, net,\nblock (SCSI), sound, video"];
+  ifd  [label="USB interface drivers (struct usb_driver)\nusbhid, cdc-acm, uas, usb-storage, cdc_ncm, lbusb..."];
+  core [label="USB core: enumeration, hub driver (khubd -> hub_wq)\nURBs, descriptors, usbfs, sysfs, power management"];
+  hcd  [label="host controller drivers (HCD)\nxhci-hcd (1.x/2.0/3.x), ehci/ohci/uhci (legacy), dummy_hcd"];
+  hc   [label="host controller + root hub", fillcolor="#ffffff"];
+  dev  [label="device: device descriptor\nconfiguration(s) -> interface(s) -> altsettings -> endpoints", fillcolor="#dfe9d8", color="#4f7a3a"];
+  app -> sc -> subs -> ifd [dir=both]; sc -> ifd [dir=both, label=" usbfs/char"];
+  ifd -> core -> hcd -> hc;
+  hc -> dev [label=" tiered star:\n hubs, up to 127 devices\n per bus", dir=both];
+}

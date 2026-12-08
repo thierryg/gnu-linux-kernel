@@ -1,0 +1,29 @@
+// vi-driver-binding.dot - KDT2010 slide 269 (hotplug architecture) for 7.3
+digraph binding {
+  rankdir=LR;
+  bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  subgraph cluster_bus { label="PCI core"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    scan [label="pci_scan_slot()\npci_setup_device()\nreads config space"];
+    add  [label="pci_device_add()\npci_bus_add_device()"];
+    match[label="pci_bus_match()\npci_match_device()\n(id_table, dynids,\ndriver_override)"];
+    pprobe[label="pci_device_probe()\nlocal_pci_probe()"];
+  }
+  subgraph cluster_core { label="driver core"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    dadd [label="device_add()"];
+    bpd  [label="bus_probe_device()\n__device_attach()"];
+    rp   [label="really_probe()\ncreate sysfs 'driver' links\ndev_groups"];
+  }
+  subgraph cluster_kobj { label="kobject core"; fontname="DejaVu Sans"; fontsize=9; color="#4a6fa5";
+    kadd [label="kobject_add()\nsysfs directory"];
+    kue  [label="kobject_uevent(KOBJ_ADD)\nbus .uevent(): MODALIAS=..."];
+    nl   [label="netlink multicast\n(NETLINK_KOBJECT_UEVENT)"];
+  }
+  drv [label="edu_probe()\npcim_enable_device()...", fillcolor="#dfe9d8", color="#4f7a3a"];
+  udev [label="systemd-udevd\nkmod: modprobe MODALIAS\n-> modules.alias -> edu.ko", fillcolor="#ffffff"];
+  reg [label="pci_register_driver()\n(module_pci_driver)", fillcolor="#ffffff"];
+  scan -> add -> dadd -> kadd -> kue -> nl -> udev;
+  dadd -> bpd -> match -> rp -> pprobe -> drv;
+  udev -> reg [label=" module_init"]; reg -> match [label=" driver_attach()"];
+}

@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0
+# Reached through "obj-m += sub/" in the parent Kbuild file.
+obj-m	+= kbd_sub.o

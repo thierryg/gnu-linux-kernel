@@ -1,0 +1,19 @@
+// xn-runtimes.dot - how each concurrency model maps onto kernel waiting primitives
+digraph runtimes {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.2; ranksep=0.5;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  cth  [label="C/Rust threads:\none blocking thread\nper connection", fillcolor="#ffffff"];
+  cep  [label="C epoll loop\nRust epoll (mio-like)", fillcolor="#ffffff"];
+  asio [label="C++ Asio\nio_context + coroutines", fillcolor="#ffffff"];
+  gor  [label="Go goroutines\n(M:N scheduler)", fillcolor="#ffffff"];
+  tok  [label="Rust tokio tasks\n(mio reactor,\nwork stealing)", fillcolor="#ffffff"];
+  pya  [label="Python selectors /\nasyncio event loop", fillcolor="#ffffff"];
+  ur   [label="C io_uring\n(liburing)", fillcolor="#ffffff"];
+  blk  [label="blocking read()/accept():\nthe thread sleeps on the\nsocket's wait queue"];
+  ep   [label="epoll_wait() / epoll_pwait():\nready list filled by\nep_poll_callback()", fillcolor="#dfe9d8", color="#4f7a3a"];
+  sq   [label="io_uring_enter():\nSQ/CQ rings, the kernel\nperforms the I/O itself"];
+  cth -> blk;
+  cep -> ep; asio -> ep; gor -> ep [label="netpoller,\nedge-triggered"]; tok -> ep [label="edge-triggered"]; pya -> ep [label="level-triggered"];
+  ur -> sq;
+}

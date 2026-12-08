@@ -1,0 +1,30 @@
+#!/usr/bin/stap
+# SPDX-License-Identifier: BSD-3-Clause
+# vfs_read_lat.stp - latency histogram of vfs_read() for one command name
+# (given as the first argument, @1), over 3 seconds.
+global start, lat
+
+probe kernel.function("vfs_read") {
+	if (execname() == @1)
+		start[tid()] = gettimeofday_ns()
+}
+
+probe kernel.function("vfs_read").return {
+	t = start[tid()]
+	if (t) {
+		lat <<< gettimeofday_ns() - t
+		delete start[tid()]
+	}
+}
+
+probe timer.s(3) { exit() }
+
+probe end {
+	if (!@count(lat)) {		# @avg of an empty aggregate is an error
+		printf("no vfs_read by %s\n", @1)
+		next
+	}
+	printf("vfs_read latency for %s (ns): count %d, avg %d, max %d\n",
+	       @1, @count(lat), @avg(lat), @max(lat))
+	print(@hist_log(lat))
+}

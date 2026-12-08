@@ -1,0 +1,17 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// ctxswitch.bt - context switches per second per CPU, and the top switching tasks.
+tracepoint:sched:sched_switch
+{
+	@cpu[cpu] = count();
+	@task[args.prev_comm] = count();
+}
+
+interval:s:1
+{
+	time("%H:%M:%S ");
+	print(@cpu);
+	clear(@cpu);
+}
+
+END { clear(@cpu); print(@task, 5); clear(@task); }

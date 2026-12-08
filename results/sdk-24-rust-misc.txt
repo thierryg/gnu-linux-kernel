@@ -1,0 +1,39 @@
+### 24-rust-misc: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/24-rust-misc KDIR=/opt/linux
+built: 24-rust-misc/sdk_rust_misc.ko (942952 bytes)
+
+### 24-rust-misc: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 24-rust-misc/test.sh
+### sdk_rust_misc: test on 7.3.8, 2 CPU(s)
+
+======== load ========
+$ insmod ./24-rust-misc/sdk_rust_misc.ko
+$ ls -l /dev/sdk-rust-misc; grep sdk-rust-misc /proc/misc
+crw------- 1 root root 10, 259 Dec  8 12:08 /dev/sdk-rust-misc
+259 sdk-rust-misc
+
+======== shell: one session per open() ========
+$ echo first > /dev/sdk-rust-misc; cat /dev/sdk-rust-misc; echo '(empty: a new session)'
+(empty: a new session)
+$ exec 3<>/dev/sdk-rust-misc; echo kept >&3; cat <&3; echo '(write_iter leaves the position at 0)'; exec 3>&-
+kept
+(write_iter leaves the position at 0)
+
+======== C test program ========
+$ ./24-rust-misc/user/sdk_rust_misc_test
+read 22 bytes: hello from C, TO RUST
+read at offset 6: from C, TO RUST
+SET_UPPER 7: Invalid argument
+unknown ioctl: Inappropriate ioctl for device
+stats: 22 bytes in, 38 bytes out
+PASS
+$ rmmod sdk_rust_misc
+check: node removed: ok
+
+======== kernel log (dmesg | grep -E 'sdk.rust.misc') ========
+[    3.274887] sdk_rust_misc: loading out-of-tree module taints kernel.
+[    3.330180] misc sdk-rust-misc: session closed: 6 bytes in, 0 bytes out
+[    3.340423] misc sdk-rust-misc: session closed: 0 bytes in, 0 bytes out
+[    3.347268] misc sdk-rust-misc: session closed: 5 bytes in, 5 bytes out
+[    3.356879] misc sdk-rust-misc: session closed: 22 bytes in, 38 bytes out
+SDK-RESULT: PASS sdk_rust_misc

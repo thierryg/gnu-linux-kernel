@@ -1,0 +1,27 @@
+// ixa-tx-path.dot - IPv4 transmit path in Linux 7.3 (replaces OSP005 slides 25/27/28)
+digraph txpath {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.3; ranksep=0.22;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  app  [label="send() / sendto() / sendmsg() / write()", fillcolor="#ffffff"];
+  sys  [label="__sys_sendto() -> __sock_sendmsg() -> sock_sendmsg_nosec()\n(net/socket.c)"];
+  inet [label="inet_sendmsg()  (proto_ops: inet_stream_ops / inet_dgram_ops)"];
+  tcp  [label="tcp_sendmsg() -> tcp_sendmsg_locked()\ncopy: skb_copy_to_page_nocache() (user -> page frag)\ntcp_push() -> __tcp_push_pending_frames() -> tcp_write_xmit()\n-> tcp_transmit_skb() -> __tcp_transmit_skb() (clone, TCP header)"];
+  udp  [label="udp_sendmsg()\nip_make_skb() (copy: ip_generic_getfrag())\n-> udp_send_skb() (UDP header, checksum)\n-> ip_send_skb()"];
+  ipq  [label="ip_queue_xmit() -> __ip_queue_xmit()\nroute: ip_route_output_ports(), IP header"];
+  lo   [label="ip_local_out() -> __ip_local_out()\nNF_INET_LOCAL_OUT -> dst_output()"];
+  out  [label="ip_output()  NF_INET_POST_ROUTING\n-> ip_finish_output() -> __ip_finish_output()\n(GSO / fragmentation decision)"];
+  fo2  [label="ip_finish_output2()\nneigh lookup -> neigh_output()\nneigh_hh_output() (cached MAC header) or neigh_resolve_output() (ARP)"];
+  dqx  [label="dev_queue_xmit() -> __dev_queue_xmit()\nnetdev_core_pick_tx() (XPS), egress tc / BPF"];
+  q    [label="__dev_xmit_skb(): qdisc enqueue + __qdisc_run()\nor bypass -> sch_direct_xmit()\n(no queue: dev_hard_start_xmit() directly)"];
+  hsx  [label="dev_hard_start_xmit() -> xmit_one()\ndev_queue_xmit_nit() (AF_PACKET / ETH_P_ALL taps)\nvalidate_xmit_skb(): software GSO, checksum"];
+  drv  [label="netdev_start_xmit() -> ndo_start_xmit()\ndriver: DMA map, TX ring descriptor, doorbell", fillcolor="#dfe9d8", color="#4f7a3a"];
+  comp [label="TX completion IRQ -> NAPI poll:\nnapi_consume_skb(), netdev_tx_completed_queue() (BQL),\nnetif_wake_queue()", fillcolor="#ffffff"];
+  app -> sys -> inet;
+  inet -> tcp [label=" TCP"];
+  inet -> udp [label=" UDP"];
+  tcp -> ipq -> lo;
+  udp -> lo;
+  lo -> out -> fo2 -> dqx -> q -> hsx -> drv;
+  drv -> comp [style=dashed];
+}

@@ -1,0 +1,115 @@
+### 50-gpio: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/50-gpio KDIR=/opt/linux
+built: 50-gpio/vgpio.ko (496216 bytes)
+built: 50-gpio/vgpio_board.ko (356552 bytes)
+built: 50-gpio/vgpio_consumer.ko (378744 bytes)
+
+### 50-gpio: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 50-gpio/test.sh
+### vgpio: test on 7.3.8, 2 CPU(s)
+
+======== load: provider, consumer, then the board code that creates the devices ========
+$ modinfo -F alias ./50-gpio/vgpio.ko
+of:N*T*Cexample,vgpioC*
+of:N*T*Cexample,vgpio
+platform:vgpio
+$ insmod ./50-gpio/vgpio.ko
+$ insmod ./50-gpio/vgpio_consumer.ko
+$ insmod ./50-gpio/vgpio_board.ko
+$ gpiodetect
+gpiochip0 [vgpio] (8 lines)
+$ gpioinfo -c gpiochip0
+gpiochip0 - 8 lines:
+	line   0:	"button"        	input consumer="button"
+	line   1:	"in1"           	input
+	line   2:	"in2"           	input
+	line   3:	"in3"           	input
+	line   4:	"led"           	output consumer="vgpio-consumer-led"
+	line   5:	"out5"          	input
+	line   6:	"out6"          	input
+	line   7:	"out7"          	input
+
+======== outputs: gpioset sets out5 then exits, the latch keeps the value ========
+$ gpioset -c gpiochip0 -t 0 out5=1
+$ cat /sys/kernel/debug/vgpio/regs
+dir_out  30
+out      20
+ext      00
+irq_en   01
+irq_rise 01
+irq_fall 01
+irqs     0
+
+======== inputs: the outside world drives in1 high ========
+$ echo '1 1' > /sys/kernel/debug/vgpio/inject
+$ gpioget -c gpiochip0 in1
+"in1"=active
+check: in1 reads 1: ok
+
+======== edge events through the raw GPIO v2 ioctls ========
+$ echo '1 0' > /sys/kernel/debug/vgpio/inject
+$ echo '1 1' > /sys/kernel/debug/vgpio/inject
+$ ./50-gpio/user/gpio_edge /dev/gpiochip0 1 2
+chip gpiochip0 label "vgpio" lines 8
+line 1 name "in1" flags 0x4
+waiting for 2 edges
+event 1: falling offset 1 seqno 1
+event 2: rising offset 1 seqno 2
+check: gpio_edge saw 2 edges: ok
+
+======== consumer: button (line 0) drives the LED (line 4) from its IRQ thread ========
+$ echo '0 1' > /sys/kernel/debug/vgpio/inject
+$ cat /sys/bus/platform/devices/vgpio-consumer/presses /sys/bus/platform/devices/vgpio-consumer/led
+1
+1
+$ echo '0 0' > /sys/kernel/debug/vgpio/inject
+$ cat /sys/bus/platform/devices/vgpio-consumer/led
+0
+check: LED follows the button: ok
+$ echo '0 1' > /sys/kernel/debug/vgpio/inject
+$ cat /sys/bus/platform/devices/vgpio-consumer/presses
+2
+check: 2 presses counted: ok
+$ grep vgpio /proc/interrupts
+  40:          0          3  vgpio    0  vgpio-consumer
+$ sh ./50-gpio/gpio-inventory.sh
+CHIP        LINES, LABEL           DEVICE   DRIVER     PM
+gpiochip0   8, vgpio               vgpio    vgpio      active
+requested lines (debugfs):
+ gpio-0   (button              |button              ) in  hi IRQ 
+ gpio-4   (led                 |vgpio-consumer-led  ) out hi 
+$ gpioset -c gpiochip0 -t 0 button=1
+gpioset: unable to request lines on chip '/dev/gpiochip0': Device or resource busy
+[exit status 1, as expected]
+
+======== runtime PM: active while a line is requested, suspended 100 ms after ========
+$ cat /sys/bus/platform/devices/vgpio/power/runtime_status /sys/bus/platform/devices/vgpio/power/autosuspend_delay_ms
+active
+100
+$ echo vgpio-consumer > /sys/bus/platform/drivers/vgpio-consumer/unbind
+$ cat /sys/bus/platform/devices/vgpio/power/runtime_status
+suspended
+check: suspended without users: ok
+$ gpiomon -c gpiochip0 in2 &
+$ cat /sys/bus/platform/devices/vgpio/power/runtime_status
+active
+check: active while gpiomon holds in2: ok
+$ cat /sys/bus/platform/devices/vgpio/power/runtime_status
+suspended
+$ echo vgpio-consumer > /sys/bus/platform/drivers/vgpio-consumer/bind
+$ cat /sys/bus/platform/devices/vgpio/power/runtime_status /sys/bus/platform/devices/vgpio/power/runtime_suspended_time
+active
+436
+
+======== unload ========
+$ rmmod vgpio_board
+$ rmmod vgpio_consumer
+$ rmmod vgpio
+check: no device left: ok
+
+======== kernel log (dmesg | grep -E 'vgpio|gpio') ========
+[    5.266770] vgpio: loading out-of-tree module taints kernel.
+[    5.351203] vgpio vgpio: 8 GPIOs, irq domain ready
+[    5.353686] vgpio-consumer vgpio-consumer: button on IRQ 40, LED ready
+[    7.895219] vgpio-consumer vgpio-consumer: button on IRQ 40, LED ready
+SDK-RESULT: PASS vgpio

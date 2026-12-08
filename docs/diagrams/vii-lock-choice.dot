@@ -1,0 +1,21 @@
+// vii-lock-choice.dot - choosing a synchronization primitive
+digraph lockchoice {
+  rankdir=TB; bgcolor="transparent"; nodesep=0.25; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  q1 [label="one word, simple update?", shape=diamond, fillcolor="#ffffff"];
+  q2 [label="per-CPU data,\nsummed rarely?", shape=diamond, fillcolor="#ffffff"];
+  q3 [label="mostly read,\nreaders must not block?", shape=diamond, fillcolor="#ffffff"];
+  q4 [label="holder may sleep?", shape=diamond, fillcolor="#ffffff"];
+  q5 [label="shared with hardirq\nor softirq?", shape=diamond, fillcolor="#ffffff"];
+  at [label="atomic_t / atomic64_t\nrefcount_t for lifetimes\nbitops for flags", fillcolor="#dfe9d8", color="#4f7a3a"];
+  pc [label="this_cpu_*()\nlocal_lock_t for multi-field", fillcolor="#dfe9d8", color="#4f7a3a"];
+  rc [label="RCU (pointers, lists)\nseqlock (small values)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  mx [label="mutex (default)\nrw_semaphore if read-mostly\nsemaphore only to count", fillcolor="#dfe9d8", color="#4f7a3a"];
+  sl [label="spinlock_t\n+ _bh / _irqsave variants\n(sleeps on PREEMPT_RT)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  q1 -> at [label="yes"]; q1 -> q2 [label="no"];
+  q2 -> pc [label="yes"]; q2 -> q3 [label="no"];
+  q3 -> rc [label="yes"]; q3 -> q4 [label="no"];
+  q4 -> mx [label="yes"]; q4 -> q5 [label="no"];
+  q5 -> sl [label="yes: _irqsave/_bh"]; q5 -> sl [label="no: plain"];
+}

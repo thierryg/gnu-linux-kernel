@@ -1,0 +1,12 @@
+// v-dev-methods.dot - where to run the kernel you are developing
+digraph methods {
+  rankdir=LR; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  host [label="development host\neditor, git, cross toolchain,\nKbuild, checkpatch, sparse", fillcolor="#ffffff"];
+  local [label="1. same machine\ninsmod/rmmod on the running kernel\n(a bug can take the host down)"];
+  vm [label="2. QEMU/KVM guest\nvirtme-ng: host kernel tree + host root fs\nboots in seconds, gdbstub", fillcolor="#dfe9d8", color="#4f7a3a"];
+  uml [label="3. User-Mode Linux (ARCH=um)\nkernel as a Linux process\nKUnit's default runner"];
+  target [label="4. second system / embedded board\nserial console, kgdb/kdb over serial,\nnetconsole, JTAG, TFTP/NFS boot"];
+  host -> local; host -> vm [label="vng --run"]; host -> uml [label="kunit.py"]; host -> target [label="USB-serial,\nEthernet, JTAG"];
+}

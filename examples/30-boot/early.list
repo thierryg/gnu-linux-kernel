@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# early.list - description of the first (uncompressed) cpio archive of the
+# demo initramfs, for usr/gen_init_cpio. Format (usr/gen_init_cpio.c):
+#   dir  <name> <mode> <uid> <gid>
+#   file <name> <location> <mode> <uid> <gid>
+#   nod  <name> <mode> <uid> <gid> <dev_type> <maj> <min>
+#   slink <name> <target> <mode> <uid> <gid>
+# The x86 early microcode loader reads the same kind of archive, looking for
+# kernel/x86/microcode/GenuineIntel.bin or AuthenticAMD.bin.
+dir /etc 0755 0 0
+file /etc/early-marker early-marker.txt 0644 0 0
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1

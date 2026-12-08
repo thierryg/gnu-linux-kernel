@@ -1,0 +1,21 @@
+// v-module-load.dot - what insmod/modprobe and rmmod do, kernel 7.3
+digraph modload {
+  rankdir=TB; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_user { label="user space (kmod)"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded";
+    modprobe [label="modprobe foo\nreads modules.dep.bin, modules.alias.bin,\n/etc/modprobe.d (options, softdep, blacklist)", fillcolor="#ffffff"];
+    insmod [label="insmod foo.ko args\n(open + finit_module)", fillcolor="#ffffff"];
+    rmmod [label="rmmod foo / modprobe -r\n(delete_module)", fillcolor="#ffffff"];
+  }
+  modprobe -> insmod [label="dependencies first,\nthen the module"];
+  sys [label="finit_module(fd, args, flags)\nidempotent_init_module() -> init_module_from_file()"];
+  insmod -> sys;
+  lm [label="load_module()\nmodule_sig_check, elf_validity_cache_copy,\nlayout_and_allocate, add_unformed_module (UNFORMED)"];
+  sym [label="find_module_sections, simplify_symbols\n(resolve_symbol: CRC, GPL, namespace checks),\napply_relocations, post_relocation"];
+  form [label="complete_formation (RO/NX), prepare_coming_module (COMING),\nparse_args -> module_param setters,\nmod_sysfs_setup -> /sys/module/foo"];
+  init [label="do_init_module()\nmod->init() = your module_init function\nLIVE, then .init.* sections freed", fillcolor="#dfe9d8", color="#4f7a3a"];
+  sys -> lm -> sym -> form -> init;
+  del [label="delete_module(name, flags)\ntry_stop_module: refcnt must be 0\n(GOING), mod->exit(), free_module()"];
+  rmmod -> del;
+}

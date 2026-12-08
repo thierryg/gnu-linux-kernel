@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: BSD-3-Clause
+config BR2_PACKAGE_KDEMO
+	bool "kdemo"
+	depends on BR2_LINUX_KERNEL
+	help
+	  kdemo_dkms kernel module (Part II packaging example).
+
+comment "kdemo needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL

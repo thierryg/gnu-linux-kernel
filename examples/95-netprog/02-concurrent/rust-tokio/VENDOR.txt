@@ -1,0 +1,10 @@
+SPDX-License-Identifier: BSD-3-Clause
+vendor/ was produced by `cargo vendor vendor` (cargo 1.85.1, lab image) from
+Cargo.lock, then reduced: the crates that are never compiled for x86_64 Linux
+with the features used here (windows-*, wasi, and the dependencies of tokio's
+unstable io-uring and taskdump support: io-uring, slab, bitflags, backtrace,
+addr2line, gimli, object, miniz_oxide, adler2, memchr, rustc-demangle,
+cfg-if) keep only their Cargo.toml and an empty src/lib.rs, and the tests,
+benches and examples of the others were removed. Cargo still resolves the full
+lock file (it needs every manifest) but builds only tokio, mio, libc, socket2,
+bytes and pin-project-lite.

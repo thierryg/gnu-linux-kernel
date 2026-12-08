@@ -1,0 +1,14 @@
+#!/usr/bin/stap
+# SPDX-License-Identifier: BSD-3-Clause
+# module.stp - probe a function of our own module, with its argument
+# ($seq) and its return value ($return). @1 is the module: a name found
+# under /lib/modules/$(uname -r), or the path of the .ko file.
+probe module(@1).function("tev_work") {
+	printf("tev_work(seq=%u) called from %s\n", $seq, symname(caller_addr()))
+}
+
+probe module(@1).function("tev_work").return {
+	printf("  returned %d ns\n", $return)
+}
+
+probe timer.ms(220) { exit() }

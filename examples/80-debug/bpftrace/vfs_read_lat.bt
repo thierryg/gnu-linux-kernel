@@ -1,0 +1,11 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// vfs_read_lat.bt - the vfs_read() latency histogram of vfs_read_lat.stp
+// and of the ftrace fprobe+hist recipe, in bpftrace (fentry/fexit, BTF).
+fentry:vfs_read /comm == "dd"/ { @start[tid] = nsecs; }
+fexit:vfs_read /@start[tid]/ {
+	@usecs = hist((nsecs - @start[tid]) / 1000);
+	@bytes = sum(retval > 0 ? retval : 0);
+	delete(@start[tid]);
+}
+interval:s:3 { exit(); }

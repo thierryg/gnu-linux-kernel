@@ -1,0 +1,2777 @@
+
+==== toolchain (container) ====
+$ make -s -C /opt/linux kernelversion
+7.3.8
+$ clang --version | head -1
+Debian clang version 19.1.7 (3+b1)
+$ bpftool version
+bpftool v7.5.0
+using libbpf v1.5
+features:
+$ bpftrace --version
+bpftrace v0.23.2
+$ dpkg -s libbpf-dev | grep Version
+Version: 1:1.5.0-3
+$ pahole --version
+v1.30
+
+==== build: libbpf CO-RE tools, network programs, sched_ext scheduler ====
+$ make -C libbpf/hello ../include/vmlinux.h
+make: Entering directory '/work/examples/92-ebpf/libbpf/hello'
+bpftool btf dump file /opt/linux/vmlinux format c > ../include/vmlinux.h
+make: Leaving directory '/work/examples/92-ebpf/libbpf/hello'
+$ wc -l libbpf/include/vmlinux.h; grep -c '^struct .* {' libbpf/include/vmlinux.h
+132442 libbpf/include/vmlinux.h
+9033
+$ make -C libbpf/hello
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c hello.bpf.c -o hello.bpf.o
+bpftool gen skeleton hello.bpf.o > hello.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o hello hello.c -lbpf -lelf -lz 
+$ make -C libbpf/execsnoop
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c execsnoop.bpf.c -o execsnoop.bpf.o
+bpftool gen skeleton execsnoop.bpf.o > execsnoop.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o execsnoop execsnoop.c -lbpf -lelf -lz 
+$ make -C libbpf/vfslat
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c vfslat.bpf.c -o vfslat.bpf.o
+bpftool gen skeleton vfslat.bpf.o > vfslat.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o vfslat vfslat.c -lbpf -lelf -lz 
+$ make -C libbpf/tcpbytes
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c tcpbytes.bpf.c -o tcpbytes.bpf.o
+bpftool gen skeleton tcpbytes.bpf.o > tcpbytes.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o tcpbytes tcpbytes.c -lbpf -lelf -lz 
+$ make -C libbpf/ufunc
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c ufunc.bpf.c -o ufunc.bpf.o
+bpftool gen skeleton ufunc.bpf.o > ufunc.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o ufunc ufunc.c -lbpf -lelf -lz 
+cc -O2 -g -Wall -Wextra -o ucalc ucalc.c
+$ make -C libbpf/itertask
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c itertask.bpf.c -o itertask.bpf.o
+bpftool gen skeleton itertask.bpf.o > itertask.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o itertask itertask.c -lbpf -lelf -lz 
+$ make -C libbpf/lsmdeny
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c lsmdeny.bpf.c -o lsmdeny.bpf.o
+bpftool gen skeleton lsmdeny.bpf.o > lsmdeny.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o lsmdeny lsmdeny.c -lbpf -lelf -lz 
+$ make -C libbpf/cgdev
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c cgdev.bpf.c -o cgdev.bpf.o
+bpftool gen skeleton cgdev.bpf.o > cgdev.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o cgdev cgdev.c -lbpf -lelf -lz 
+$ make -C libbpf/verifier
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c idx_bad.bpf.c -o idx_bad.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c idx_good.bpf.c -o idx_good.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c loop_bad.bpf.c -o loop_bad.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c loop_good.bpf.c -o loop_good.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c null_bad.bpf.c -o null_bad.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c null_good.bpf.c -o null_good.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c pkt_bad.bpf.c -o pkt_bad.bpf.o
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c pkt_good.bpf.c -o pkt_good.bpf.o
+$ make -C net/xdpfw
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c xdpfw.bpf.c -o xdpfw.bpf.o
+bpftool gen skeleton xdpfw.bpf.o > xdpfw.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o xdpfw xdpfw.c -lbpf -lelf -lz 
+$ make -C net/xdpact
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c xdp_actions.bpf.c -o xdp_actions.bpf.o
+$ make -C net/tccount
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c tccount.bpf.c -o tccount.bpf.o
+bpftool gen skeleton tccount.bpf.o > tccount.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o tccount tccount.c -lbpf -lelf -lz 
+$ make -C net/cgskb
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c cgskb.bpf.c -o cgskb.bpf.o
+bpftool gen skeleton cgskb.bpf.o > cgskb.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o cgskb cgskb.c -lbpf -lelf -lz 
+$ make -C net/sockfilter
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c sockfilter.bpf.c -o sockfilter.bpf.o
+bpftool gen skeleton sockfilter.bpf.o > sockfilter.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o sockfilter sockfilter.c -lbpf -lelf -lz 
+$ make -C net/sockmap
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c sockmap.bpf.c -o sockmap.bpf.o
+bpftool gen skeleton sockmap.bpf.o > sockmap.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o sockmap sockmap.c -lbpf -lelf -lz 
+$ make -C net/tcpca
+clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -fms-extensions -Wno-microsoft-anon-tag -c tcpca.bpf.c -o tcpca.bpf.o
+$ make -C scx
+clang -g -O2 -mcpu=v3 -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -Wno-compare-distinct-pointer-types -fms-extensions -Wno-microsoft-anon-tag -c scx_mini.bpf.c -o scx_mini.bpf.o
+bpftool gen skeleton scx_mini.bpf.o name scx_mini > scx_mini.skel.h
+cc -O2 -g -Wall -Werror -o scx_mini scx_mini.c -lbpf -lelf -lz
+$ make -C user
+cc -O2 -Wall -Wextra -Werror bench.c -o bench
+cc -O2 -Wall -Wextra -Werror jitdump.c -lbpf -o jitdump
+$ ls -l libbpf/execsnoop/execsnoop.bpf.o libbpf/execsnoop/execsnoop.skel.h libbpf/execsnoop/execsnoop
+-rwxr-xr-x 1 root root  773248 Dec  8 11:49 libbpf/execsnoop/execsnoop
+-rw-r--r-- 1 root root  746440 Dec  8 11:49 libbpf/execsnoop/execsnoop.bpf.o
+-rw-r--r-- 1 root root 2513845 Dec  8 11:49 libbpf/execsnoop/execsnoop.skel.h
+$ make -C /opt/linux/tools/sched_ext O=/tmp/scxbuild scx_simple   (upstream example)
+built /tmp/scxbuild/build/bin/scx_simple
+
+==== XI.2 inspecting objects without a kernel (container) ====
+$ llvm-objdump -h libbpf/verifier/null_good.bpf.o | grep -vE '^$'
+libbpf/verifier/null_good.bpf.o:	file format elf64-bpf
+Sections:
+Idx Name                   Size     VMA              Type
+  0                        00000000 0000000000000000 
+  1 .strtab                0000010c 0000000000000000 
+  2 .text                  00000000 0000000000000000 TEXT
+  3 xdp                    00000060 0000000000000000 TEXT
+  4 .relxdp                00000010 0000000000000000 
+  5 license                00000004 0000000000000000 DATA
+  6 .maps                  00000020 0000000000000000 DATA
+  7 .debug_loclists        00000020 0000000000000000 DEBUG
+  8 .debug_abbrev          00000128 0000000000000000 DEBUG
+  9 .debug_info            0000018f 0000000000000000 DEBUG
+ 10 .rel.debug_info        00000050 0000000000000000 
+ 11 .debug_str_offsets     00000094 0000000000000000 DEBUG
+ 12 .rel.debug_str_offsets 00000230 0000000000000000 
+ 13 .debug_str             00000184 0000000000000000 DEBUG
+ 14 .debug_addr            00000020 0000000000000000 DEBUG
+ 15 .rel.debug_addr        00000030 0000000000000000 
+ 16 .BTF                   000003c8 0000000000000000 
+ 17 .rel.BTF               00000020 0000000000000000 
+ 18 .BTF.ext               000000bc 0000000000000000 
+ 19 .rel.BTF.ext           00000080 0000000000000000 
+ 20 .debug_frame           00000028 0000000000000000 DEBUG
+ 21 .rel.debug_frame       00000020 0000000000000000 
+ 22 .debug_line            000000a5 0000000000000000 DEBUG
+ 23 .rel.debug_line        00000070 0000000000000000 
+ 24 .debug_line_str        0000006f 0000000000000000 DEBUG
+ 25 .llvm_addrsig          00000003 0000000000000000 
+ 26 .symtab                00000150 0000000000000000 
+$ llvm-objdump -d --no-show-raw-insn libbpf/verifier/null_good.bpf.o
+
+libbpf/verifier/null_good.bpf.o:	file format elf64-bpf
+
+Disassembly of section xdp:
+
+0000000000000000 <count_good>:
+       0:	r1 = *(u32 *)(r1 + 0xc)
+       1:	*(u32 *)(r10 - 0x4) = r1
+       2:	r2 = r10
+       3:	r2 += -0x4
+       4:	r1 = 0x0 ll
+       6:	call 0x1
+       7:	if r0 == 0x0 goto +0x2 <count_good+0x50>
+       8:	r1 = 0x1
+       9:	lock *(u64 *)(r0 + 0x0) += r1
+      10:	r0 = 0x2
+      11:	exit
+$ llvm-objdump -d -S --no-show-raw-insn libbpf/hello/hello.bpf.o | head -40
+
+libbpf/hello/hello.bpf.o:	file format elf64-bpf
+
+Disassembly of section tp/syscalls/sys_enter_execve:
+
+0000000000000000 <hello>:
+; {
+       0:	r6 = r1
+; 	if (my_pid && (bpf_get_current_pid_tgid() >> 32) == my_pid)
+       1:	r7 = 0x0 ll
+       3:	r1 = *(u32 *)(r7 + 0x0)
+       4:	if r1 == 0x0 goto +0x6 <hello+0x58>
+       5:	call 0xe
+       6:	r0 >>= 0x20
+       7:	r1 = *(u32 *)(r7 + 0x0)
+       8:	r1 <<= 0x20
+       9:	r1 s>>= 0x20
+      10:	if r0 == r1 goto +0xa <hello+0xa8>
+      11:	r1 = 0x1
+; 	__sync_fetch_and_add(&calls, 1);
+      12:	r2 = 0x0 ll
+      14:	lock *(u64 *)(r2 + 0x0) += r1
+; 	bpf_printk("execve #%llu: %s", calls, (const char *)ctx->args[0]);
+      15:	r4 = *(u64 *)(r6 + 0x10)
+      16:	r3 = *(u64 *)(r2 + 0x0)
+      17:	r1 = 0x4 ll
+      19:	r2 = 0x11
+      20:	call 0x6
+; }
+      21:	r0 = 0x0
+      22:	exit
+$ bpftool btf dump file libbpf/verifier/null_good.bpf.o
+[1] PTR '(anon)' type_id=3
+[2] INT 'int' size=4 bits_offset=0 nr_bits=32 encoding=SIGNED
+[3] ARRAY '(anon)' type_id=2 index_type_id=4 nr_elems=1
+[4] INT '__ARRAY_SIZE_TYPE__' size=4 bits_offset=0 nr_bits=32 encoding=(none)
+[5] PTR '(anon)' type_id=6
+[6] ARRAY '(anon)' type_id=2 index_type_id=4 nr_elems=64
+[7] PTR '(anon)' type_id=8
+[8] TYPEDEF 'u32' type_id=9
+[9] TYPEDEF '__u32' type_id=10
+[10] INT 'unsigned int' size=4 bits_offset=0 nr_bits=32 encoding=(none)
+[11] PTR '(anon)' type_id=12
+[12] TYPEDEF 'u64' type_id=13
+[13] TYPEDEF '__u64' type_id=14
+[14] INT 'unsigned long long' size=8 bits_offset=0 nr_bits=64 encoding=(none)
+[15] STRUCT '(anon)' size=32 vlen=4
+	'type' type_id=1 bits_offset=0
+	'max_entries' type_id=5 bits_offset=64
+	'key' type_id=7 bits_offset=128
+	'value' type_id=11 bits_offset=192
+[16] VAR 'counts' type_id=15, linkage=global
+[17] PTR '(anon)' type_id=18
+[18] STRUCT 'xdp_md' size=24 vlen=6
+	'data' type_id=9 bits_offset=0
+	'data_end' type_id=9 bits_offset=32
+	'data_meta' type_id=9 bits_offset=64
+	'ingress_ifindex' type_id=9 bits_offset=96
+	'rx_queue_index' type_id=9 bits_offset=128
+	'egress_ifindex' type_id=9 bits_offset=160
+[19] FUNC_PROTO '(anon)' ret_type_id=2 vlen=1
+	'ctx' type_id=17
+[20] FUNC 'count_good' type_id=19 linkage=global
+[21] INT 'char' size=1 bits_offset=0 nr_bits=8 encoding=SIGNED
+[22] ARRAY '(anon)' type_id=21 index_type_id=4 nr_elems=4
+[23] VAR 'LICENSE' type_id=22, linkage=global
+[24] DATASEC '.maps' size=0 vlen=1
+	type_id=16 offset=0 size=32 (VAR 'counts')
+[25] DATASEC 'license' size=0 vlen=1
+	type_id=23 offset=0 size=4 (VAR 'LICENSE')
+$ grep -nE 'struct (hello_bpf|bpf_object_skeleton)|static inline .*hello_bpf__(open|load|attach|destroy)|__elf_bytes|maps;|progs;|links;|struct hello_bpf__(bss|rodata)' libbpf/hello/hello.skel.h | head -20
+13:struct hello_bpf {
+14:	struct bpf_object_skeleton *skeleton;
+19:	} maps;
+22:	} progs;
+25:	} links;
+26:	struct hello_bpf__bss {
+29:	struct hello_bpf__rodata {
+34:	static inline struct hello_bpf *open(const struct bpf_object_open_opts *opts = nullptr);
+35:	static inline struct hello_bpf *open_and_load();
+36:	static inline int load(struct hello_bpf *skel);
+37:	static inline int attach(struct hello_bpf *skel);
+38:	static inline void detach(struct hello_bpf *skel);
+39:	static inline void destroy(struct hello_bpf *skel);
+45:hello_bpf__destroy(struct hello_bpf *obj)
+55:hello_bpf__create_skeleton(struct hello_bpf *obj);
+57:static inline struct hello_bpf *
+60:	struct hello_bpf *obj;
+63:	obj = (struct hello_bpf *)calloc(1, sizeof(*obj));
+84:static inline struct hello_bpf *
+91:hello_bpf__load(struct hello_bpf *obj)
+$ llvm-readelf -r libbpf/execsnoop/execsnoop.bpf.o | head -12
+
+Relocation section '.reltp_btf/sched_process_exec' at offset 0x81788 contains 2 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name
+0000000000000088  0000000c00000001 R_BPF_64_64            0000000000000000 target_ppid
+00000000000000b8  0000000d00000001 R_BPF_64_64            0000000000000000 events
+
+Relocation section '.rel.debug_info' at offset 0x817a8 contains 5 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name
+0000000000000008  0000000400000003 R_BPF_64_ABS32         0000000000000000 .debug_abbrev
+0000000000000011  0000000500000003 R_BPF_64_ABS32         0000000000000000 .debug_str_offsets
+0000000000000015  0000000900000003 R_BPF_64_ABS32         0000000000000000 .debug_line
+000000000000001f  0000000700000003 R_BPF_64_ABS32         0000000000000000 .debug_addr
+$ bpftool gen min_core_btf /opt/linux/vmlinux /tmp/min.btf libbpf/execsnoop/execsnoop.bpf.o && ls -l /opt/linux/vmlinux /tmp/min.btf | awk '{print $5, $9}' && bpftool btf dump file /tmp/min.btf | grep -E "STRUCT|FUNC_PROTO" | head -8
+402813016 /opt/linux/vmlinux
+225 /tmp/min.btf
+[5] STRUCT 'linux_binprm' size=472 vlen=1
+[7] STRUCT 'task_struct' size=7296 vlen=2
+
+######## VM: inner-tools.sh ########
+
+==== XI.1 environment ====
+$ uname -r
+7.3.8
+$ sh scripts/bpf-env.sh
+kernel: 7.3.8
+core:
+  CONFIG_BPF                   y
+  CONFIG_BPF_SYSCALL           y
+  CONFIG_BPF_JIT               y
+  CONFIG_BPF_JIT_ALWAYS_ON     not set
+  CONFIG_BPF_JIT_DEFAULT_ON    y
+  CONFIG_BPF_UNPRIV_DEFAULT_OFF y
+  CONFIG_BPF_LSM               y
+  CONFIG_BPF_EVENTS            y
+  CONFIG_DEBUG_INFO_BTF        y
+  CONFIG_DEBUG_INFO_BTF_MODULES y
+  CONFIG_BPF_PRELOAD           not set
+attach points:
+  CONFIG_KPROBES               y
+  CONFIG_UPROBES               y
+  CONFIG_FPROBE                not set
+  CONFIG_FUNCTION_TRACER       y
+  CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS y
+  CONFIG_CGROUP_BPF            y
+  CONFIG_NET_CLS_BPF           m
+  CONFIG_NET_ACT_BPF           m
+  CONFIG_NET_SCH_BPF           not set
+  CONFIG_XDP_SOCKETS           y
+  CONFIG_NETFILTER_BPF_LINK    y
+  CONFIG_NETKIT                y
+  CONFIG_BPF_STREAM_PARSER     y
+  CONFIG_SCHED_CLASS_EXT       y
+  CONFIG_HID_BPF               not set
+  CONFIG_FUNCTION_ERROR_INJECTION not set
+  CONFIG_BPF_KPROBE_OVERRIDE   (absent)
+sysctls:
+  kernel/unprivileged_bpf_disabled   2
+  kernel/bpf_stats_enabled           0
+  net/core/bpf_jit_enable            1
+  net/core/bpf_jit_harden            0
+  net/core/bpf_jit_kallsyms          1
+  net/core/bpf_jit_limit             528482304
+file systems:
+  debugfs  on /sys/kernel/debug
+  tracefs  on /sys/kernel/tracing
+  cgroup2  on /sys/fs/cgroup
+  bpffs not mounted (mount -t bpf bpf /sys/fs/bpf)
+BTF:
+  /sys/kernel/btf/vmlinux 5618416 bytes
+  modules with BTF: 0
+LSM list: capability,landlock,bpf
+loaded: 0 programs, 0 maps, 0 links
+$ mount -t bpf bpf /sys/fs/bpf
+$ sh scripts/bpf-features.sh
+program types: 31 supported, missing: lirc_mode2
+map types: 33 supported, missing: -
+  helpers usable from kprobe     : 79
+  helpers usable from tracing    : 0
+  helpers usable from xdp        : 102
+  helpers usable from sched_cls  : 136
+  helpers usable from cgroup_skb : 101
+  helpers usable from lsm        : 0
+  helpers usable from struct_ops : 0
+  helpers usable from syscall    : 97
+kprobe helpers check: bpf_ringbuf_output=y bpf_loop=y bpf_for_each_map_elem=y bpf_timer_init=y bpf_send_signal=y bpf_probe_write_user=n bpf_override_return=n bpf_get_stackid=y
+misc: large_insn_limit=y bounded_loops=y v2_isa_extension=y v3_isa_extension=y
+$ bpftool btf dump file /sys/kernel/btf/vmlinux | grep -c "DECL_TAG 'bpf_kfunc'"
+293
+$ bpftool feature probe kernel | grep -E 'bpf_ringbuf_reserve|bpf_loop|bpf_get_current_task_btf' | head -6
+	- bpf_ringbuf_reserve
+	- bpf_get_current_task_btf
+	- bpf_loop
+	- bpf_ringbuf_reserve_dynptr
+	- bpf_ringbuf_reserve
+	- bpf_get_current_task_btf
+
+==== XI.2 first program: hello (skeleton life cycle + bpf_printk) ====
+$ echo 1 > /sys/kernel/tracing/tracing_on; echo > /sys/kernel/tracing/trace
+$ ./libbpf/hello/hello
+two execs
+hello: the BPF program counted 3 execve() calls
+$ grep -o 'execve #.*' /sys/kernel/tracing/trace | head -3
+execve #1: /bin/sh
+execve #2: /bin/true
+execve #3: /bin/echo
+
+==== XI.2 bpftool prog/map: load, pin, inspect ====
+$ bpftool prog load libbpf/verifier/null_good.bpf.o /sys/fs/bpf/null_good
+$ ls -l /sys/fs/bpf
+total 0
+-rw------- 1 root root 0 Dec  8 11:50 null_good
+$ bpftool prog show pinned /sys/fs/bpf/null_good
+785: xdp  name count_good  tag 92ea63a6d1e5d3f6  gpl
+	loaded_at 2026-12-08T11:50:35+0000  uid 0
+	xlated 128B  jited 97B  memlock 4096B  map_ids 74
+	btf_id 31
+$ bpftool -p prog show pinned /sys/fs/bpf/null_good
+{
+    "id": 785,
+    "type": "xdp",
+    "name": "count_good",
+    "tag": "92ea63a6d1e5d3f6",
+    "gpl_compatible": true,
+    "loaded_at": 1796730635,
+    "uid": 0,
+    "orphaned": false,
+    "bytes_xlated": 128,
+    "jited": true,
+    "bytes_jited": 97,
+    "bytes_memlock": 4096,
+    "map_ids": [74
+    ],
+    "btf_id": 31
+}
+$ bpftool prog dump xlated pinned /sys/fs/bpf/null_good
+int count_good(struct xdp_md * ctx):
+; u32 key = ctx->ingress_ifindex;
+   0: (79) r1 = *(u64 *)(r1 +32)
+   1: (79) r1 = *(u64 *)(r1 +0)
+   2: (61) r1 = *(u32 *)(r1 +224)
+; u32 key = ctx->ingress_ifindex;
+   3: (63) *(u32 *)(r10 -4) = r1
+   4: (bf) r2 = r10
+   5: (07) r2 += -4
+; u64 *v = bpf_map_lookup_elem(&counts, &key);
+   6: (18) r1 = map[id:74]
+   8: (85) call __htab_map_lookup_elem#436720
+   9: (15) if r0 == 0x0 goto pc+1
+  10: (07) r0 += 56
+; if (v)
+  11: (15) if r0 == 0x0 goto pc+2
+  12: (b7) r1 = 1
+; __sync_fetch_and_add(v, 1);
+  13: (db) lock *(u64 *)(r0 +0) += r1
+; return XDP_PASS;
+  14: (b7) r0 = 2
+  15: (95) exit
+$ bpftool prog dump xlated pinned /sys/fs/bpf/null_good opcodes linum
+int count_good(struct xdp_md * ctx):
+; u32 key = ctx->ingress_ifindex; [file:/work/examples/92-ebpf/libbpf/verifier/null_good.bpf.c line_num:18 line_col:17]
+   0: (79) r1 = *(u64 *)(r1 +32)
+       79 11 20 00 00 00 00 00
+   1: (79) r1 = *(u64 *)(r1 +0)
+       79 11 00 00 00 00 00 00
+   2: (61) r1 = *(u32 *)(r1 +224)
+       61 11 e0 00 00 00 00 00
+; u32 key = ctx->ingress_ifindex; [file:/work/examples/92-ebpf/libbpf/verifier/null_good.bpf.c line_num:18 line_col:6]
+   3: (63) *(u32 *)(r10 -4) = r1
+       63 1a fc ff 00 00 00 00
+   4: (bf) r2 = r10
+       bf a2 00 00 00 00 00 00
+   5: (07) r2 += -4
+       07 02 00 00 fc ff ff ff
+; u64 *v = bpf_map_lookup_elem(&counts, &key); [file:/work/examples/92-ebpf/libbpf/verifier/null_good.bpf.c line_num:19 line_col:11]
+   6: (18) r1 = map[id:74]
+       18 11 00 00 4a 00 00 00 00 00 00 00 00 00 00 00
+   8: (85) call __htab_map_lookup_elem#436720
+       85 00 00 00 f0 a9 06 00
+   9: (15) if r0 == 0x0 goto pc+1
+       15 00 01 00 00 00 00 00
+  10: (07) r0 += 56
+       07 00 00 00 38 00 00 00
+; if (v) [file:/work/examples/92-ebpf/libbpf/verifier/null_good.bpf.c line_num:21 line_col:6]
+  11: (15) if r0 == 0x0 goto pc+2
+       15 00 02 00 00 00 00 00
+  12: (b7) r1 = 1
+       b7 01 00 00 01 00 00 00
+; __sync_fetch_and_add(v, 1); [file:/work/examples/92-ebpf/libbpf/verifier/null_good.bpf.c line_num:22 line_col:3]
+  13: (db) lock *(u64 *)(r0 +0) += r1
+       db 10 00 00 00 00 00 00
+; return XDP_PASS; [file:/work/examples/92-ebpf/libbpf/verifier/null_good.bpf.c line_num:23 line_col:2]
+  14: (b7) r0 = 2
+       b7 00 00 00 02 00 00 00
+  15: (95) exit
+       95 00 00 00 00 00 00 00
+$ bpftool prog dump jited pinned /sys/fs/bpf/null_good
+Error: No JIT disassembly support
+$ ./user/jitdump /sys/fs/bpf/null_good /tmp/jit.bin; objdump -D -b binary -mi386:x86-64 /tmp/jit.bin | grep -E '^ +[0-9a-f]+:'
+/sys/fs/bpf/null_good: 97 bytes of x86-64 code written to /tmp/jit.bin
+   0:	f3 0f 1e fa          	endbr64
+   4:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   9:	0f 1f 00             	nopl   (%rax)
+   c:	55                   	push   %rbp
+   d:	48 89 e5             	mov    %rsp,%rbp
+  10:	f3 0f 1e fa          	endbr64
+  14:	48 81 ec 08 00 00 00 	sub    $0x8,%rsp
+  1b:	48 8b 7f 20          	mov    0x20(%rdi),%rdi
+  1f:	48 8b 7f 00          	mov    0x0(%rdi),%rdi
+  23:	8b bf e0 00 00 00    	mov    0xe0(%rdi),%edi
+  29:	89 7d fc             	mov    %edi,-0x4(%rbp)
+  2c:	48 89 ee             	mov    %rbp,%rsi
+  2f:	48 83 c6 fc          	add    $0xfffffffffffffffc,%rsi
+  33:	48 bf 00 78 3d 07 b4 	movabs $0xffff8ab4073d7800,%rdi
+  3a:	8a ff ff 
+  3d:	e8 2e c5 d0 eb       	call   0xffffffffebd0c570
+  42:	48 85 c0             	test   %rax,%rax
+  45:	74 04                	je     0x4b
+  47:	48 83 c0 38          	add    $0x38,%rax
+  4b:	48 85 c0             	test   %rax,%rax
+  4e:	74 0a                	je     0x5a
+  50:	bf 01 00 00 00       	mov    $0x1,%edi
+  55:	f0 48 01 78 00       	lock add %rdi,0x0(%rax)
+  5a:	b8 02 00 00 00       	mov    $0x2,%eax
+  5f:	c9                   	leave
+  60:	c3                   	ret
+$ bpftool map show name counts
+74: hash  name counts  flags 0x0
+	key 4B  value 8B  max_entries 64  memlock 6416B
+	btf_id 31
+$ bpftool map update name counts key 1 0 0 0 value 42 0 0 0 0 0 0 0
+$ bpftool map lookup name counts key 1 0 0 0
+{
+    "key": 1,
+    "value": 42
+}
+$ bpftool map dump name counts
+[{
+        "key": 1,
+        "value": 42
+    }
+]
+$ printf '%s' 'abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123' > /tmp/pkt
+$ bpftool prog run pinned /sys/fs/bpf/null_good data_in /tmp/pkt repeat 1000000
+Return value: 2, duration (average): 188ns
+$ bpftool map dump name counts
+[{
+        "key": 1,
+        "value": 1000042
+    }
+]
+$ rm /sys/fs/bpf/null_good
+
+==== XI.2 BTF ====
+$ bpftool btf list | head -4
+1: name [vmlinux]  size 5618416B
+$ bpftool btf list | wc -l
+1
+$ bpftool btf dump file /sys/kernel/btf/vmlinux format raw | grep -A6 "STRUCT 'iphdr'" | head -8
+[100382] STRUCT 'iphdr' size=20 vlen=10
+	'ihl' type_id=71835 bits_offset=0 bitfield_size=4
+	'version' type_id=71835 bits_offset=4 bitfield_size=4
+	'tos' type_id=71835 bits_offset=8
+	'tot_len' type_id=66043 bits_offset=16
+	'id' type_id=66043 bits_offset=32
+	'frag_off' type_id=66043 bits_offset=48
+$ bpftool btf dump file /sys/kernel/btf/vmlinux format c | grep -A16 '^struct iphdr {'
+struct iphdr {
+	__u8 ihl: 4;
+	__u8 version: 4;
+	__u8 tos;
+	__be16 tot_len;
+	__be16 id;
+	__be16 frag_off;
+	__u8 ttl;
+	__u8 protocol;
+	__sum16 check;
+	union {
+		struct {
+			__be32 saddr;
+			__be32 daddr;
+		};
+		struct {
+			__be32 saddr;
+$ bpftool btf dump file /sys/kernel/btf/vmlinux | grep -B1 -A3 "FUNC 'bpf_task_from_pid'" | head -8
+	'BPF_FD_TYPE_URETPROBE' val=5
+[80579] FUNC 'bpf_task_from_pid' type_id=47882 linkage=static
+[80580] FUNC 'bpf_task_from_vpid' type_id=47883 linkage=static
+[80581] FUNC 'bpf_task_get_cgroup1' type_id=47884 linkage=static
+[80582] FUNC 'bpf_task_pt_regs' type_id=47885 linkage=static
+$ ls -l /sys/kernel/btf/vmlinux /sys/kernel/btf/veth
+ls: cannot access '/sys/kernel/btf/veth': No such file or directory
+-r--r--r-- 1 root root 5618416 Dec  8 11:50 /sys/kernel/btf/vmlinux
+$ modprobe veth
+$ bpftool btf dump file /sys/kernel/btf/veth | grep "STRUCT 'veth_priv'"
+[135144] STRUCT 'veth_priv' size=40 vlen=6
+
+==== XI.2 the verifier says no ====
+$ bpftool prog load libbpf/verifier/null_bad.bpf.o /sys/fs/bpf/bad 2>&1 | grep -v '^libbpf: failed\|^Error: failed\|^libbpf: prog .*: failed to load'
+libbpf: prog 'count_bad': BPF program load failed: Permission denied
+libbpf: prog 'count_bad': -- BEGIN PROG LOAD LOG --
+0: R1=ctx() R10=fp0
+; u32 key = ctx->ingress_ifindex; @ null_bad.bpf.c:20
+0: (61) r1 = *(u32 *)(r1 +12)         ; R1=scalar(smin=0,smax=umax=0xffffffff,var_off=(0x0; 0xffffffff))
+1: (63) *(u32 *)(r10 -4) = r1         ; R1=scalar(smin=0,smax=umax=0xffffffff,var_off=(0x0; 0xffffffff)) R10=fp0 fp-8=mmmm????
+2: (bf) r2 = r10                      ; R2=fp0 R10=fp0
+3: (07) r2 += -4                      ; R2=fp-4
+; u64 *v = bpf_map_lookup_elem(&counts, &key); @ null_bad.bpf.c:21
+4: (18) r1 = 0xffff8ab407e60800       ; R1=map_ptr(map=counts,ks=4,vs=8)
+6: (85) call bpf_map_lookup_elem#1    ; R0=map_value_or_null(id=1,map=counts,ks=4,vs=8)
+; *v += 1;			/* BUG: no NULL check */ @ null_bad.bpf.c:23
+7: (79) r1 = *(u64 *)(r0 +0)
+R0 invalid mem access 'map_value_or_null'
+
+Verification failed: Register Type Safety: Invalid dereference
+
+Reason:
+  R0 may be NULL here (a nullable map value pointer). The program could dereference NULL on this
+  path, so the verifier cannot prove this access is safe.
+
+At:
+  count_bad @ null_bad.bpf.c:23:5
+  Source context:
+      21 |         u64 *v = bpf_map_lookup_elem(&counts, &key);
+      22 | ...
+  >>> 23 |         *v += 1;                        /* BUG: no NULL check */
+         |         ^-- error: invalid dereference of R0 (a nullable map value pointer)
+      24 |         return XDP_PASS;
+      25 | ...
+  Instruction context:
+       6 | (85) call bpf_map_lookup_elem#1
+  >>>  7 | (79) r1 = *(u64 *)(r0 +0)
+       8 | (07) r1 += 1
+       9 | (7b) *(u64 *)(r0 +0) = r1
+
+Causal path:
+  count_bad @ null_bad.bpf.c:21:11
+  Source context:
+      19 | ...
+      20 |         u32 key = ctx->ingress_ifindex;
+  >>> 21 |         u64 *v = bpf_map_lookup_elem(&counts, &key);
+         |         ^-- update: R0 changed from uninitialized value to nullable map value from counts
+         |             at offset 0
+      22 | ...
+      23 |         *v += 1;                        /* BUG: no NULL check */
+  Instruction context:
+       4 | (18) r1 = 0xffff8ab407e60800
+  >>>  6 | (85) call bpf_map_lookup_elem#1
+       7 | (79) r1 = *(u64 *)(r0 +0)
+       8 | (07) r1 += 1
+
+Suggestion:
+  Add a NULL check before the access and dereference the pointer only on the non-NULL path.
+
+processed 7 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_states 0 mark_read 0
+-- END PROG LOAD LOG --
+$ bpftool prog load libbpf/verifier/null_good.bpf.o /sys/fs/bpf/null_good && bpftool prog show pinned /sys/fs/bpf/null_good | head -3; rm -f /sys/fs/bpf/null_good
+798: xdp  name count_good  tag 92ea63a6d1e5d3f6  gpl
+	loaded_at 2026-12-08T11:50:42+0000  uid 0
+	xlated 128B  jited 97B  memlock 4096B  map_ids 76
+$ bpftool prog load libbpf/verifier/pkt_bad.bpf.o /sys/fs/bpf/bad 2>&1 | grep -v '^libbpf: failed\|^Error: failed\|^libbpf: prog .*: failed to load'
+libbpf: prog 'proto_bad': BPF program load failed: Permission denied
+libbpf: prog 'proto_bad': -- BEGIN PROG LOAD LOG --
+0: R1=ctx() R10=fp0
+; unsigned char *data = (void *)(long)ctx->data; @ pkt_bad.bpf.c:14
+0: (61) r1 = *(u32 *)(r1 +0)          ; R1=pkt(r=0)
+1: (b7) r2 = 9                        ; R2=9
+; struct iphdr *ip = (void *)(data + sizeof(struct ethhdr)); @ pkt_bad.bpf.c:15
+2: (0f) r1 += r2                      ; R1=pkt(r=0,imm=9) R2=9
+; if (ip->protocol == 1)		/* BUG: no bounds check */ @ pkt_bad.bpf.c:17
+3: (71) r1 = *(u8 *)(r1 +14)
+invalid access to packet, off=23 size=1, R1(id=0,off=23,r=0)
+R1 min value is outside of the allowed memory range
+
+Verification failed: Memory Safety: Access outside bounds
+
+Reason:
+  The verifier cannot prove offset + access_size <= object_size. Here, the minimal bound for a
+  memory access is 23 and is outside of the object of size 0. R1 is pkt; offset is constant 23;
+  access_size is 1; object_size is 0.
+
+At:
+  proto_bad @ pkt_bad.bpf.c:17:10
+  Source context:
+      15 |         struct iphdr *ip = (void *)(data + sizeof(struct ethhdr));
+      16 | ...
+  >>> 17 |         if (ip->protocol == 1)          /* BUG: no bounds check */
+         |         ^-- error: access may be outside object bounds
+      18 | ...
+      19 | ...
+  Instruction context:
+      1 | (b7) r2 = 9
+      2 | (0f) r1 += r2
+  >>> 3 | (71) r1 = *(u8 *)(r1 +14)
+      4 | (b7) r0 = 1
+      5 | (15) if r1 == 0x1 goto pc+1
+
+Causal path:
+  proto_bad @ pkt_bad.bpf.c:14:43
+  Source context:
+      12 | ...
+      13 | ...
+  >>> 14 |         unsigned char *data = (void *)(long)ctx->data;
+         |         ^-- update: R1 changed from context pointer at offset 0 to pkt at offset 0
+      15 |         struct iphdr *ip = (void *)(data + sizeof(struct ethhdr));
+      16 | ...
+  Instruction context:
+  >>> 0 | (61) r1 = *(u32 *)(r1 +0)
+      1 | (b7) r2 = 9
+      2 | (0f) r1 += r2
+
+  proto_bad @ pkt_bad.bpf.c:15:35
+  Source context:
+      13 | ...
+      14 |         unsigned char *data = (void *)(long)ctx->data;
+  >>> 15 |         struct iphdr *ip = (void *)(data + sizeof(struct ethhdr));
+         |         ^-- update: R1 changed from pkt at offset 0 to pkt at offset 9
+      16 | ...
+      17 |         if (ip->protocol == 1)          /* BUG: no bounds check */
+  Instruction context:
+      0 | (61) r1 = *(u32 *)(r1 +0)
+      1 | (b7) r2 = 9
+  >>> 2 | (0f) r1 += r2
+      3 | (71) r1 = *(u8 *)(r1 +14)
+      4 | (b7) r0 = 1
+
+Suggestion:
+  Add or adjust a bounds check that proves offset + access_size stays within the object.
+
+processed 4 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_states 0 mark_read 0
+-- END PROG LOAD LOG --
+$ bpftool prog load libbpf/verifier/pkt_good.bpf.o /sys/fs/bpf/pkt_good && bpftool prog show pinned /sys/fs/bpf/pkt_good | head -3; rm -f /sys/fs/bpf/pkt_good
+811: xdp  name proto_good  tag 3afdb1ebe8ced310  gpl
+	loaded_at 2026-12-08T11:50:42+0000  uid 0
+	xlated 104B  jited 76B  memlock 4096B
+$ bpftool prog load libbpf/verifier/idx_bad.bpf.o /sys/fs/bpf/bad 2>&1 | grep -v '^libbpf: failed\|^Error: failed\|^libbpf: prog .*: failed to load'
+libbpf: prog 'idx_bad': BPF program load failed: Permission denied
+libbpf: prog 'idx_bad': -- BEGIN PROG LOAD LOG --
+0: R1=ctx() R10=fp0
+; int idx_bad(struct xdp_md *ctx) @ idx_bad.bpf.c:19
+0: (b7) r2 = 0                        ; R2=0
+; u32 zero = 0, i = ctx->rx_queue_index;	/* unknown 32-bit value */ @ idx_bad.bpf.c:21
+1: (63) *(u32 *)(r10 -4) = r2         ; R2=0 R10=fp0 fp-8=0000????
+2: (61) r6 = *(u32 *)(r1 +16)         ; R1=ctx() R6=scalar(smin=0,smax=umax=0xffffffff,var_off=(0x0; 0xffffffff))
+3: (bf) r2 = r10                      ; R2=fp0 R10=fp0
+4: (07) r2 += -4                      ; R2=fp-4
+; struct slots *s = bpf_map_lookup_elem(&tbl, &zero); @ idx_bad.bpf.c:22
+5: (18) r1 = 0xffff8ab407f43000       ; R1=map_ptr(map=tbl,ks=4,vs=128)
+7: (85) call bpf_map_lookup_elem#1    ; R0=map_value(map=tbl,ks=4,vs=128)
+; if (!s) @ idx_bad.bpf.c:24
+8: (15) if r0 == 0x0 goto pc+5        ; R0=map_value(map=tbl,ks=4,vs=128)
+; s->v[i]++;				/* BUG: i may be >= 16 */ @ idx_bad.bpf.c:26
+9: (67) r6 <<= 3                      ; R6=scalar(smin=0,smax=umax=0x7fffffff8,smax32=0x7ffffff8,var_off=(0x0; 0x7fffffff8))
+10: (0f) r0 += r6                     ; R0=map_value(map=tbl,ks=4,vs=128,smin=0,smax=umax=0x7fffffff8,smax32=0x7ffffff8,var_off=(0x0; 0x7fffffff8)) R6=scalar(smin=0,smax=umax=0x7fffffff8,smax32=0x7ffffff8,var_off=(0x0; 0x7fffffff8))
+11: (79) r1 = *(u64 *)(r0 +0)
+R0 unbounded memory access, make sure to bounds check any such access
+
+Verification failed: Memory Safety: Access outside bounds
+
+Reason:
+  The verifier cannot prove offset + access_size <= object_size. Here, the maximal bound for a
+  memory access is 34359738360 and exceeds maximum allowed offset of 536870912. R0 is map_value;
+  offset is variable: known bits 0x0, unknown mask 0x7fffffff8; signed range [0, 34359738360],
+  unsigned range [0, 34359738360]; access_size is 8; object_size is 128.
+
+At:
+  idx_bad @ idx_bad.bpf.c:26:9
+  Source context:
+      24 |         if (!s)
+      25 | ...
+  >>> 26 |         s->v[i]++;                              /* BUG: i may be >= 16 */
+         |         ^-- error: access may be outside object bounds
+      27 | ...
+      28 | }
+  Instruction context:
+       9 | (67) r6 <<= 3
+      10 | (0f) r0 += r6
+  >>> 11 | (79) r1 = *(u64 *)(r0 +0)
+      12 | (07) r1 += 1
+      13 | (7b) *(u64 *)(r0 +0) = r1
+
+Causal path:
+  idx_bad @ idx_bad.bpf.c:22:20
+  Source context:
+      20 | ...
+      21 |         u32 zero = 0, i = ctx->rx_queue_index;  /* unknown 32-bit value */
+  >>> 22 |         struct slots *s = bpf_map_lookup_elem(&tbl, &zero);
+         |         ^-- update: R0 changed from uninitialized value to map value from tbl at offset 0
+      23 | ...
+      24 |         if (!s)
+  Instruction context:
+       5 | (18) r1 = 0xffff8ab407f43000
+  >>>  7 | (85) call bpf_map_lookup_elem#1
+       8 | (15) if r0 == 0x0 goto pc+5
+       9 | (67) r6 <<= 3
+
+  idx_bad @ idx_bad.bpf.c:24:6
+  Source context:
+      22 |         struct slots *s = bpf_map_lookup_elem(&tbl, &zero);
+      23 | ...
+  >>> 24 |         if (!s)
+         |         ^-- branch: took the false branch of this conditional, goto not followed
+      25 | ...
+      26 |         s->v[i]++;                              /* BUG: i may be >= 16 */
+  Instruction context:
+       7 | (85) call bpf_map_lookup_elem#1
+  >>>  8 | (15) if r0 == 0x0 goto pc+5
+       9 | (67) r6 <<= 3
+      10 | (0f) r0 += r6
+
+  idx_bad @ idx_bad.bpf.c:26:2
+  Source context:
+      24 |         if (!s)
+      25 | ...
+  >>> 26 |         s->v[i]++;                              /* BUG: i may be >= 16 */
+         |         ^-- update: R0 changed from map value from tbl at offset 0 to map value from tbl
+         |             with variable offset: known bits 0x0, unknown mask 0x7fffffff8, signed range
+         |             [0, 34359738360], unsigned range [0, 34359738360]
+      27 | ...
+      28 | }
+  Instruction context:
+       8 | (15) if r0 == 0x0 goto pc+5
+       9 | (67) r6 <<= 3
+  >>> 10 | (0f) r0 += r6
+      11 | (79) r1 = *(u64 *)(r0 +0)
+      12 | (07) r1 += 1
+
+Suggestion:
+  Add or adjust a bounds check that proves offset + access_size stays within the object.
+
+processed 11 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_states 0 mark_read 0
+-- END PROG LOAD LOG --
+$ bpftool prog load libbpf/verifier/idx_good.bpf.o /sys/fs/bpf/idx_good && bpftool prog show pinned /sys/fs/bpf/idx_good | head -3; rm -f /sys/fs/bpf/idx_good
+824: xdp  name idx_good  tag 010022afb90f009a  gpl
+	loaded_at 2026-12-08T11:50:42+0000  uid 0
+	xlated 192B  jited 120B  memlock 4096B  map_ids 78
+$ head -24 /tmp/loop.log
+libbpf: prog 'loop_bad': BPF program load failed: Argument list too long
+libbpf: prog 'loop_bad': -- BEGIN PROG LOAD LOG --
+0: R1=ctx() R10=fp0
+; u64 n = ctx->args[2];			/* read() count: unknown */ @ loop_bad.bpf.c:17
+0: (79) r1 = *(u64 *)(r1 +32)         ; R1=scalar()
+; for (u64 i = 0; i < n; i++)		/* BUG for the verifier: no constant bound */ @ loop_bad.bpf.c:19
+1: (15) if r1 == 0x0 goto pc+12       ; R1=scalar(umin=1)
+2: (b7) r3 = 0                        ; R3=0
+3: (18) r2 = 0xffffcecac0c86000       ; R2=map_value(map=loop_bad.bss,ks=4,vs=8)
+5: (79) r2 = *(u64 *)(r2 +0)          ; R2=scalar()
+6: (b7) r4 = 0                        ; R4=0
+; sum ^= i * 7; @ loop_bad.bpf.c:20
+7: (af) r2 ^= r3                      ; R2=scalar() R3=0
+; for (u64 i = 0; i < n; i++)		/* BUG for the verifier: no constant bound */ @ loop_bad.bpf.c:19
+8: (07) r3 += 7                       ; R3=7
+9: (07) r4 += 1                       ; R4=1
+10: (2d) if r1 > r4 goto pc-4 7: R1=scalar(umin=2) R2=scalar() R3=7 R4=1 R10=fp0
+; sum ^= i * 7; @ loop_bad.bpf.c:20
+7: (af) r2 ^= r3                      ; R2=scalar() R3=7
+; for (u64 i = 0; i < n; i++)		/* BUG for the verifier: no constant bound */ @ loop_bad.bpf.c:19
+8: (07) r3 += 7                       ; R3=14
+9: (07) r4 += 1                       ; R4=2
+10: (2d) if r1 > r4 goto pc-4 7: R1=scalar(umin=3) R2=scalar() R3=14 R4=2 R10=fp0
+7: (af) r2 ^= r3                      ; R2=scalar() R3=14
+$ grep -v '^libbpf: failed\|^Error: failed' /tmp/loop.log | tail -n 8
+8: (07) r3 += 7                       ; R3=0xf4238
+9: (07) r4 += 1                       ; R4=0x22e08
+10: (2d) if r1 > r4 goto pc-4 7: R1=scalar(umin=0x22e09) R2=scalar() R3=0xf4238 R4=0x22e08 R10=fp0
+7: (af) r2 ^= r3
+BPF program is too large. Processed 1000001 insn
+processed 1000001 insns (limit 1000000) max_states_per_insn 4 total_states 9854 peak_states 9854 mark_read 0
+-- END PROG LOAD LOG --
+libbpf: prog 'loop_bad': failed to load: -7
+$ bpftool prog load libbpf/verifier/loop_good.bpf.o /sys/fs/bpf/loop_good && bpftool prog show pinned /sys/fs/bpf/loop_good | head -3; rm -f /sys/fs/bpf/loop_good
+837: tracepoint  name loop_good  tag 38080ed4486f4206  gpl
+	loaded_at 2026-12-08T11:51:11+0000  uid 0
+	xlated 416B  jited 262B  memlock 4096B  map_ids 84
+$ bpftool -d prog load libbpf/verifier/idx_good.bpf.o /sys/fs/bpf/v 2>&1 | sed -n '/^0: R1=ctx/,/^processed/p' | grep -v mark_precise; rm -f /sys/fs/bpf/v
+0: R1=ctx() R10=fp0
+; int idx_good(struct xdp_md *ctx) @ idx_good.bpf.c:18
+0: (b7) r2 = 0                        ; R2=0
+; u32 zero = 0, i = ctx->rx_queue_index;	/* unknown 32-bit value */ @ idx_good.bpf.c:20
+1: (63) *(u32 *)(r10 -4) = r2
+2: R2=0 R10=fp0 fp-8=0000????
+2: (61) r6 = *(u32 *)(r1 +16)         ; R1=ctx() R6=scalar(smin=0,smax=umax=0xffffffff,var_off=(0x0; 0xffffffff))
+3: (bf) r2 = r10                      ; R2=fp0 R10=fp0
+4: (07) r2 += -4                      ; R2=fp-4
+; struct slots *s = bpf_map_lookup_elem(&tbl, &zero); @ idx_good.bpf.c:21
+5: (18) r1 = 0xffff8ab407f2f400       ; R1=map_ptr(map=tbl,ks=4,vs=128)
+7: (85) call bpf_map_lookup_elem#1    ; R0=map_value(map=tbl,ks=4,vs=128)
+; if (!s) @ idx_good.bpf.c:23
+8: (15) if r0 == 0x0 goto pc+6        ; R0=map_value(map=tbl,ks=4,vs=128)
+; s->v[i & 15]++;			/* bounded: masking (or "if (i >= 16)") */ @ idx_good.bpf.c:25
+9: (57) r6 &= 15                      ; R6=scalar(smin=smin32=0,smax=umax=smax32=umax32=15,var_off=(0x0; 0xf))
+10: (67) r6 <<= 3                     ; R6=scalar(smin=smin32=0,smax=umax=smax32=umax32=120,var_off=(0x0; 0x78))
+11: (0f) r0 += r6
+12: R0=map_value(map=tbl,ks=4,vs=128,smin=smin32=0,smax=umax=smax32=umax32=120,var_off=(0x0; 0x78)) R6=scalar(smin=smin32=0,smax=umax=smax32=umax32=120,var_off=(0x0; 0x78))
+12: (79) r1 = *(u64 *)(r0 +0)         ; R0=map_value(map=tbl,ks=4,vs=128,smin=smin32=0,smax=umax=smax32=umax32=120,var_off=(0x0; 0x78)) R1=scalar()
+13: (07) r1 += 1                      ; R1=scalar()
+14: (7b) *(u64 *)(r0 +0) = r1         ;
+; } @ idx_good.bpf.c:27
+15: (b7) r0 = 2                       ; R0=2
+16: (95) exit
+verification time 777 usec
+stack depth max 16
+subprog 0 (idx_good) main insns_self 16 insns_total 16 stack 8
+processed 16 insns (limit 1000000) max_states_per_insn 0 total_states 1 peak_states 1 mark_read 0
+
+######## VM: inner-bpftrace.sh ########
+
+==== XI.3 bpftrace --info / -l ====
+$ bpftrace --version
+bpftrace v0.23.2
+$ bpftrace --info 2>&1 | grep -E 'Kernel|btf|kfunc|fentry|uprobe_multi|kprobe_multi|ringbuf|JIT|get_func_ip|Supported|lsm|iter' | head -30
+Kernel helpers
+  get_tai_ns: yes                  get_func_ip: yes                   
+Kernel features
+  Instruction limit: 1000000       btf: yes                           
+  module btf: yes                  Kernel DWARF: no                   
+  perf_event_array: yes            ringbuf: yes                       
+  perf_event: yes                  fentry: yes                        
+  kprobe_multi: no                 uprobe_multi: yes                  
+  iter: yes                        
+$ bpftrace -l 'tracepoint:*' | wc -l
+1682
+$ bpftrace -l 'kprobe:*' | wc -l
+45871
+$ bpftrace -l 'fentry:*' | wc -l
+44424
+$ bpftrace -l 'rawtracepoint:*' | wc -l
+958
+$ bpftrace -l 'software:*'
+software:alignment-faults:
+software:bpf-output:
+software:context-switches:
+software:cpu-clock:
+software:cpu-migrations:
+software:cpu:
+software:cs:
+software:dummy:
+software:emulation-faults:
+software:faults:
+software:major-faults:
+software:minor-faults:
+software:page-faults:
+software:task-clock:
+$ bpftrace -l 'hardware:*' | head -4
+hardware:backend-stalls:
+hardware:branch-instructions:
+hardware:branch-misses:
+hardware:branches:
+$ bpftrace -l 'tracepoint:sched:sched_s*'
+tracepoint:sched:sched_stat_blocked
+tracepoint:sched:sched_stat_iowait
+tracepoint:sched:sched_stat_runtime
+tracepoint:sched:sched_stat_sleep
+tracepoint:sched:sched_stat_wait
+tracepoint:sched:sched_switch
+$ bpftrace -lv 'tracepoint:sched:sched_switch'
+tracepoint:sched:sched_switch
+    char prev_comm[16]
+    pid_t prev_pid
+    int prev_prio
+    long prev_state
+    char next_comm[16]
+    pid_t next_pid
+    int next_prio
+$ bpftrace -lv 'fentry:vfs_read'
+fentry:vmlinux:vfs_read
+    struct file * file
+    char * buf
+    size_t count
+    loff_t * pos
+    ssize_t retval
+$ bpftrace -l 'uprobe:/lib/x86_64-linux-gnu/libc.so.6:mall*'
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:mallinfo
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:mallinfo2
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc_consolidate
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc_info
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc_printerr
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc_stats
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc_trim
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc_usable_size
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:mallopt
+$ bpftrace -l 'usdt:/lib/x86_64-linux-gnu/libc.so.6:*' | wc -l
+0
+$ bpftrace -l 'usdt:/usr/bin/python3*:*' 2>/dev/null | head -5; readelf -n /usr/bin/python3 | grep -c stapsdt
+usdt:/usr/bin/python3.13:python:audit
+usdt:/usr/bin/python3.13:python:gc__done
+usdt:/usr/bin/python3.13:python:gc__start
+usdt:/usr/bin/python3.13:python:import__find__load__done
+usdt:/usr/bin/python3.13:python:import__find__load__start
+6
+
+==== XI.3 bpftrace -d / -v: what bpftrace generates ====
+$ bpftrace -d ast -e 'kprobe:vfs_read /comm == "dd"/ { @[pid] = count(); }' --dry-run 2>&1 | head -30
+
+AST after: parser
+-------------------
+Program
+ kprobe:vfs_read
+  pred
+   ==
+    builtin: comm
+    string: dd
+  =
+   map: @
+    builtin: pid
+   call: count
+
+
+AST after: ConfigAnalyser
+-------------------
+Program
+ kprobe:vfs_read
+  pred
+   ==
+    builtin: comm
+    string: dd :: [string[3]]
+  =
+   map: @
+    builtin: pid
+   call: count
+
+
+AST after: Semantic
+$ bpftrace -v -e 'kprobe:vfs_read /comm == "dd"/ { @[pid] = count(); } interval:ms:100 { exit(); }' 2>&1 | grep -v '^$' | head -30
+Attaching 2 probes...
+Attaching interval:ms:100
+Attaching kprobe:vfs_read
+bpf_attach_kprobe(12, kprobe, p_vfs_read_0_1, vfs_read, 0, 0)
+$ bpftrace --emit-elf /tmp/bt.o -e 'kprobe:vfs_read /comm == "dd"/ { @[pid] = count(); }' 2>&1 | tail -2; llvm-objdump -d --no-show-raw-insn /tmp/bt.o | head -40
+
+/tmp/bt.o:	file format elf64-bpf
+
+Disassembly of section s_kprobe_vfs_read_1:
+
+0000000000000000 <kprobe_vfs_read_1>:
+       0:	r6 = 0x0
+       1:	*(u64 *)(r10 - 0x28) = r6
+       2:	*(u64 *)(r10 - 0x30) = r6
+       3:	r1 = r10
+       4:	r1 += -0x30
+       5:	r2 = 0x10
+       6:	call 0x10
+       7:	r1 = r0
+       8:	r1 <<= 0x20
+       9:	r1 s>>= 0x20
+      10:	if r1 s> -0x1 goto +0x17 <kprobe_vfs_read_1+0x110>
+      11:	*(u32 *)(r10 - 0x8) = r0
+      12:	r1 = 0x7536
+      13:	*(u64 *)(r10 - 0x18) = r1
+      14:	*(u64 *)(r10 - 0x10) = r6
+      15:	r2 = r10
+      16:	r2 += -0x18
+      17:	r1 = 0x0 ll
+      19:	r3 = 0x14
+      20:	r4 = 0x0
+      21:	call 0x82
+      22:	if r6 s> r0 goto +0x1 <kprobe_vfs_read_1+0xc0>
+      23:	goto +0xa <kprobe_vfs_read_1+0x110>
+      24:	r1 = 0x0
+      25:	*(u32 *)(r10 - 0x20) = r1
+      26:	r2 = r10
+      27:	r2 += -0x20
+      28:	r1 = 0x0 ll
+      30:	call 0x1
+      31:	if r0 == 0x0 goto +0x2 <kprobe_vfs_read_1+0x110>
+      32:	r1 = 0x1
+      33:	lock *(u64 *)(r0 + 0x0) += r1
+      34:	r1 = 0x0 ll
+      36:	r2 = *(u8 *)(r1 + 0x0)
+$ bpftrace -d verifier -e 'kprobe:vfs_read { @[pid] = count(); } interval:ms:100 { exit(); }' 2>&1 | grep -E 'processed|verification time|stack depth' | head
+verification time 1059 usec
+stack depth max 16
+processed 23 insns (limit 1000000) max_states_per_insn 0 total_states 1 peak_states 1 mark_read 0
+verification time 2321 usec
+stack depth max 48
+processed 54 insns (limit 1000000) max_states_per_insn 0 total_states 4 peak_states 4 mark_read 0
+
+==== XI.3 bpftrace scripts ====
+$ cat /work/wl.sh
+ls -R /usr/share/doc >/dev/null
+$ bpftrace bpftrace/syscount.bt  -c 'sh /work/wl.sh'
+Attaching 2 probes...
+Top processes:
+@by_comm[sh]: 72
+@by_comm[bpftrace]: 146
+@by_comm[ls]: 4080
+Top syscall numbers:
+@by_id[1]: 23
+@by_id[9]: 31
+@by_id[232]: 46
+@by_id[321]: 46
+@by_id[61]: 49
+@by_id[332]: 663
+@by_id[5]: 671
+@by_id[257]: 672
+@by_id[3]: 679
+@by_id[217]: 1324
+@total: 4298
+[exit 0]
+$ cat /work/wl.sh
+cat /etc/hostname /etc/machine-id >/dev/null; ls /nonexistent 2>/dev/null; true
+$ bpftrace bpftrace/opensnoop.bt  -c 'sh /work/wl.sh'
+Attaching 4 probes...
+PID     COMM               FD ERR PATH
+152     sh                  6   0 /etc/ld.so.cache
+152     sh                  6   0 /lib/x86_64-linux-gnu/libc.so.6
+152     sh                  6   0 /work/wl.sh
+152     sh                  6   0 /dev/null
+162     cat                 6   0 /etc/ld.so.cache
+162     cat                 6   0 /lib/x86_64-linux-gnu/libc.so.6
+162     cat                 6   0 /etc/hostname
+162     cat                 6   0 /etc/machine-id
+152     sh                  6   0 /dev/null
+163     ls                  6   0 /etc/ld.so.cache
+163     ls                  6   0 /lib/x86_64-linux-gnu/libselinux.so.1
+163     ls                  6   0 /lib/x86_64-linux-gnu/libcap.so.2
+163     ls                  6   0 /lib/x86_64-linux-gnu/libc.so.6
+163     ls                  6   0 /lib/x86_64-linux-gnu/libpcre2-8.so.0
+163     ls                  6   0 /proc/filesystems
+[exit 0]
+$ cat /work/wl.sh
+sh -c "uname -r; id -un" >/dev/null; env LANG=C date +%Y >/dev/null
+$ bpftrace bpftrace/execsnoop.bt  -c 'sh /work/wl.sh'
+Attaching 2 probes...
+TIME       PID     PPID    ARGV
+11:51:53   168     167     /bin/sh /work/wl.sh
+11:51:53   177     168     sh -c uname -r; id -un
+11:51:53   178     177     uname -r
+11:51:53   179     177     id -un
+11:51:53   180     168     env LANG=C date +%Y
+11:51:53   180     168     date +%Y
+11:51:53   180     168     date +%Y
+[exit 0]
+$ cat /work/wl.sh
+stress-ng --cpu 4 --timeout 2 -q
+$ bpftrace bpftrace/runqlat.bt  -c 'sh /work/wl.sh'
+Attaching 5 probes...
+Tracing CPU scheduler run queue latency... Ctrl-C to end.
+/work/examples/92-ebpf/bpftrace/runqlat.bt:22:3-32: WARNING: Can't delete map element because it does not exist.
+Additional Info - helper: map_delete_elem, retcode: -2
+        delete(@qtime, args.next_pid);    // only existing keys: no warning
+        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+@usecs:
+[0]                    1 |                                                    |
+[1]                    0 |                                                    |
+[2, 4)                11 |                                                    |
+[4, 8)               660 |@@@@@@@@@@@@@@@@@@                                  |
+[8, 16)             1051 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[16, 32)            1881 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[32, 64)             629 |@@@@@@@@@@@@@@@@@                                   |
+[64, 128)            481 |@@@@@@@@@@@@@                                       |
+[128, 256)           346 |@@@@@@@@@                                           |
+[256, 512)           247 |@@@@@@                                              |
+[512, 1K)            370 |@@@@@@@@@@                                          |
+[1K, 2K)            1622 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@        |
+[2K, 4K)             297 |@@@@@@@@                                            |
+[4K, 8K)              82 |@@                                                  |
+[8K, 16K)              6 |                                                    |
+[16K, 32K)             4 |                                                    |
+[32K, 64K)             0 |                                                    |
+[64K, 128K)            0 |                                                    |
+[128K, 256K)           0 |                                                    |
+[256K, 512K)           0 |                                                    |
+[512K, 1M)             0 |                                                    |
+[1M, 2M)               1 |                                                    |
+[exit 0]
+$ cat /work/wl.sh
+dd if=/dev/nullb0 of=/dev/null bs=4k count=5000 iflag=direct 2>/dev/null; dd if=/dev/zero of=/dev/nullb0 bs=1M count=50 oflag=direct 2>/dev/null
+$ bpftrace bpftrace/biolatency.bt  -c 'sh /work/wl.sh'
+Attaching 4 probes...
+Tracing block device I/O... Ctrl-C to end.
+@usecs[251, 0]:
+[0]                 5028 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[1]                  308 |@@@                                                 |
+[2, 4)                67 |                                                    |
+[4, 8)                19 |                                                    |
+[8, 16)                7 |                                                    |
+[16, 32)               2 |                                                    |
+[32, 64)               5 |                                                    |
+[64, 128)              0 |                                                    |
+[128, 256)            12 |                                                    |
+[256, 512)             2 |                                                    |
+[exit 0]
+$ cat /work/wl.sh
+nc -z -w1 127.0.0.1 5201; nc -z -w1 127.0.0.1 22; nc -z -w1 10.255.255.1 80; true
+$ bpftrace bpftrace/tcpconnect.bt  -c 'sh /work/wl.sh'
+Attaching 2 probes...
+TIME     PID     COMM             SADDR:SPORT                DADDR:DPORT
+11:52:04 227     nc               127.0.0.1                  127.0.0.1:5201
+Connection to 127.0.0.1 5201 port [tcp/*] succeeded!
+11:52:04 228     nc               127.0.0.1                  127.0.0.1:22
+[exit 0]
+$ cat /work/wl.sh
+iperf3 -c 127.0.0.1 -n 4M >/dev/null; sleep 0.5
+$ bpftrace bpftrace/tcplife.bt  -c 'sh /work/wl.sh'
+Attaching 3 probes...
+PID     COMM         LADDR           LPORT RADDR           RPORT    TX_KB    RX_KB       MS
+243     iperf3       127.0.0.1       59236 127.0.0.1        5201     4096        0     1024
+243     iperf3       127.0.0.1        5201 127.0.0.1       59236        0     4096     1024
+243     iperf3       127.0.0.1       59226 127.0.0.1        5201        0        0     1041
+243     iperf3       127.0.0.1        5201 127.0.0.1       59226        0        0     1047
+93      iperf3       0.0.0.0          5201 0.0.0.0             0        0        0        0
+[exit 0]
+$ cat /work/wl.sh
+dd if=/dev/zero of=/dev/null bs=64k count=5000 2>/dev/null; cat /etc/services > /dev/null
+$ bpftrace bpftrace/vfsread.bt  -c 'sh /work/wl.sh'
+Attaching 3 probes...
+@bytes[sh]: 2612
+@bytes[cat]: 15502
+@bytes[dd]: 327682512
+@lat_us[cat]:
+[256, 512)             4 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[512, 1K)              0 |                                                    |
+[1K, 2K)               0 |                                                    |
+[2K, 4K)               1 |@@@@@@@@@@@@@                                       |
+@lat_us[sh]:
+[128, 256)             1 |@@@@@@@@@@@@@@@@@                                   |
+[256, 512)             3 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[512, 1K)              1 |@@@@@@@@@@@@@@@@@                                   |
+@lat_us[dd]:
+[4, 8)              4862 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[8, 16)               49 |                                                    |
+[16, 32)              12 |                                                    |
+[32, 64)              39 |                                                    |
+[64, 128)              3 |                                                    |
+[128, 256)            34 |                                                    |
+[256, 512)             4 |                                                    |
+@req[cat]:
+[512, 1K)              3 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[1K, 2K)               0 |                                                    |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)               0 |                                                    |
+[8K, 16K)              0 |                                                    |
+[16K, 32K)             0 |                                                    |
+[32K, 64K)             0 |                                                    |
+[64K, 128K)            0 |                                                    |
+[128K, 256K)           0 |                                                    |
+[256K, 512K)           0 |                                                    |
+[512K, 1M)             2 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                  |
+@req[sh]:
+[512, 1K)              3 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[1K, 2K)               0 |                                                    |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)               0 |                                                    |
+[8K, 16K)              2 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                  |
+@req[dd]:
+[512, 1K)              3 |                                                    |
+[1K, 2K)               0 |                                                    |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)               0 |                                                    |
+[8K, 16K)              0 |                                                    |
+$ cat /work/wl.sh
+dd if=/dev/zero of=/work/bt/f bs=1M count=20 conv=fsync 2>/dev/null; sleep 0.3
+$ bpftrace bpftrace/offcputime.bt 0 -c 'sh /work/wl.sh'
+Attaching 2 probes...
+@us[sh, 
+        __schedule+2691
+        schedule+74
+        do_wait+118
+        kernel_wait4+182
+        __do_sys_wait4+155
+        do_syscall_64+256
+]: 2612340
+@us[kworker/u9:0, 
+        __schedule+2691
+        schedule+74
+        worker_thread+195
+        kthread+259
+        ret_from_fork+703
+        ret_from_fork_asm+26
+]: 2687936
+@us[bpftrace, 
+        __schedule+2691
+        schedule+74
+        schedule_hrtimeout_range_clock+216
+        do_epoll_wait+1480
+        __x64_sys_epoll_wait+112
+        do_syscall_64+256
+]: 2706831
+[exit 0]
+$ cat /work/wl.sh
+ls -lR /usr/lib/python3 >/dev/null 2>&1
+$ bpftrace bpftrace/kmalloc.bt  -c 'sh /work/wl.sh'
+Attaching 2 probes...
+@by_stack[
+        __kmalloc_noprof+864
+        p9_fcall_init+83
+        p9_tag_alloc+168
+        p9_client_prepare_req+152
+]: 83168960
+@by_stack[
+        __kvmalloc_node_noprof+1960
+        v9fs_alloc_rdir_buf.isra.0+55
+        v9fs_dir_readdir_dotl+119
+        iterate_dir+128
+]: 153616384
+@by_stack[
+        __kmalloc_large_node_noprof+205
+        __kvmalloc_node_noprof+1480
+        v9fs_alloc_rdir_buf.isra.0+55
+        v9fs_dir_readdir_dotl+119
+]: 153616384
+@req_bytes:
+[2, 4)               589 |@                                                   |
+[4, 8)               268 |                                                    |
+[8, 16)             1601 |@@@                                                 |
+[16, 32)           13048 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[32, 64)            4362 |@@@@@@@@@                                           |
+[64, 128)          25197 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[128, 256)          8340 |@@@@@@@@@@@@@@@@@                                   |
+[256, 512)            10 |                                                    |
+[512, 1K)            894 |@                                                   |
+[1K, 2K)               0 |                                                    |
+[2K, 4K)             880 |@                                                   |
+[4K, 8K)           24952 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@ |
+[8K, 16K)           5206 |@@@@@@@@@@                                          |
+[16K, 32K)             0 |                                                    |
+[32K, 64K)             0 |                                                    |
+[64K, 128K)            0 |                                                    |
+[128K, 256K)           0 |                                                    |
+[256K, 512K)         586 |@                                                   |
+@waste: 7726822
+[exit 0]
+$ cat /work/wl.sh
+stress-ng --vm 1 --vm-bytes 64M --timeout 1 -q
+$ bpftrace bpftrace/pagefaults.bt stress-ng-vm -c 'sh /work/wl.sh'
+Attaching 3 probes...
+@faults[bpftrace]: 2
+@faults[sh]: 64
+@faults[stress-ng]: 748
+@faults[stress-ng-vm]: 31556
+@addr_mb:
+[1024, ...)        31552 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[exit 0]
+$ cat /work/wl.sh
+nc -z -w1 127.0.0.1 9; echo x | nc -u -w1 127.0.0.1 9; ping -c 2 -W 1 -t 1 -M do -s 2000 127.0.0.1 >/dev/null 2>&1; true
+$ bpftrace bpftrace/dropwatch.bt  -c 'sh /work/wl.sh'
+Attaching 1 probe...
+@reason[SKB_DROP_REASON_NO_SOCKET]: 4
+@where[SKB_DROP_REASON_NO_SOCKET, udp_rcv]: 1
+@where[SKB_DROP_REASON_NO_SOCKET, tcp_v4_rcv]: 1
+@where[SKB_DROP_REASON_NO_SOCKET, ping_rcv]: 2
+[exit 0]
+$ cat /work/wl.sh
+sleep 30 & P=$!; kill -USR1 $P; sleep 0.1; kill -TERM $P; kill -0 1; timeout -s HUP 0.2 sleep 5; true
+$ bpftrace bpftrace/signals.bt  -c 'sh /work/wl.sh'
+Attaching 2 probes...
+PID     SENDER       -> TPID    TARGET       SIG  RESULT
+322     sh           -> 331     sh           10   0
+/work/wl.sh: 2: kill: No such process
+0       swapper/0    -> 333     timeout      14   0
+333     timeout      -> 334     sleep        1    0
+333     timeout      -> 334     sleep        1    1
+333     timeout      -> 333     timeout      1    1
+333     timeout      -> 334     sleep        18   1
+333     timeout      -> 334     sleep        18   1
+333     timeout      -> 333     timeout      18   1
+[exit 0]
+$ cat /work/wl.sh
+sleep 300 & sleep 0.2; echo 1000 > /proc/$!/oom_score_adj; echo f > /proc/sysrq-trigger; sleep 0.5
+$ bpftrace bpftrace/oomkill.bt  -c 'sh /work/wl.sh'
+Attaching 1 probe...
+11:52:41 OOM by pid 12 (kworker/0:1): kill pid 340 (sleep), totalpages 240195, order -1, msg=Out of memory
+[exit 0]
+$ dmesg | grep -iE 'Killed process' | tail -1
+[   87.104833] Out of memory: Killed process 340 (sleep) total-vm:2588kB, anon-rss:100kB, file-rss:1036kB, shmem-rss:0kB, UID:0 pgtables:44kB oom_score_adj:1000
+$ cat /work/wl.sh
+stress-ng --cpu 2 --timeout 2.5 -q
+$ bpftrace bpftrace/ctxswitch.bt  -c 'sh /work/wl.sh'
+Attaching 3 probes...
+11:52:45 @cpu[0]: 333
+@cpu[1]: 792
+11:52:46 @cpu[0]: 23
+@cpu[1]: 26
+@task[stress-ng-cpu]: 80
+@task[swapper/0]: 156
+@task[rcu_preempt]: 158
+@task[stress-ng]: 341
+@task[swapper/1]: 376
+[exit 0]
+$ bpftrace /work/examples/92-ebpf/bpftrace/ucalc.bt /work/examples/92-ebpf/libbpf/ufunc/ucalc -c '/work/examples/92-ebpf/libbpf/ufunc/ucalc 4' | grep -v '^$'
+Attaching 3 probes...
+compute(0, 1) = 1  (355830 ns)
+compute(1, 2) = 3  (54698 ns)
+compute(2, 3) = 7  (54756 ns)
+compute(3, 4) = 13  (58743 ns)
+ucalc: 4 calls, sum=24
+@lat: count 4, average 136502, total 546009
+$ cat /work/wl.sh
+sleep 0.25; sh -c "sleep 0.1"
+$ bpftrace bpftrace/btfstruct.bt  -c 'sh /work/wl.sh'
+Attaching 1 probe...
+sleep pid=370 parent=sh(369) cgroup=1 vm=2588 KiB policy=0 req=250 ms mode=1
+sleep pid=372 parent=sh(371) cgroup=1 vm=2588 KiB policy=0 req=100 ms mode=1
+[exit 0]
+
+==== XI.3 one-liners ====
+$ MAXL=22 sh /work/examples/92-ebpf/bpftrace/oneliners.sh
+
+### 1. Hello world, date with strftime(), then exit
+$ bpftrace -e 'BEGIN { printf("hello from pid %d at %s\n", pid, strftime("%Y-%m-%d %H:%M:%S", nsecs)); exit(); }'
+Attaching 1 probe...
+hello from pid 377 at 2026-12-08 11:52:49
+[exit 0]
+
+### 2. System calls by process name
+$ cat /work/wl.sh
+find /usr/share/doc -name nothing
+$ bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[sh]: 64
+@[bpftrace]: 149
+@[find]: 10017
+[exit 0]
+
+### 3. System calls by name for the traced command only (wildcard probe, probe builtin)
+$ cat /work/wl.sh
+exec ls -l /etc >/dev/null
+$ bpftrace -e 'tracepoint:syscalls:sys_enter_* /pid == cpid/ { @[probe] = count(); }' -c "sh /work/wl.sh"
+Attaching 362 probes...
+@[tracepoint:syscalls:sys_enter_getgid]: 1
+@[tracepoint:syscalls:sys_enter_dup2]: 1
+@[tracepoint:syscalls:sys_enter_getpid]: 1
+@[tracepoint:syscalls:sys_enter_exit_group]: 1
+@[tracepoint:syscalls:sys_enter_getegid]: 1
+@[tracepoint:syscalls:sys_enter_getuid]: 1
+@[tracepoint:syscalls:sys_enter_getppid]: 1
+@[tracepoint:syscalls:sys_enter_set_robust_list]: 2
+@[tracepoint:syscalls:sys_enter_geteuid]: 2
+@[tracepoint:syscalls:sys_enter_set_tid_address]: 2
+@[tracepoint:syscalls:sys_enter_getrandom]: 2
+... (41 lines in total)
+
+### 4. Size histogram of successful read() returns (power-of-2 buckets)
+$ cat /work/wl.sh
+exec cat /usr/share/common-licenses/GPL-3 /etc/services >/dev/null
+$ bpftrace -e 'tracepoint:syscalls:sys_exit_read /pid == cpid && args.ret > 0/ { @bytes = hist(args.ret); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@bytes:
+[8, 16)                1 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[16, 32)               0 |                                                    |
+[32, 64)               0 |                                                    |
+[64, 128)              1 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[128, 256)             0 |                                                    |
+[256, 512)             0 |                                                    |
+[512, 1K)              2 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[1K, 2K)               0 |                                                    |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)               0 |                                                    |
+[8K, 16K)              1 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[16K, 32K)             0 |                                                    |
+[32K, 64K)             1 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[exit 0]
+
+### 5. Files opened, with process name
+$ cat /work/wl.sh
+exec cat /etc/hostname /etc/os-release >/dev/null
+$ bpftrace -e 'tracepoint:syscalls:sys_enter_openat /pid == cpid/ { printf("%-6d %-8s %s\n", pid, comm, str(args.filename)); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+411    sh       /etc/ld.so.cache
+411    sh       /lib/x86_64-linux-gnu/libc.so.6
+411    sh       /work/wl.sh
+411    sh       /dev/null
+411    cat      /etc/ld.so.cache
+411    cat      /lib/x86_64-linux-gnu/libc.so.6
+411    cat      /etc/hostname
+411    cat      /etc/os-release
+[exit 0]
+
+### 6. New programs (execve) with their parent pid
+$ cat /work/wl.sh
+ls / >/dev/null; date >/dev/null; uname
+$ bpftrace -e 'tracepoint:syscalls:sys_enter_execve { printf("%-6d %-6d %s\n", pid, curtask->real_parent->tgid, str(args.filename)); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+425    424    /bin/sh
+434    425    /bin/ls
+435    425    /bin/date
+436    425    /bin/uname
+Linux
+[exit 0]
+
+### 7. Outgoing TCP connects (kprobe + kretprobe return value)
+$ cat /work/wl.sh
+for p in 5201 5202; do nc -z -w1 127.0.0.1 $p; done
+$ bpftrace -e 'kprobe:tcp_v4_connect { @sk[tid] = arg0; } kretprobe:tcp_v4_connect /@sk[tid]/ { printf("%s pid %d tcp_v4_connect() = %d\n", comm, pid, retval); delete(@sk, tid); }' -c "sh /work/wl.sh"
+Attaching 2 probes...
+nc pid 443 tcp_v4_connect() = 0
+Connection to 127.0.0.1 5201 port [tcp/*] succeeded!
+nc pid 444 tcp_v4_connect() = 0
+[exit 0]
+
+### 8. Scheduler run-queue latency (wakeup -> on CPU), usecs
+$ cat /work/wl.sh
+stress-ng --cpu 4 --timeout 2 -q
+$ bpftrace -e 'tracepoint:sched:sched_wakeup { @q[args.pid] = nsecs; } tracepoint:sched:sched_switch /@q[args.next_pid]/ { @usecs = hist((nsecs - @q[args.next_pid]) / 1000); delete(@q, args.next_pid); } END { clear(@q); }' -c "sh /work/wl.sh"
+Attaching 3 probes...
+@usecs:
+[2, 4)                 4 |                                                    |
+[4, 8)               168 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                 |
+[8, 16)              245 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[16, 32)              60 |@@@@@@@@@@@@                                        |
+[32, 64)              38 |@@@@@@@@                                            |
+[64, 128)             15 |@@@                                                 |
+[128, 256)             7 |@                                                   |
+[256, 512)             8 |@                                                   |
+[512, 1K)             15 |@@@                                                 |
+[1K, 2K)              10 |@@                                                  |
+[2K, 4K)               5 |@                                                   |
+[exit 0]
+
+### 9. Block I/O size by type (R/W, sync...) on null_blk
+$ cat /work/wl.sh
+dd if=/dev/zero of=/dev/nullb0 bs=64k count=200 oflag=direct 2>/dev/null; dd if=/dev/nullb0 of=/dev/null bs=4k count=500 iflag=direct 2>/dev/null
+$ bpftrace -e 'tracepoint:block:block_rq_issue { @[args.rwbs] = hist(args.bytes); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[WS]:
+[64K, 128K)          200 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+@[RS]:
+[4K, 8K)             500 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[exit 0]
+
+### 10. Block I/O latency (issue -> complete), usecs
+$ cat /work/wl.sh
+dd if=/dev/nullb0 of=/dev/null bs=4k count=2000 iflag=direct 2>/dev/null
+$ bpftrace -e 'tracepoint:block:block_rq_issue { @s[args.dev, args.sector] = nsecs; } tracepoint:block:block_rq_complete /@s[args.dev, args.sector]/ { @us = hist((nsecs - @s[args.dev, args.sector]) / 1000); delete(@s, (args.dev, args.sector)); } END { clear(@s); }' -c "sh /work/wl.sh"
+Attaching 3 probes...
+@us:
+[1]                 1932 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[2, 4)                41 |@                                                   |
+[4, 8)                19 |                                                    |
+[8, 16)                1 |                                                    |
+[16, 32)               0 |                                                    |
+[32, 64)               2 |                                                    |
+[64, 128)              0 |                                                    |
+[128, 256)             5 |                                                    |
+[exit 0]
+
+### 11. Page faults by process (software event)
+$ cat /work/wl.sh
+stress-ng --vm 1 --vm-bytes 32M --timeout 1 -q
+$ bpftrace -e 'software:page-faults:1 { @[comm] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[bpftrace]: 2
+@[sh]: 65
+@[stress-ng]: 749
+@[stress-ng-vm]: 41577
+[exit 0]
+
+### 12. kmalloc() bytes by kernel call stack (top 2)
+$ cat /work/wl.sh
+ls -R /usr/lib/python3 >/dev/null
+$ bpftrace -e 'tracepoint:kmem:kmalloc { @[kstack(3)] = sum(args.bytes_alloc); } END { print(@, 2); clear(@); }' -c "sh /work/wl.sh"
+Attaching 2 probes...
+@[
+        __kvmalloc_node_noprof+1960
+        v9fs_alloc_rdir_buf.isra.0+55
+        v9fs_dir_readdir_dotl+119
+]: 153616384
+@[
+        __kmalloc_large_node_noprof+205
+        __kvmalloc_node_noprof+1480
+        v9fs_alloc_rdir_buf.isra.0+55
+]: 153616384
+[exit 0]
+
+### 13. vfs_read() latency with kprobe/kretprobe, nsecs
+$ cat /work/wl.sh
+exec dd if=/dev/zero of=/dev/null bs=4k count=20000 2>/dev/null
+$ bpftrace -e 'kprobe:vfs_read /pid == cpid/ { @s[tid] = nsecs; } kretprobe:vfs_read /@s[tid]/ { @ns = hist(nsecs - @s[tid]); delete(@s, tid); } END { clear(@s); }' -c "sh /work/wl.sh"
+Attaching 3 probes...
+@ns:
+[512, 1K)            463 |@                                                   |
+[1K, 2K)           19465 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[2K, 4K)               6 |                                                    |
+[4K, 8K)               9 |                                                    |
+[8K, 16K)             18 |                                                    |
+[16K, 32K)            19 |                                                    |
+[32K, 64K)            10 |                                                    |
+[64K, 128K)            7 |                                                    |
+[128K, 256K)           5 |                                                    |
+[256K, 512K)           3 |                                                    |
+[512K, 1M)             0 |                                                    |
+[1M, 2M)               0 |                                                    |
+[2M, 4M)               2 |                                                    |
+[exit 0]
+
+### 14. Same with fentry/fexit and typed arguments: count -> bytes returned
+$ cat /work/wl.sh
+exec dd if=/dev/zero of=/dev/null bs=16k count=2000 2>/dev/null
+$ bpftrace -e 'fexit:vfs_read /pid == cpid/ { @[args.count, retval] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[8192, 74]: 1
+@[832, 832]: 2
+@[840, 840]: 4
+@[16384, 16384]: 2000
+[exit 0]
+
+### 15. Packet drop reasons (skb:kfree_skb, enum skb_drop_reason)
+$ cat /work/wl.sh
+nc -z -w1 127.0.0.1 9 ; echo x | nc -u -w1 127.0.0.1 9; ping -c2 -W1 -i0.2 127.0.0.1 >/dev/null
+$ bpftrace -e 'tracepoint:skb:kfree_skb { @[args.reason] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[SKB_DROP_REASON_NO_SOCKET]: 4
+[exit 0]
+
+### 16. Context switches per CPU, printed every second
+$ bpftrace -e 'tracepoint:sched:sched_switch { @[cpu] = count(); } interval:s:1 { time("%H:%M:%S\n"); print(@); clear(@); if (++@n == 2) { exit(); } } END { clear(@n); }'
+Attaching 3 probes...
+11:53:44
+@[1]: 24
+@[0]: 77
+11:53:45
+@[1]: 16
+@[0]: 37
+[exit 0]
+
+### 17. Signals sent (sender -> target)
+$ cat /work/wl.sh
+sleep 5 & kill -TERM $!; wait; true
+$ bpftrace -e 'tracepoint:signal:signal_generate /args.sig != 17/ { printf("%s(%d) -> %s(%d) sig %d result %d\n", comm, pid, args.comm, args.pid, args.sig, args.result); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+sh(561) -> sh(570) sig 15 result 0
+[exit 0]
+
+### 18. CPU profile: on-CPU kernel stacks at 99 Hz for the command (top 3)
+$ cat /work/wl.sh
+exec dd if=/dev/urandom of=/dev/null bs=1M count=200 2>/dev/null
+$ bpftrace -e 'profile:hz:99 /pid == cpid/ { @[kstack(4)] = count(); } END { print(@, 3); clear(@); }' -c "sh /work/wl.sh"
+Attaching 2 probes...
+@[
+        _copy_to_iter+182
+        get_random_bytes_user+172
+        vfs_read+601
+        ksys_read+113
+]: 10
+@[
+        lock_release+391
+        _copy_to_iter+95
+        get_random_bytes_user+172
+        vfs_read+601
+]: 17
+@[
+        lock_acquire+245
+        __might_fault+91
+        _copy_to_iter+95
+        get_random_bytes_user+172
+]: 43
+[exit 0]
+
+### 19. Syscall rate with interval and count()
+$ bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @n = count(); } interval:ms:500 { print(@n); clear(@n); if (++@i == 3) { exit(); } } END { clear(@i); }'
+Attaching 3 probes...
+@n: 16
+@n: 12
+@n: 12
+@n: 2
+[exit 0]
+
+### 20. Hardware event: instructions per command (sampled every 1M)
+$ cat /work/wl.sh
+stress-ng --cpu 1 --timeout 1 -q
+$ bpftrace -e 'hardware:instructions:1000000 { @[comm] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+perf_event_open failed: No such file or directory
+ERROR: Error attaching probe: hardware:instructions:1000000
+[exit 255]
+
+### 21. fentry with string argument (do_sys_openat2)
+$ cat /work/wl.sh
+exec cat /etc/hostname >/dev/null
+$ bpftrace -e 'fentry:do_sys_openat2 /pid == cpid/ { printf("%s: %s flags=0x%x\n", comm, str(uptr(args.filename)), args.how->flags); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+sh: /etc/ld.so.cache flags=0x88000
+sh: /lib/x86_64-linux-gnu/libc.so.6 flags=0x88000
+sh: /work/wl.sh flags=0x8000
+sh: /dev/null flags=0x8241
+cat: /etc/ld.so.cache flags=0x88000
+cat: /lib/x86_64-linux-gnu/libc.so.6 flags=0x88000
+cat: /etc/hostname flags=0x8000
+[exit 0]
+
+### 22. Raw tracepoint (no argument formatting: arg0..argN)
+$ bpftrace -e 'rawtracepoint:sched_switch { @[cpu] = count(); } interval:s:1 { exit(); }'
+Attaching 2 probes...
+@[0]: 16
+@[1]: 54
+[exit 0]
+
+### 23. uprobe on libc malloc(): size histogram for one command
+$ cat /work/wl.sh
+exec ls /usr/bin >/dev/null
+$ bpftrace -e 'uprobe:/lib/x86_64-linux-gnu/libc.so.6:malloc /pid == cpid/ { @size = hist(arg0); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@size:
+[2, 4)                38 |@@@                                                 |
+[4, 8)               381 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@               |
+[8, 16)              532 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[16, 32)             199 |@@@@@@@@@@@@@@@@@@@                                 |
+[32, 64)              13 |@                                                   |
+[64, 128)              1 |                                                    |
+[128, 256)             1 |                                                    |
+[256, 512)             1 |                                                    |
+[512, 1K)              0 |                                                    |
+[1K, 2K)               1 |                                                    |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)               1 |                                                    |
+[8K, 16K)              0 |                                                    |
+[16K, 32K)             2 |                                                    |
+[32K, 64K)             0 |                                                    |
+[64K, 128K)            0 |                                                    |
+[128K, 256K)           0 |                                                    |
+[256K, 512K)           1 |                                                    |
+[exit 0]
+
+### 24. uretprobe: return value of libc getenv() for a command
+$ cat /work/wl.sh
+exec env -i HOME=/root sh -c "echo \$HOME" >/dev/null
+$ bpftrace -e 'uprobe:/lib/x86_64-linux-gnu/libc.so.6:getenv /pid == cpid/ { @name[tid] = arg0; } uretprobe:/lib/x86_64-linux-gnu/libc.so.6:getenv /@name[tid]/ { printf("getenv(%s) = %s\n", str(@name[tid]), retval ? str(retval) : "NULL"); delete(@name, tid); }' -c "sh /work/wl.sh"
+Attaching 2 probes...
+getenv(LOCPATH) = NULL
+getenv(LC_ALL) = NULL
+getenv(LC_IDENTIFICATION) = NULL
+getenv(LANG) = NULL
+getenv(LC_ALL) = NULL
+getenv(LC_MEASUREMENT) = NULL
+getenv(LANG) = NULL
+getenv(LC_ALL) = NULL
+getenv(LC_TELEPHONE) = NULL
+... (40 lines in total)
+
+### 25. TCP send sizes (kprobe argument arg2 = size)
+$ cat /work/wl.sh
+iperf3 -c 127.0.0.1 -n 8M >/dev/null
+$ bpftrace -e 'kprobe:tcp_sendmsg /comm == "iperf3"/ { @bytes = hist(arg2); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@bytes:
+[1]                    8 |@@@@@@                                              |
+[2, 4)                 0 |                                                    |
+[4, 8)                 3 |@@                                                  |
+[8, 16)                0 |                                                    |
+[16, 32)               0 |                                                    |
+[32, 64)               2 |@                                                   |
+[64, 128)              0 |                                                    |
+[128, 256)             1 |                                                    |
+[256, 512)             2 |@                                                   |
+[512, 1K)              0 |                                                    |
+[1K, 2K)               0 |                                                    |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)               0 |                                                    |
+[8K, 16K)              0 |                                                    |
+[16K, 32K)             0 |                                                    |
+[32K, 64K)             0 |                                                    |
+[64K, 128K)            0 |                                                    |
+[128K, 256K)          64 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[exit 0]
+
+### 26. Kernel structures via BTF: destination of tcp_sendmsg (struct sock)
+$ cat /work/wl.sh
+iperf3 -c 127.0.0.1 -n 1M >/dev/null
+$ bpftrace -e 'fentry:tcp_sendmsg { $c = args.sk->__sk_common; @[ntop($c.skc_daddr), $c.skc_dport] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[127.0.0.1, 30866]: 8
+@[127.0.0.1, 20756]: 16
+[exit 0]
+
+### 27. Tuples and stats(): read() sizes per (comm, pid)
+$ cat /work/wl.sh
+exec cat /etc/services /etc/passwd > /dev/null
+$ bpftrace -e 'tracepoint:syscalls:sys_exit_read /args.ret > 0 && pid == cpid/ { @[comm, pid] = stats(args.ret); @mm[comm] = min(args.ret); @mx[comm] = max(args.ret); @av[comm] = avg(args.ret); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[bpftrace, 635]: count 1, average 8, total 8
+@[sh, 635]: count 2, average 444, total 889
+@[cat, 635]: count 3, average 4960, total 14881
+@av[bpftrace]: 8
+@av[sh]: 444
+@av[cat]: 4960
+@mm[bpftrace]: 8
+@mm[sh]: 57
+@mm[cat]: 832
+@mx[bpftrace]: 8
+@mx[sh]: 832
+@mx[cat]: 12990
+[exit 0]
+
+### 28. Soft IRQ time by vector, usecs (lhist)
+$ cat /work/wl.sh
+ping -c 20 -i 0.01 127.0.0.1 >/dev/null
+$ bpftrace -e 'tracepoint:irq:softirq_entry { @s[cpu] = nsecs; } tracepoint:irq:softirq_exit /@s[cpu]/ { @us[args.vec] = lhist((nsecs - @s[cpu]) / 1000, 0, 50, 10); delete(@s, cpu); } END { clear(@s); }' -c "sh /work/wl.sh"
+Attaching 3 probes...
+@us[3]:
+[40, 50)              11 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[50, ...)              9 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@          |
+@us[1]:
+[0, 10)               12 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[10, 20)               3 |@@@@@@@                                             |
+[20, 30)              16 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@             |
+[30, 40)              21 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[40, 50)               0 |                                                    |
+[50, ...)              4 |@@@@@@@@@                                           |
+@us[9]:
+[0, 10)               15 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                      |
+[10, 20)              26 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[20, 30)               5 |@@@@@@@@@@                                          |
+[30, 40)               3 |@@@@@@                                              |
+[40, 50)               4 |@@@@@@@@                                            |
+[50, ...)              8 |@@@@@@@@@@@@@@@@                                    |
+@us[7]:
+[0, 10)               67 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[10, 20)              22 |@@@@@@@@@@@@@@@@@                                   |
+[20, 30)               3 |@@                                                  |
+[30, 40)               1 |                                                    |
+[40, 50)               1 |                                                    |
+[exit 0]
+
+### 29. Who calls schedule_timeout()? (kernel stacks, top 2)
+$ cat /work/wl.sh
+sleep 0.5
+$ bpftrace -e 'kprobe:schedule_timeout { @[kstack(4), comm] = count(); } END { print(@, 2); clear(@); }' -c "sh /work/wl.sh"
+Attaching 2 probes...
+@[
+        schedule_timeout+5
+        kcompactd+1114
+        kthread+259
+        ret_from_fork+703
+, kcompactd0]: 2
+@[
+        schedule_timeout+5
+        rcu_gp_fqs_loop+294
+        rcu_gp_kthread+307
+        kthread+259
+, rcu_preempt]: 34
+[exit 0]
+
+### 30. Process lifetimes (fork -> exit), ms
+$ cat /work/wl.sh
+for i in 1 2 3; do sleep 0.1; done
+$ bpftrace -e 'tracepoint:sched:sched_process_fork { @b[args.child_pid] = nsecs; } tracepoint:sched:sched_process_exit /@b[args.pid]/ { printf("%-6d %-8s %d ms\n", args.pid, args.comm, (nsecs - @b[args.pid]) / 1000000); delete(@b, args.pid); } END { clear(@b); }' -c "sh /work/wl.sh"
+Attaching 3 probes...
+681    sleep    118 ms
+682    sleep    121 ms
+683    sleep    114 ms
+[exit 0]
+
+### 31. Kernel watchpoint: who writes the variable jiffies_64? (first hit)
+$ bpftrace -e 'watchpoint:0xffffffff8780bb80:8:w { printf("%s\n", kstack(3)); exit(); }'
+Attaching 1 probe...
+        tick_do_update_jiffies64+162
+        tick_nohz_handler+315
+        __hrtimer_run_queues+124
+[exit 0]
+
+### 32. cgroup and kernel structures: syscalls per cgroup id
+$ cat /work/wl.sh
+exec ls >/dev/null
+$ bpftrace -e 'tracepoint:raw_syscalls:sys_enter /pid == cpid/ { @[cgroup, cgroup_path(cgroup)] = count(); }' -c "sh /work/wl.sh"
+Attaching 1 probe...
+@[1, unified:/]: 150
+[exit 0]
+
+######## VM: inner-libbpf.sh ########
+
+==== XI.5.1 execsnoop (tp_btf + ring buffer) ====
+$ (sleep 1; sh -c 'ls / >/dev/null; id -u >/dev/null'; /bin/true) & ./execsnoop/execsnoop -d 3
+TIME(s)  PID     PPID    UID   COMM             FILENAME
+0.000    101     98      0     sh               /bin/sh
+0.033    102     101     0     ls               /bin/ls
+0.136    103     101     0     id               /bin/id
+0.187    98      92      0     true             /bin/true
+
+==== XI.5.2 vfslat (fentry/fexit histogram) ====
+$ (sleep 1; dd if=/dev/zero of=/dev/null bs=4k count=50000 2>/dev/null; dd if=/etc/services of=/dev/null bs=512 2>/dev/null) & ./vfslat/vfslat -c dd -d 3
+Tracing vfs_read() latency of dd for 3 s...
+                   nsecs : count    |distribution                            |
+         0 -> 1          : 0        |                                        |
+         2 -> 3          : 0        |                                        |
+         4 -> 7          : 0        |                                        |
+         8 -> 15         : 0        |                                        |
+        16 -> 31         : 0        |                                        |
+        32 -> 63         : 0        |                                        |
+        64 -> 127        : 0        |                                        |
+       128 -> 255        : 0        |                                        |
+       256 -> 511        : 0        |                                        |
+       512 -> 1023       : 27807    |****************************************|
+      1024 -> 2047       : 21751    |*******************************         |
+      2048 -> 4095       : 229      |                                        |
+      4096 -> 8191       : 39       |                                        |
+      8192 -> 16383      : 2        |                                        |
+     16384 -> 32767      : 2        |                                        |
+     32768 -> 65535      : 94       |                                        |
+     65536 -> 131071     : 67       |                                        |
+    131072 -> 262143     : 9        |                                        |
+    262144 -> 524287     : 11       |                                        |
+    524288 -> 1048575    : 16       |                                        |
+   1048576 -> 2097151    : 6        |                                        |
+bytes read (fexit return values > 0): 204818014
+
+==== XI.5.3 tcpbytes (fexit tcp_sendmsg + kprobe tcp_cleanup_rbuf) ====
+$ (sleep 1; iperf3 -c 127.0.0.1 -n 30M >/dev/null; iperf3 -c 127.0.0.1 -n 10M -R >/dev/null) & ./tcpbytes/tcpbytes 4
+Counting TCP bytes for 4 s...
+PID     COMM                    TX_KB        RX_KB
+111     iperf3                  30720            0
+96      iperf3                  10240        30721
+108     iperf3                      0        10240
+$ (./tcpbytes/tcpbytes 3 >/dev/null &); sleep 1.5; bpftool perf show; bpftool link show | head -12
+pid 117  fd 11: prog_id 29  kprobe  func tcp_cleanup_rbuf  offset 0
+6: tracing  prog 28  
+	prog_type tracing  attach_type trace_fexit  
+	target_obj_id 1  target_btf_id 125616  
+7: perf_event  prog 29  
+	kprobe ffffffffa3947cb4 tcp_cleanup_rbuf  
+
+==== XI.5.4 ufunc (uprobe/uretprobe on a user binary) ====
+$ nm ufunc/ucalc | grep ' compute'
+00000000000011e0 T compute
+$ ./ufunc/ufunc ./ufunc/ucalc 6
+ucalc: 6 calls, sum=76
+uprobe hits: 6, uretprobe hits: 6
+  compute(0, 1) = 1   [592854 ns]
+  compute(1, 2) = 3   [30658 ns]
+  compute(2, 3) = 7   [31018 ns]
+  compute(3, 4) = 13   [27972 ns]
+  compute(4, 5) = 21   [28801 ns]
+  compute(5, 6) = 31   [29018 ns]
+$ (./ufunc/ufunc ./ufunc/ucalc 150 >/dev/null &); sleep 1; bpftool link show | grep -A2 uprobe; bpftool perf show | grep uprobe; sleep 1.5
+	uprobe ./ufunc/ucalc+0x11e0  
+11: perf_event  prog 45  
+	uretprobe ./ufunc/ucalc+0x11e0  
+pid 127  fd 11: prog_id 44  uprobe  filename ./ufunc/ucalc  offset 4576
+
+==== XI.5.5 itertask (BPF task iterator) ====
+$ ./itertask/itertask | head -12
+TGID    PID     STATE  PRIO  UTIME_MS   COMM
+1       1       2001   120   0          virtme-ng-init
+2       2       1      120   0          kthreadd
+3       3       1      120   0          pool_workqueue_
+4       4       402    100   0          kworker/R-rcu_g
+5       5       402    100   0          kworker/R-sync_
+6       6       402    100   0          kworker/R-kvfre
+7       7       402    100   0          kworker/R-slub_
+8       8       402    100   0          kworker/R-netns
+9       9       402    100   0          kworker/R-quota
+10      10      402    120   0          kworker/0:0
+11      11      402    100   0          kworker/0:0H
+$ ./itertask/itertask | wc -l
+75
+$ bpftool iter pin itertask/itertask.bpf.o /sys/fs/bpf/tasks
+$ cat /sys/fs/bpf/tasks | grep -E 'TGID|bpftool|iperf3|sh ' | head -6
+TGID    PID     STATE  PRIO  UTIME_MS   COMM
+96      96      1      120   0          iperf3
+$ bpftool link show | grep -A1 iter
+14: iter  prog 66  target_name task  
+$ rm /sys/fs/bpf/tasks
+
+==== XI.5.6 lsmdeny (BPF LSM) and cgdev (cgroup device policy) ====
+$ cat /sys/kernel/security/lsm 2>&1; zcat /proc/config.gz | grep -E 'CONFIG_(SECURITY|BPF_LSM|LSM)[= ]'
+capability,landlock,bpfCONFIG_BPF_LSM=y
+CONFIG_SECURITY=y
+CONFIG_LSM="landlock,lockdown,yama,integrity,bpf"
+$ echo top > /tmp/secret.txt; echo pub > /tmp/public.txt; cp /tmp/secret.txt /work/secret.txt
+$ ./lsmdeny/lsmdeny /tmp/public.txt /tmp/secret.txt /work/secret.txt
+open(/tmp/public.txt) = 10 (ok)
+open(/tmp/secret.txt) = -1 (Operation not permitted)
+open(/work/secret.txt) = -1 (Operation not permitted)
+denied=2
+$ (sleep 1; cat /tmp/secret.txt; echo cat rc=$?) & (bpftool prog load lsmdeny/lsmdeny.bpf.o /sys/fs/bpf/lsm autoattach && sleep 2; bpftool prog show name deny_secret | head -2; bpftool link show | grep -A1 lsm; rm -f /sys/fs/bpf/lsm); wait
+cat: /tmp/secret.txt: Operation not permitted
+cat rc=1
+82: lsm  name deny_secret  tag 4e06a6a5a91d45e7  gpl
+	loaded_at 2026-12-08T11:54:45+0000  uid 0
+	prog_type lsm  attach_type lsm_mac  
+	target_obj_id 1  target_btf_id 79612  
+$ bpftrace -l 'fentry:bpf_lsm_file_open' | wc -l
+1
+$ ./cgdev/cgdev /sys/fs/cgroup/devdemo 'head -c 4 /dev/null && echo /dev/null: ok; head -c 4 /dev/zero | od -An -c; echo rc=$?'
+/dev/null: ok
+head: cannot open '/dev/zero' for reading: Operation not permitted
+rc=0
+cgdev: checks=2 denials=1
+$ head -c 4 /dev/zero | od -An -c
+  \0  \0  \0  \0
+
+######## VM: inner-net.sh ########
+$ sh ../scripts/netns-veth.sh up
+$ ip -br addr; ip -n peer -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+veth0@if2        UP             10.0.0.1/24 fe80::e07e:69ff:feca:14ff/64 
+veth2@if2        UP             10.0.1.1/24 fe80::8f3:12ff:fecd:206c/64 
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+veth1@if2        DOWN           10.0.0.2/24 
+
+==== XI.6.1 XDP firewall (native mode on veth, link pinned in bpffs) ====
+$ ./xdpfw/xdpfw attach veth0 drv
+xdpfw: attached to veth0 (ifindex 2, native mode), link id pinned at /sys/fs/bpf/xdpfw/link
+$ ip -d link show veth0 | grep -E 'xdp|prog'
+2: veth0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 xdp qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    prog/xdp id 6 name xdp_firewall tag 337b8ee39486c06c jited load_time 10439882723 created_by_uid 0 btf_id 13 
+$ ip netns exec peer ping -c 2 -W 1 10.0.0.1 | tail -2
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.159/0.575/0.992/0.416 ms
+$ ./xdpfw/xdpfw block 10.0.0.2
+xdpfw: blocked 10.0.0.2
+$ ip netns exec peer ping -c 3 -W 1 10.0.0.1 | tail -2
+3 packets transmitted, 0 received, 100% packet loss, time 2043ms
+
+$ ./xdpfw/xdpfw stats
+  XDP_ABORTED          0 pkts          0 bytes
+  XDP_DROP             3 pkts        294 bytes
+  XDP_PASS             8 pkts        664 bytes
+  XDP_TX               0 pkts          0 bytes
+  XDP_REDIRECT         0 pkts          0 bytes
+  blocked 10.0.0.2        dropped 3
+$ ls -l /sys/fs/bpf/xdpfw
+total 0
+-rw------- 1 root root 0 Dec  8 11:55 blocked
+-rw------- 1 root root 0 Dec  8 11:55 link
+-rw------- 1 root root 0 Dec  8 11:55 stats
+$ bpftool net show dev veth0
+xdp:
+veth0(2) driver id 6
+
+tc:
+
+flow_dissector:
+
+netfilter:
+
+$ bpftool link show
+1: xdp  prog 6  
+	ifindex veth0(2)  
+$ ./xdpfw/xdpfw unblock 10.0.0.2
+xdpfw: unblocked 10.0.0.2
+$ ip netns exec peer ping -c 1 -W 1 10.0.0.1 | tail -2
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.080/0.080/0.080/0.000 ms
+$ ./xdpfw/xdpfw detach
+$ ip link show veth0 | head -1
+2: veth0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+$ ./xdpfw/xdpfw attach veth0 skb
+xdpfw: attached to veth0 (ifindex 2, generic mode), link id pinned at /sys/fs/bpf/xdpfw/link
+$ ip link show veth0 | grep -o 'xdpgeneric'; bpftool net show dev veth0 | head -2
+xdpgeneric
+xdp:
+veth0(2) generic id 12
+$ ./xdpfw/xdpfw detach
+
+==== XI.6.2 XDP_TX and XDP_REDIRECT (iproute2 loader) ====
+$ llvm-objdump -h xdpact/xdp_actions.bpf.o | grep -E 'xdp|maps|bss'
+xdpact/xdp_actions.bpf.o:	file format elf64-bpf
+  3 xdp                    00000360 0000000000000000 TEXT
+  4 .relxdp                00000030 0000000000000000 
+  6 .bss                   00000010 0000000000000000 BSS
+  7 .maps                  00000020 0000000000000000 DATA
+$ ip -n peer link set dev veth1 xdpdrv obj xdpact/xdp_actions.bpf.o program xdp_pass
+$ ip link set dev veth0 xdpdrv obj xdpact/xdp_actions.bpf.o program xdp_pong
+$ ip netns exec peer ping -c 3 -W 1 10.0.0.1 | tail -2
+3 packets transmitted, 3 received, 0% packet loss, time 2088ms
+rtt min/avg/max/mdev = 0.068/0.131/0.201/0.054 ms
+$ bpftool map dump name xdp_acti.bss
+[{
+        "value": {
+            ".bss": [{
+                    "pong_count": 3
+                },{
+                    "redir_count": 0
+                }
+            ]
+        }
+    }
+]
+$ ip link set dev veth0 xdpdrv off
+$ ip link set dev veth0 xdpdrv obj xdpact/xdp_actions.bpf.o program xdp_redir
+$ ip -n sink link set dev veth3 xdpdrv obj xdpact/xdp_actions.bpf.o program xdp_pass
+$ bpftool map update name tx_port key 0 0 0 0 value $(cat /sys/class/net/veth2/ifindex) 0 0 0
+$ bpftool map dump name tx_port
+key: 00 00 00 00  value: 03 00 00 00
+Found 1 element
+$ (ip netns exec sink timeout 6 tcpdump -c 3 -n -i veth3 icmp 2>/dev/null &); sleep 1; ip netns exec peer ping -c 3 -W 1 10.0.0.1 | tail -2; sleep 1
+11:55:16.261193 IP 10.0.0.2 > 10.0.0.1: ICMP echo request, id 164, seq 1, length 64
+11:55:17.298402 IP 10.0.0.2 > 10.0.0.1: ICMP echo request, id 164, seq 2, length 64
+11:55:18.322345 IP 10.0.0.2 > 10.0.0.1: ICMP echo request, id 164, seq 3, length 64
+3 packets transmitted, 0 received, 100% packet loss, time 2061ms
+
+$ ip link set dev veth0 xdpdrv off
+$ ip -n peer link set dev veth1 xdpdrv off
+
+==== XI.6.3 tc (cls_bpf direct-action) and tcx ====
+$ modprobe sch_ingress
+$ modprobe cls_bpf
+$ tc qdisc add dev veth0 clsact
+$ tc filter add dev veth0 egress bpf da obj tccount/tccount.bpf.o sec tc
+$ tc filter show dev veth0 egress
+filter protocol all pref 49152 bpf chain 0 
+filter protocol all pref 49152 bpf chain 0 handle 0x1 tccount.bpf.o:[tc] direct-action not_in_hw id 45 name tc_count tag 63a07933dcd25700 jited 
+$ (sleep 1; ip netns exec peer ping -c 3 -i 0.2 10.0.0.1 >/dev/null) & ./tccount/tccount veth0 3
+tcx program attached to veth0 ingress (link fd 10)
+  tcx-ingress ethertype 0x0800 ipproto   1 :     3 pkts      294 bytes
+$ bpftool map dump name counts | head -12
+[{
+        "key": {
+            "eth_proto": 2048,
+            "ip_proto": 1,
+            "dir": 1
+        },
+        "value": {
+            "packets": 3,
+            "bytes": 294
+        }
+    }
+]
+$ (./tccount/tccount veth0 2 >/dev/null &); sleep 1; bpftool net show dev veth0
+xdp:
+
+tc:
+veth0(2) tcx/ingress tcx_count prog_id 57 link_id 4 
+veth0(2) clsact/egress tccount.bpf.o:[tc] id 45
+
+flow_dissector:
+
+netfilter:
+
+$ tc qdisc del dev veth0 clsact
+
+==== XI.6.4 cgroup_skb egress accounting + filtering ====
+$ ./cgskb/cgskb /sys/fs/cgroup/netdemo 'ping -c 2 -i 0.2 10.0.0.2 >/dev/null; echo hi | socat - UDP:10.0.0.2:9999; echo udp/9999 rc=$?; echo hi | socat - UDP:10.0.0.2:9998; echo udp/9998 rc=$?'
+2026/12/08 11:55:26 socat[191] E write(9, 0x56306c3f2000, 3): Operation not permitted
+udp/9999 rc=1
+2026/12/08 11:55:26 socat[193] E read(9, 0x555ebc197000, 8192): Connection refused
+udp/9998 rc=1
+cgskb: egress 4 pkts 230 bytes, dropped 1
+
+==== XI.6.5 socket filters: classic BPF vs eBPF ====
+$ tcpdump -d icmp
+Warning: assuming Ethernet
+(000) ldh      [12]
+(001) jeq      #0x800           jt 2	jf 5
+(002) ldb      [23]
+(003) jeq      #0x1             jt 4	jf 5
+(004) ret      #262144
+(005) ret      #0
+$ tcpdump -dd icmp
+Warning: assuming Ethernet
+{ 0x28, 0, 0, 0x0000000c },
+{ 0x15, 0, 3, 0x00000800 },
+{ 0x30, 0, 0, 0x00000017 },
+{ 0x15, 0, 1, 0x00000001 },
+{ 0x6, 0, 0, 0x00040000 },
+{ 0x6, 0, 0, 0x00000000 },
+$ (sleep 1; ping -c 3 -i 0.2 127.0.0.1 >/dev/null) & ./sockfilter/sockfilter cbpf lo 3
+classic BPF filter attached on lo
+cbpf: 12 packets received (all ICMP)
+$ (sleep 1; ping -c 3 -i 0.2 127.0.0.1 >/dev/null; echo x | socat - UDP:127.0.0.1:9 2>/dev/null) & ./sockfilter/sockfilter ebpf lo 3
+eBPF filter attached on lo
+ebpf: 14 packets received (all ICMP)
+  seen by the filter: ip proto 1: 14
+  seen by the filter: ip proto 17: 2
+$ (./sockfilter/sockfilter cbpf lo 3 >/dev/null &); (./sockfilter/sockfilter ebpf lo 3 >/dev/null &); sleep 1.5; bpftool prog show | grep -A2 'socket_filter'; ss -0 -p | grep -c sockfilter; sleep 2
+74: socket_filter  name icmp_only  tag 09fcf4343c22b261  gpl
+	loaded_at 2026-12-08T11:55:32+0000  uid 0
+	xlated 264B  jited 175B  memlock 4096B  map_ids 28
+2
+
+==== XI.6.6 sockmap / sk_msg redirection ====
+$ ./sockmap/sockmap "socat TCP-LISTEN:5555,reuseaddr EXEC:cat & sleep 0.5; printf 'hello through sockmap\n' | socat -t1 - TCP:127.0.0.1:5555; wait"
+hello through sockmap
+sockmap: sockets added 2, messages redirected 2 (44 bytes), cmd=0
+
+==== XI.6.7 TCP congestion control in BPF (struct_ops) ====
+$ cat /proc/sys/net/ipv4/tcp_available_congestion_control
+reno cubic
+$ bpftool struct_ops register tcpca/tcpca.bpf.o /sys/fs/bpf
+Registered tcp_congestion_ops lab_reno map id 36 link id 7
+$ cat /proc/sys/net/ipv4/tcp_available_congestion_control
+reno cubic bpf_lab_reno
+$ bpftool struct_ops show
+36: lab_reno        tcp_congestion_ops              
+$ iperf3 -s -D -1; sleep 0.5; iperf3 -c 127.0.0.1 -n 20M -C bpf_lab_reno | grep -E 'sender|receiver'
+[  8]   0.00-1.01   sec  20.0 MBytes   166 Mbits/sec    0            sender
+[  8]   0.00-1.01   sec  20.0 MBytes   166 Mbits/sec                  receiver
+$ (iperf3 -s -1 >/dev/null &); sleep 0.5; (iperf3 -c 127.0.0.1 -t 2 -C bpf_lab_reno >/dev/null &); sleep 1; ss -tin dst 127.0.0.1:5201 | grep -oE 'bpf_lab_reno|cwnd:[0-9]+' | head -2; sleep 1.5
+cwnd:10
+bpf_lab_reno
+$ bpftool map dump name tcpca.bss
+[{
+        "value": {
+            ".bss": [{
+                    "n_init": 4
+                },{
+                    "n_cong_avoid": 4520
+                },{
+                    "n_ssthresh": 1
+                }
+            ]
+        }
+    }
+]
+$ bpftool struct_ops dump name lab_reno | head -20
+[{
+        "bpf_map_info": {
+            "type": 26,
+            "id": 36,
+            "key_size": 4,
+            "value_size": 256,
+            "max_entries": 1,
+            "map_flags": 8192,
+            "name": "lab_reno",
+            "ifindex": 0,
+            "btf_vmlinux_value_type_id": 80557,
+            "netns_dev": 0,
+            "netns_ino": 0,
+            "btf_id": 159,
+            "btf_key_type_id": 0,
+            "btf_value_type_id": 0,
+            "btf_vmlinux_id": 1,
+            "map_extra": 0,
+            "hash": 0,
+            "hash_size": 0
+$ rm /sys/fs/bpf/lab_reno
+$ cat /proc/sys/net/ipv4/tcp_available_congestion_control
+reno cubic
+$ sh ../scripts/netns-veth.sh down
+
+######## VM: inner-scx.sh ########
+
+==== XI.7 sched_ext ====
+$ ls /sys/kernel/sched_ext
+enable_seq
+hotplug_seq
+nr_rejected
+state
+switch_all
+$ cat /sys/kernel/sched_ext/state
+disabled
+$ grep -i ext /proc/self/sched | head -3; echo policy: $(chrt -p $$)
+ext.enabled                                  :                    0
+policy: pid 89's current scheduling policy: SCHED_OTHER pid 89's current scheduling priority: 0 pid 89's current runtime parameter: 1400000
+$ (./scx/scx_mini 4 > /tmp/scx.out 2>&1 &) ; sleep 1.5; cat /sys/kernel/sched_ext/state /sys/kernel/sched_ext/root/ops /sys/kernel/sched_ext/enable_seq; bpftool struct_ops show; bpftool prog show | grep -A1 struct_ops | head -12; stress-ng --cpu 4 --timeout 1 -q; sleep 2.5; cat /tmp/scx.out; cat /sys/kernel/sched_ext/state
+enabled
+mini
+1
+7: mini_ops        sched_ext_ops                   
+9: struct_ops  name mini_select_cpu  tag e510c6877cded1a6  gpl
+	loaded_at 2026-12-08T11:55:54+0000  uid 0
+--
+10: struct_ops  name mini_enqueue  tag a9a6196c0ad508f4  gpl
+	loaded_at 2026-12-08T11:55:54+0000  uid 0
+--
+11: struct_ops  name mini_dispatch  tag 298e75c5683387ad  gpl
+	loaded_at 2026-12-08T11:55:54+0000  uid 0
+--
+12: struct_ops  name mini_init  tag e3409210f54caa1c  gpl
+	loaded_at 2026-12-08T11:55:54+0000  uid 0
+--
+t=1s local=37 queued=7 dispatched=7
+t=2s local=2223 queued=242 dispatched=242
+t=3s local=3089 queued=1142 dispatched=1138
+t=4s local=3267 queued=1233 dispatched=1233
+EXIT: unregistered from user space
+disabled
+$ dmesg | grep sched_ext | tail -3
+[    9.353833] sched_ext: BPF scheduler "mini" enabled
+[   13.396649] sched_ext: BPF scheduler "mini" disabled (unregistered from user space)
+$ (./scx/scx_mini 6 > /tmp/scx.out 2>&1 &) ; sleep 2; /opt/venv/bin/drgn -q -s /opt/linux/vmlinux /opt/linux/tools/sched_ext/scx_show_state.py 2>&1 | head -20; sleep 5
+ops           : 
+enabled       : 0
+switching_all : 0
+switched_all  : 0
+enable_state  : disabled (3)
+aborting      : False
+bypass_depth  : 0
+nr_rejected   : 0
+enable_seq    : 2
+$ (./scx/scx_mini 15 stall > /tmp/scx2.out 2>&1 &) ; sleep 1.5; cat /sys/kernel/sched_ext/state; stress-ng --cpu 4 --timeout 6 -q; sleep 1; cat /tmp/scx2.out; cat /sys/kernel/sched_ext/state
+enabled
+t=1s local=299 queued=4 dispatched=0
+t=2s local=635 queued=8 dispatched=0
+t=3s local=639 queued=8 dispatched=0
+
+DEBUG DUMP
+================================================================================
+
+mini: root
+swapper/1[0] triggered exit kind 1026 on CPU 1:
+  runnable task stall (watchdog failed to check in for 3.001s)
+
+Backtrace:
+  scx_vexit+0x74/0xb0
+  __scx_exit+0x4f/0x70
+  scx_tick+0xff/0x110
+  sched_tick+0xf0/0x310
+  update_process_times+0x94/0xe0
+  tick_nohz_handler+0x8d/0x150
+  __hrtimer_run_queues+0x7c/0x360
+  hrtimer_interrupt+0x13a/0x270
+  __sysvec_apic_timer_interrupt+0x6a/0x1a0
+  sysvec_apic_timer_interrupt+0x7d/0xa0
+  asm_sysvec_apic_timer_interrupt+0x1a/0x20
+  pv_native_safe_halt+0xf/0x20
+  default_idle+0x9/0x10
+  default_idle_call+0x85/0x1f0
+  do_idle+0x20e/0x360
+  cpu_startup_entry+0x29/0x30
+  start_secondary+0x125/0x170
+  common_startup_64+0x13e/0x158
+
+CPU states
+----------
+
+CPU 1   : nr_run=5 flags=0x1 cpu_rel=0 ksync=29480
+          rescue=0 budget=0us rescuing=none[-1]
+          curr=swapper/1[0] class=idle_sched_class
+
+  R rcu_preempt[17] *root -2992ms
+      scx_state/flags=4/0x3 dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=3 no_mig=0
+
+    rcu_sr_normal_complete+0x1f/0x70
+    rcu_gp_cleanup+0x404/0x740
+    rcu_gp_kthread+0x144/0x320
+    kthread+0x103/0x130
+    ret_from_fork+0x2bf/0x370
+    ret_from_fork_asm+0x1a/0x30
+
+  R kworker/u10:2[73] *root -2959ms
+      scx_state/flags=4/0xb dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=3 no_mig=0
+
+    kthread+0x103/0x130
+    ret_from_fork+0x2bf/0x370
+    ret_from_fork_asm+0x1a/0x30
+
+  R kworker/1:1[44] *root -2767ms
+      scx_state/flags=4/0xb dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=2 no_mig=0
+
+    kthread+0x103/0x130
+    ret_from_fork+0x2bf/0x370
+    ret_from_fork_asm+0x1a/0x30
+
+  R stress-ng[135] *root -1446ms
+      scx_state/flags=4/0x3 dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=3 no_mig=0
+
+  R stress-ng[136] *root -1444ms
+      scx_state/flags=4/0x3 dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=3 no_mig=0
+
+CPU 0   : nr_run=4 flags=0x1 cpu_rel=0 ksync=19225
+          rescue=0 budget=0us rescuing=none[-1]
+          curr=stress-ng-cpu[133] class=ext_sched_class
+
+ *R stress-ng-cpu[133] *root -1449ms
+      scx_state/flags=4/0x8d dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=(n/a)
+      dsq_vtime=0 slice=15006551 weight=100
+      cpus=3 no_mig=0
+
+  R kworker/0:1[12] *root -2062ms
+      scx_state/flags=4/0xb dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=1 no_mig=0
+
+    kthread+0x103/0x130
+    ret_from_fork+0x2bf/0x370
+    ret_from_fork_asm+0x1a/0x30
+
+  R stress-ng-cpu[134] *root -1449ms
+      scx_state/flags=4/0xb dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=3 no_mig=0
+
+    p9_client_walk+0x86/0x390
+    v9fs_file_open+0x112/0x310
+    do_dentry_open+0x134/0x4a0
+    vfs_open+0x34/0xf0
+    backing_file_open+0x9f/0x100
+    ovl_open_realfile+0x149/0x180
+    ovl_open+0xae/0x100
+    do_dentry_open+0x134/0x4a0
+    vfs_open+0x34/0xf0
+    path_openat+0x452/0x960
+    do_file_open+0xe4/0x1a0
+    do_sys_openat2+0x80/0xe0
+    __x64_sys_openat+0x54/0xa0
+    do_syscall_64+0x100/0x5e0
+    entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+  R kworker/u9:2[38] *root -1449ms
+      scx_state/flags=4/0xb dsq_flags=0x0 ops_state/qseq=0/0
+      sticky/holding_cpu=-1/-1 dsq_id=0x0
+      dsq_vtime=0 slice=20000000 weight=100
+      cpus=3 no_mig=0
+
+    kthread+0x103/0x130
+    ret_from_fork+0x2bf/0x370
+    ret_from_fork_asm+0x1a/0x30
+
+Event counters
+--------------
+              SCX_EV_SELECT_CPU_FALLBACK:                0
+       SCX_EV_DISPATCH_LOCAL_DSQ_OFFLINE:                0
+               SCX_EV_DISPATCH_KEEP_LAST:               79
+                 SCX_EV_ENQ_SKIP_EXITING:                0
+      SCX_EV_ENQ_SKIP_MIGRATION_DISABLED:                0
+                      SCX_EV_REENQ_IMMED:                0
+                     SCX_EV_REENQ_REPEAT:                0
+                 SCX_EV_REFILL_SLICE_DFL:               80
+                    SCX_EV_SLICE_CLAMPED:                0
+                     SCX_EV_SLICE_DENIED:                0
+                  SCX_EV_BYPASS_DURATION:          9164474
+                  SCX_EV_BYPASS_DISPATCH:                1
+                  SCX_EV_BYPASS_ACTIVATE:                1
+                 SCX_EV_INSERT_NOT_OWNED:                0
+              SCX_EV_SUB_BYPASS_DISPATCH:                0
+                 SCX_EV_SUB_FORCED_ADMIT:                0
+               SCX_EV_SUB_PREEMPT_DENIED:                0
+                  SCX_EV_SUB_KICK_DENIED:                0
+                 SCX_EV_SUB_REENQ_DENIED:                0
+               SCX_EV_SUB_CIDPERF_DENIED:                0
+                       SCX_EV_SUB_RESCUE:                0
+
+================================================================================
+
+EXIT: runnable task stall (watchdog failed to check in for 3.001s) on CPU 1
+disabled
+$ dmesg | grep -A3 sched_ext | tail -8
+[   46.632833] clocksource: Watchdog remote CPU 1 read timed out
+[   57.933395] sched_ext: mini: watchdog timeout 3000ms <= rescue overload threshold 4096ms
+[   57.943824] sched_ext: BPF scheduler "mini" enabled
+[   60.937453] sched_ext: BPF scheduler "mini" disabled (runnable task stall)
+[   60.937459] sched_ext: mini: watchdog failed to check in for 3.001s
+[   60.937461]    scx_vexit+0x74/0xb0
+[   60.937469]    __scx_exit+0x4f/0x70
+[   60.937472]    scx_tick+0xff/0x110
+$ /tmp/scxbuild/build/bin/scx_simple -f > /tmp/simple.out 2>&1 & sleep 2; cat /sys/kernel/sched_ext/root/ops; kill -INT $!; wait; tail -3 /tmp/simple.out
+simple
+local=2 global=0
+local=409 global=6
+EXIT: unregistered from user space
+
+######## VM: inner-perf.sh ########
+
+==== XI.8.1 probe overhead on a hot path (1-byte read() of /dev/zero) ====
+$ sh scripts/overhead.sh ./user/bench
+baseline (no probe)                        831 ns per read()
+tracepoint:syscalls:sys_enter_read         3694 ns per read()
+tracepoint:raw_syscalls:sys_enter          3002 ns per read()
+fentry:vfs_read                            1146 ns per read()
+kprobe:vfs_read                            1256 ns per read()
+kretprobe:vfs_read                         1761 ns per read()
+kprobe:vfs_read with predicate never true  1178 ns per read()
+uprobe:libc read() (user-space probe)      12228 ns per read()
+baseline again                             785 ns per read()
+
+==== XI.8.2 interpreter vs JIT ====
+$ cat /proc/sys/net/core/bpf_jit_enable
+1
+$ echo 0 > /proc/sys/net/core/bpf_jit_enable; (bpftrace -e 'kprobe:vfs_read { @[comm] = count(); }' >/dev/null 2>&1 &); sleep 4; bpftool prog show | grep -B1 -A2 kprobe | head -4; ./user/bench; pkill -INT bpftrace; sleep 1; echo 1 > /proc/sys/net/core/bpf_jit_enable
+61: kprobe  name kprobe_vfs_read_1  tag 288bdfcf86ea9b45  gpl
+	loaded_at 2026-12-08T11:58:33+0000  uid 0
+	xlated 664B  not jited  memlock 4096B  map_ids 60,61,59,63
+1717 ns per read()
+$ (bpftrace -e 'kprobe:vfs_read { @[comm] = count(); }' >/dev/null 2>&1 &); sleep 4; bpftool prog show | grep -B1 -A2 kprobe | head -4; ./user/bench; pkill -INT bpftrace; sleep 1
+69: kprobe  name kprobe_vfs_read_1  tag 288bdfcf86ea9b45  gpl
+	loaded_at 2026-12-08T11:58:43+0000  uid 0
+	xlated 792B  jited 435B  memlock 4096B  map_ids 68,69,67,71
+1142 ns per read()
+
+==== XI.8.3 run-time statistics: bpf_stats_enabled and an audit of loaded programs ====
+$ cat /proc/sys/kernel/bpf_stats_enabled
+0
+$ (./libbpf/tcpbytes/tcpbytes 8 >/dev/null &); (./libbpf/vfslat/vfslat -d 8 >/dev/null &); sleep 2; (dd if=/dev/zero of=/dev/null bs=1k count=200000 2>/dev/null &); sh scripts/bpf-audit.sh 3
+  ID TYPE           NAME             OWNER          XLATED  JITED     RUNS  NS/RUN   CPU%  ATTACHED
+  79 tracing        tcp_sendmsg_exit -                 376    232        0       0   0.00  link3:trace_fexit
+  80 kprobe         tcp_cleanup_rbuf_entry -                 376    232        0       0   0.00  link6:perf_event
+  82 tracing        vfs_read_entry   -                 136     96   200015     293   1.96  link4:trace_fentry
+  84 tracing        vfs_read_exit    -                 472    283   200017     423   2.82  link5:trace_fexit
+
+5 maps:
+    74 hash           stats            key 4B value 32B max 4096 memlock 427328B
+    75 hash           start            key 4B value 8B max 10240 memlock 918800B
+    76 percpu_array   hist             key 4B value 8B max 32 memlock 1296B
+    78 array          vfslat_b.rodata  key 4B value 16B max 1 memlock 8192B
+    79 array          vfslat_b.bss     key 4B value 8B max 1 memlock 8192B
+$ echo 1 > /proc/sys/kernel/bpf_stats_enabled; sleep 1; bpftool prog show name vfs_read_exit | head -3; echo 0 > /proc/sys/kernel/bpf_stats_enabled
+84: tracing  name vfs_read_exit  tag 7f1d08b868212db1  gpl run_time_ns 84937824 run_cnt 200052
+	loaded_at 2026-12-08T11:58:51+0000  uid 0
+	xlated 472B  jited 283B  memlock 4096B  map_ids 75,76,79,78
+
+==== XI.8.4 JIT hardening (constant blinding) ====
+$ bpftool prog load libbpf/verifier/idx_good.bpf.o /sys/fs/bpf/h0
+$ ./user/jitdump /sys/fs/bpf/h0 /tmp/h0.bin; objdump -D -b binary -mi386:x86-64 /tmp/h0.bin | grep -cE '^ +[0-9a-f]+:'
+/sys/fs/bpf/h0: 120 bytes of x86-64 code written to /tmp/h0.bin
+36
+$ objdump -D -b binary -mi386:x86-64 /tmp/h0.bin | grep -E '^ +[0-9a-f]+:' | head -30
+   0:	f3 0f 1e fa          	endbr64
+   4:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   9:	0f 1f 00             	nopl   (%rax)
+   c:	55                   	push   %rbp
+   d:	48 89 e5             	mov    %rsp,%rbp
+  10:	f3 0f 1e fa          	endbr64
+  14:	48 81 ec 08 00 00 00 	sub    $0x8,%rsp
+  1b:	53                   	push   %rbx
+  1c:	31 f6                	xor    %esi,%esi
+  1e:	89 75 fc             	mov    %esi,-0x4(%rbp)
+  21:	48 8b 5f 20          	mov    0x20(%rdi),%rbx
+  25:	8b 5b 08             	mov    0x8(%rbx),%ebx
+  28:	48 89 ee             	mov    %rbp,%rsi
+  2b:	48 83 c6 fc          	add    $0xfffffffffffffffc,%rsi
+  2f:	48 bf 00 84 e9 47 4d 	movabs $0xffff8a4d47e98400,%rdi
+  36:	8a ff ff 
+  39:	48 81 c7 10 02 00 00 	add    $0x210,%rdi
+  40:	8b 46 00             	mov    0x0(%rsi),%eax
+  43:	48 83 f8 01          	cmp    $0x1,%rax
+  47:	73 09                	jae    0x52
+  49:	48 c1 e0 07          	shl    $0x7,%rax
+  4d:	48 01 f8             	add    %rdi,%rax
+  50:	eb 02                	jmp    0x54
+  52:	31 c0                	xor    %eax,%eax
+  54:	48 85 c0             	test   %rax,%rax
+  57:	74 17                	je     0x70
+  59:	48 83 e3 0f          	and    $0xf,%rbx
+  5d:	48 c1 e3 03          	shl    $0x3,%rbx
+  61:	48 01 d8             	add    %rbx,%rax
+  64:	48 8b 78 00          	mov    0x0(%rax),%rdi
+$ echo 2 > /proc/sys/net/core/bpf_jit_harden; bpftool prog load libbpf/verifier/idx_good.bpf.o /sys/fs/bpf/h2
+$ bpftool prog show pinned /sys/fs/bpf/h0 | tail -2 | head -1; bpftool prog show pinned /sys/fs/bpf/h2 | tail -2 | head -1
+	xlated 192B  jited 120B  memlock 4096B  map_ids 81
+	xlated 344B  jited 233B  memlock 4096B  map_ids 82
+$ ./user/jitdump /sys/fs/bpf/h2 /tmp/h2.bin; objdump -D -b binary -mi386:x86-64 /tmp/h2.bin | grep -cE '^ +[0-9a-f]+:'
+/sys/fs/bpf/h2: 233 bytes of x86-64 code written to /tmp/h2.bin
+55
+$ objdump -D -b binary -mi386:x86-64 /tmp/h2.bin | grep -E '^ +[0-9a-f]+:' | grep -B2 -A2 -m2 'xor .*0x[0-9a-f]\{6,\},%r'
+  29:	48 89 ee             	mov    %rbp,%rsi
+  2c:	49 c7 c2 44 67 34 b4 	mov    $0xffffffffb4346744,%r10
+  33:	49 81 f2 b8 98 cb 4b 	xor    $0x4bcb98b8,%r10
+  3a:	4c 01 d6             	add    %r10,%rsi
+  3d:	49 c7 c2 02 22 e9 9e 	mov    $0xffffffff9ee92202,%r10
+  44:	49 81 f2 4f a8 16 61 	xor    $0x6116a84f,%r10
+  4b:	49 c1 e2 20          	shl    $0x20,%r10
+  4f:	4c 89 d7             	mov    %r10,%rdi
+$ echo 0 > /proc/sys/net/core/bpf_jit_harden; rm /sys/fs/bpf/h0 /sys/fs/bpf/h2
+
+==== XI.8.5 Spectre and the verifier ====
+$ grep . /sys/devices/system/cpu/vulnerabilities/spectre_v1 /sys/devices/system/cpu/vulnerabilities/spectre_v2
+/sys/devices/system/cpu/vulnerabilities/spectre_v1:Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+/sys/devices/system/cpu/vulnerabilities/spectre_v2:Mitigation: Enhanced / Automatic IBRS; IBPB: conditional; PBRSB-eIBRS: SW sequence; BHI: BHI_DIS_S
+
+==== XI.8.6 privileges: unprivileged BPF and capabilities ====
+$ cat /proc/sys/kernel/unprivileged_bpf_disabled
+2
+$ setpriv --reuid=65534 --regid=65534 --clear-groups bpftool prog show 2>&1 | head -3
+Error: can't get next program: Operation not permitted
+$ setpriv --reuid=65534 --regid=65534 --clear-groups bpftrace -e 'BEGIN { exit(); }' 2>&1 | head -3
+ERROR: bpftrace currently only supports running as the root user.
+$ setpriv --reuid=65534 --regid=65534 --clear-groups --inh-caps=+bpf,+perfmon --ambient-caps=+bpf,+perfmon bpftool prog show 2>&1 | head -2
+Error: can't get next program: Operation not permitted
+$ echo 0 > /proc/sys/kernel/unprivileged_bpf_disabled; echo rc=$?
+rc=0
+$ echo 1 > /proc/sys/kernel/unprivileged_bpf_disabled; echo 0 > /proc/sys/kernel/unprivileged_bpf_disabled; echo rc=$?; cat /proc/sys/kernel/unprivileged_bpf_disabled
+/work/examples/92-ebpf/inner-perf.sh: 1: echo: echo: I/O error
+rc=1
+1
+$ bpftool prog load libbpf/verifier/idx_good.bpf.o /sys/fs/bpf/k; grep '\[bpf\]' /proc/kallsyms | head -4
+ffffffffc0200768 t bpf_prog_010022afb90f009a_idx_good	[bpf]
+$ setpriv --reuid=65534 --regid=65534 --clear-groups grep -c '\[bpf\]' /proc/kallsyms; setpriv --reuid=65534 --regid=65534 --clear-groups grep -m1 '\[bpf\]' /proc/kallsyms; rm /sys/fs/bpf/k
+1
+0000000000000000 t bpf_prog_010022afb90f009a_idx_good	[bpf]
+
+######## VM: inner-bcc.sh ########
+
+==== XI.4 BCC tools ====
+$ ls /usr/sbin/*-bpfcc | wc -l
+130
+$ ls /usr/sbin/*-bpfcc | sed 's|.*/||; s|-bpfcc||' | tr '
+' ' ' | fold -w 88 -s; echo
+argdist bashreadline bindsnoop biolatency biolatpcts biopattern biosnoop biotop 
+bitesize bpflist btrfsdist btrfsslower cachestat cachetop capable cobjnew compactsnoop 
+cpudist cpuunclaimed criticalstat dbslower dbstat dcsnoop dcstat deadlock dirtop 
+drsnoop execsnoop exitsnoop ext4dist ext4slower f2fsslower filegone filelife fileslower 
+filetop funccount funcinterval funclatency funcslower gethostlatency hardirqs inject 
+javacalls javaflow javagc javaobjnew javastat javathreads killsnoop klockstat kvmexit 
+llcstat mdflush memleak mountsnoop mysqld_qslower netqtop nfsdist nfsslower nodegc 
+nodestat offcputime offwaketime oomkill opensnoop perlcalls perlflow perlstat phpcalls 
+phpflow phpstat pidpersec ppchcalls profile pythoncalls pythonflow pythongc pythonstat 
+rdmaucma readahead reset-trace rubycalls rubyflow rubygc rubyobjnew rubystat runqlat 
+runqlen runqslower shmsnoop slabratetop sofdsnoop softirqs solisten sslsniff stackcount 
+statsnoop syncsnoop syscount tclcalls tclflow tclobjnew tclstat tcpaccept tcpcong 
+tcpconnect tcpconnlat tcpdrop tcplife tcpretrans tcprtt tcpstates tcpsubnet tcpsynbl 
+tcptop tcptracer threadsnoop tplist trace ttysnoop vfscount vfsstat virtiostat 
+wakeuptime wqlat xfsdist xfsslower zfsdist zfsslower 
+$ dpkg -s python3-bpfcc | grep Version
+Version: 0.31.0+ds-7
+$ ls -d /lib/modules/$(uname -r)/build; ls /sys/kernel/kheaders.tar.xz 2>&1
+/lib/modules/7.3.8/build
+ls: cannot access '/sys/kernel/kheaders.tar.xz': No such file or directory
+
+==== XI.4.2 without and with -fms-extensions ====
+$ biolatency-bpfcc 1 1 2>&1 | grep -E 'error:|Exception' | head -4
+include/linux/fs.h:2465:15: error: static assertion failed due to requirement 'sizeof(struct filename) % 64 == 0': sizeof(struct filename) % 64 == 0
+    raise Exception("Failed to compile BPF module %s" % (src_file or "<text>"))
+Exception: Failed to compile BPF module <text>
+$ s=$(date +%s); PYTHONPATH=/work/examples/92-ebpf/bcc biolatency-bpfcc 1 1 2>&1 | grep -vE '^ +[0-9]+ -> [0-9]+ +: 0 '; echo elapsed $(($(date +%s) - s)) s
+Tracing block device I/O... Hit Ctrl-C to end.
+
+elapsed 19 s
+
+==== XI.4.2 tools ====
+$ execsnoop-bpfcc | grep -vE ' (bpftool|grep|sleep) '
+  [attached after 13 s; workload: sh -c 'ls / >/dev/null; id -u'; /bin/true]
+Terminated
+COMM             PID     PPID    RET ARGS
+grep             174     172       0 /bin/grep -c ^[0-9]
+bpftool          173     172       0 /sbin/bpftool prog show
+sleep            175     93        0 /bin/sleep 1
+sh               176     93        0 /bin/sh -c sh -c 'ls / >/dev/null; id -u'; /bin/true
+sh               177     176       0 /bin/sh -c ls / >/dev/null; id -u
+ls               178     177       0 /bin/ls /
+id               179     177       0 /bin/id -u
+true             180     176       0 /bin/true
+sleep            181     93        0 /bin/sleep 3
+$ opensnoop-bpfcc -n cat
+  [attached after 12 s; workload: cat /etc/hostname; ls /nonexistent]
+Terminated
+PID    COMM               FD ERR PATH
+242    cat                 6   0 /etc/ld.so.cache
+242    cat                 6   0 /lib/x86_64-linux-gnu/libc.so.6
+242    cat                 6   0 /etc/hostname
+$ biolatency-bpfcc 6 1 | grep -vE '^ +[0-9]+ -> [0-9]+ +: 0 '
+  [attached after 15 s; workload: dd if=/dev/nullb0 of=/dev/null bs=4k count=5000 iflag=direct]
+Tracing block device I/O... Hit Ctrl-C to end.
+
+     usecs               : count     distribution
+         0 -> 1          : 4532     |****************************************|
+         2 -> 3          : 372      |***                                     |
+         4 -> 7          : 55       |                                        |
+         8 -> 15         : 6        |                                        |
+        16 -> 31         : 5        |                                        |
+        32 -> 63         : 13       |                                        |
+        64 -> 127        : 9        |                                        |
+       128 -> 255        : 4        |                                        |
+       256 -> 511        : 1        |                                        |
+       512 -> 1023       : 1        |                                        |
+      1024 -> 2047       : 2        |                                        |
+$ tcpconnect-bpfcc
+  [attached after 16 s; workload: iperf3 -c 127.0.0.1 -n 2M; nc -z 127.0.0.1 5201]
+include/linux/bpf.h:4293:39: error: use of undeclared identifier 'BPF_F_ALL_CPUS'
+include/linux/bpf.h:4297:16: error: use of undeclared identifier 'BPF_F_CPU'
+13 errors generated.
+Traceback (most recent call last):
+Exception: Failed to compile BPF module <text>
+$ tcplife-bpfcc
+  [attached after 10 s; workload: iperf3 -c 127.0.0.1 -n 4M]
+include/linux/bpf.h:4293:39: error: use of undeclared identifier 'BPF_F_ALL_CPUS'
+include/linux/bpf.h:4297:16: error: use of undeclared identifier 'BPF_F_CPU'
+13 errors generated.
+Traceback (most recent call last):
+Exception: Failed to compile BPF module <text>
+$ runqlat-bpfcc 6 1 | grep -vE '^ +[0-9]+ -> [0-9]+ +: 0 '
+  [attached after 9 s; workload: stress-ng --cpu 4 --timeout 2 -q]
+Tracing run queue latency... Hit Ctrl-C to end.
+
+     usecs               : count     distribution
+         0 -> 1          : 8        |                                        |
+         2 -> 3          : 190      |***                                     |
+         4 -> 7          : 973      |***************                         |
+         8 -> 15         : 1712     |***************************             |
+        16 -> 31         : 706      |***********                             |
+        32 -> 63         : 344      |*****                                   |
+        64 -> 127        : 154      |**                                      |
+       128 -> 255        : 75       |*                                       |
+       256 -> 511        : 88       |*                                       |
+       512 -> 1023       : 121      |*                                       |
+      1024 -> 2047       : 2517     |****************************************|
+      2048 -> 4095       : 21       |                                        |
+      4096 -> 8191       : 4        |                                        |
+      8192 -> 16383      : 2        |                                        |
+     16384 -> 32767      : 2        |                                        |
+$ offcputime-bpfcc -K 5 | grep -v '^$' | tail -16
+  [attached after 5 s; workload: dd if=/dev/zero of=/tmp/f bs=1M count=20 conv=fsync]
+    kthread
+    ret_from_fork
+    ret_from_fork_asm
+    -                rcu_preempt (17)
+        4887912
+    finish_task_switch.isra.0
+    __schedule
+    schedule
+    schedule_hrtimeout_range_clock
+    poll_schedule_timeout.constprop.0
+    do_sys_poll
+    __x64_sys_poll
+    do_syscall_64
+    entry_SYSCALL_64_after_hwframe
+    -                offcputime-bpfc (513)
+        5005083
+$ profile-bpfcc -K -F 99 5 | grep -v '^$' | tail -12
+  [attached after 7 s; workload: dd if=/dev/urandom of=/dev/null bs=1M count=100]
+        10
+    lock_acquire
+    lock_acquire
+    __might_fault
+    _copy_to_iter
+    get_random_bytes_user
+    vfs_read
+    ksys_read
+    do_syscall_64
+    entry_SYSCALL_64_after_hwframe
+    -                dd (580)
+        17
+$ funccount-bpfcc -d 5 vfs_* | head -14
+  [attached after 4 s; workload: ls -R /usr/share/doc]
+Tracing 79 functions for "b'vfs_*'"... Hit Ctrl-C to end.
+
+FUNC                                    COUNT
+vfs_llseek                                  1
+vfs_getxattr_alloc                          5
+vfs_iter_write                              5
+vfs_fstatat                                 7
+vfs_statx                                   8
+vfs_get_link                               14
+vfs_iter_read                              50
+vfs_write                                 345
+vfs_read                                  356
+vfs_getxattr                              667
+vfs_fstat                                 767
+$ funclatency-bpfcc -d 5 -u vfs_read | grep -vE '^ +[0-9]+ -> [0-9]+ +: 0 '
+  [attached after 3 s; workload: dd if=/dev/zero of=/dev/null bs=4k count=20000]
+Tracing 1 functions for "vfs_read"... Hit Ctrl-C to end.
+
+     usecs               : count     distribution
+         0 -> 1          : 19953    |****************************************|
+         2 -> 3          : 3        |                                        |
+         4 -> 7          : 15       |                                        |
+         8 -> 15         : 12       |                                        |
+        16 -> 31         : 15       |                                        |
+        32 -> 63         : 8        |                                        |
+        64 -> 127        : 4        |                                        |
+       128 -> 255        : 15       |                                        |
+       256 -> 511        : 5        |                                        |
+       512 -> 1023       : 1        |                                        |
+      1024 -> 2047       : 1        |                                        |
+      2048 -> 4095       : 1        |                                        |
+      8192 -> 16383      : 1        |                                        |
+
+avg = 2 usecs, total: 46673 usecs, count: 20034
+
+Detaching...
+$ trace-bpfcc t:syscalls:sys_enter_openat "%s", args->filename | grep -E 'PID|cat'
+  [attached after 7 s; workload: cat /etc/services]
+Terminated
+PID     TID     COMM            FUNC             -
+673     673     cat             sys_enter_openat 
+673     673     cat             sys_enter_openat 
+673     673     cat             sys_enter_openat 
+$ argdist-bpfcc -d 5 -i 5 -n 1 -H p::vfs_read(struct file *f, char *b, size_t count):size_t:count | grep -vE '^ +[0-9]+ -> [0-9]+ +: 0 '
+  [attached after 4 s; workload: dd if=/etc/services of=/dev/null bs=512]
+[12:02:55]
+     count               : count     distribution
+       128 -> 255        : 1        |*                                       |
+       512 -> 1023       : 36       |****************************************|
+      1024 -> 2047       : 1        |*                                       |
+      8192 -> 16383      : 2        |**                                      |
+     65536 -> 131071     : 4        |****                                    |
+$ stackcount-bpfcc -D 5 -K kmem_cache_free | tail -26
+  [attached after 9 s; workload: ls -lR /usr/lib/python3]
+  vfs_listxattr
+  listxattr
+  path_listxattrat
+  do_syscall_64
+  entry_SYSCALL_64_after_hwframe
+    1220
+
+    2549
+
+  kmem_cache_free
+  rcu_core
+  handle_softirqs
+  __irq_exit_rcu
+  irq_exit_rcu
+  sysvec_apic_timer_interrupt
+  asm_sysvec_apic_timer_interrupt
+  pv_native_safe_halt
+  default_idle
+  default_idle_call
+  do_idle
+  cpu_startup_entry
+  start_secondary
+  common_startup_64
+    6682
+
+Detaching...
+$ memleak-bpfcc 5 1 | head -24
+  [attached after 4 s; workload: python3 -c 'import time; l=[bytearray(4096) for i in range(2000)]; time.sleep(3)']
+Attaching to kernel allocators, Ctrl+C to quit.
+[12:03:22] Top 10 stacks with outstanding allocations:
+	16640 bytes in 2 allocations from stack
+		0xffffffff9a068dce	kmem_cache_alloc_node_noprof+0x32e [kernel]
+		0xffffffff99c48c5c	copy_process+0x29c [kernel]
+		0xffffffff99c4b7f8	kernel_clone+0xc8 [kernel]
+		0xffffffff99c4bf07	__x64_sys_vfork+0x47 [kernel]
+		0xffffffff9ab361b0	do_syscall_64+0x100 [kernel]
+		0xffffffff99800130	entry_SYSCALL_64_after_hwframe+0x77 [kernel]
+	24576 bytes in 6 allocations from stack
+		0xffffffff9a04f6f5	__alloc_frozen_pages_noprof+0x355 [kernel]
+		0xffffffff9a0909ba	alloc_pages_mpol+0xaa [kernel]
+		0xffffffff9a090b1b	alloc_pages_noprof+0x4b [kernel]
+		0xffffffff99c2caf0	pte_alloc_one+0x20 [kernel]
+		0xffffffff9a016c53	__handle_mm_fault+0x1383 [kernel]
+		0xffffffff9a0178f5	handle_mm_fault+0xb5 [kernel]
+		0xffffffff99c2ab76	do_user_addr_fault+0x206 [kernel]
+		0xffffffff9ab3e528	exc_page_fault+0x88 [kernel]
+		0xffffffff998012a6	asm_exc_page_fault+0x26 [kernel]
+	24576 bytes in 6 allocations from stack
+		0xffffffff9a04f6f5	__alloc_frozen_pages_noprof+0x355 [kernel]
+		0xffffffff9a0909ba	alloc_pages_mpol+0xaa [kernel]
+		0xffffffff9a09299e	vma_alloc_folio_noprof+0x6e [kernel]
+		0xffffffff9a00dbfa	do_wp_page+0x6fa [kernel]

@@ -1,0 +1,19 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// vfsread.bt - vfs_read() latency per process with fentry/fexit (BTF trampoline):
+// typed arguments (args.count) and the return value (retval) without kretprobe.
+fentry:vfs_read
+{
+	@start[tid] = nsecs;
+	@req[comm] = hist(args.count);
+}
+
+fexit:vfs_read
+/@start[tid]/
+{
+	@lat_us[comm] = hist((nsecs - @start[tid]) / 1000);
+	@bytes[comm] = sum(retval > 0 ? retval : 0);
+	delete(@start, tid);
+}
+
+END { clear(@start); }

@@ -1,0 +1,15 @@
+// i-release-cycle.dot - one development cycle: 7.3 -> 7.4 (dates from kernel.org / facts)
+digraph cycle {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.2; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  r73  [label="7.3\n2026-10-18", fillcolor="#dfe9d8", color="#4f7a3a"];
+  mw   [label="merge window\n2 weeks\n~18,600 changesets", fillcolor="#ffffff"];
+  rc1  [label="7.4-rc1\n2026-11-01"];
+  rcs  [label="rc2 ... rc6 (2026-12-06)\none -rc per Sunday\nfixes only"];
+  r74  [label="7.4 (expected\n2026-12-20, or 12-27\nwith an rc8)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  s1   [label="7.3.1 ... 7.3.8 (2026-12-06)\nstable: fixes already in mainline"];
+  eol  [label="7.3.y end of life\n(a few weeks after 7.4)", fillcolor="#ffffff"];
+  r73 -> mw -> rc1 -> rcs -> r74;
+  r73 -> s1 [label="stable team"]; s1 -> eol;
+}

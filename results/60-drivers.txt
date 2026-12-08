@@ -1,0 +1,908 @@
+### build: kernel modules against 7.3.8 (W=1)
+$ make -C fmsg
+$ make -C ring
+$ make -C miscmem
+$ make -C kramdisk
+$ make -C edu
+$ make -C lbusb
+$ make -C ttyloop
+$ make -C user
+427488 edu/edu.ko
+369584 fmsg/fmsg.ko
+412264 kramdisk/kramdisk.ko
+429784 lbusb/lbusb.ko
+349024 miscmem/miscmem.ko
+402968 ring/ring.ko
+403784 ttyloop/ttyloop.ko
+### build: the same modules for the KASAN kernel
+7.3.8-kasan SMP preempt mod_unload modversions 
+
+### VM A: lab/vm.sh sh inner-a.sh
+
+======== A1. fmsg: the slide 200-204 message queue, 7.3 port ========
+$ insmod fmsg/fmsg.ko
+$ grep -E '^Char|fmsg' /proc/devices
+Character devices:
+240 fmsg
+$ ls -l /dev/fmsg0
+crw------- 1 root root 240, 0 Dec  8 07:33 /dev/fmsg0
+$ cat /sys/class/fmsg/fmsg0/uevent
+MAJOR=240
+MINOR=0
+DEVNAME=fmsg0
+$ printf one > /dev/fmsg0; printf two > /dev/fmsg0; cat /dev/fmsg0 | od -An -c
+   o   n   e  \0   t   w   o  \0
+$ cat /dev/fmsg0 | wc -c
+0
+$ head -c 100 /dev/zero > /dev/fmsg0
+head: write error: Invalid argument
+[exit status 1]
+$ printf hello > /dev/fmsg0; dd if=/dev/fmsg0 bs=2 count=1 status=none
+dd: error reading '/dev/fmsg0': Invalid argument
+[exit status 1]
+$ rmmod fmsg
+--- the slide-267 way: no device_create() assumed, mknod by hand
+$ sh scripts/load_manual.sh fmsg/fmsg.ko fmsg /tmp/fmsg-manual
+crw-rw-rw- 1 root root 240, 0 Dec  8 07:34 /tmp/fmsg-manual
+$ echo via-manual-node > /tmp/fmsg-manual; od -An -c /dev/fmsg0
+   v   i   a   -   m   a   n   u   a   l   -   n   o   d   e  \n
+  \0
+$ rmmod fmsg
+$ insmod fmsg/fmsg.ko major=240
+$ grep fmsg /proc/devices; ls -l /dev/fmsg0
+240 fmsg
+crw------- 1 root root 240, 0 Dec  8 07:34 /dev/fmsg0
+$ rmmod fmsg
+$ dmesg | grep fmsg
+[    9.749463] fmsg: loading out-of-tree module taints kernel.
+[    9.775015] fmsg: registered 240:0
+[   10.390913] fmsg: unloaded (1 messages dropped)
+[   10.787131] fmsg: registered 240:0
+[   11.165063] fmsg: unloaded (0 messages dropped)
+[   11.302573] fmsg: registered 240:0
+[   11.457953] fmsg: unloaded (0 messages dropped)
+
+======== A2. ring: blocking ring buffer, poll, fasync, ioctl ========
+$ insmod ring/ring.ko
+$ ls -l /dev/ring*; ls /sys/class/ring/
+crw-rw-rw- 1 root root 240, 0 Dec  8 07:34 /dev/ring0
+crw-rw-rw- 1 root root 240, 1 Dec  8 07:34 /dev/ring1
+ring0
+ring1
+$ sh scripts/devnode-inspect.sh /dev/null /dev/urandom /dev/ring0 /dev/ring1 /dev/kmsg /dev/ptmx /dev/console /dev/ttyS0
+NODE               TYPE MAJ:MIN  MAJOR-NAME SUBSYSTEM  DRIVER       SYSFS-PATH
+/dev/null          c    1:3      mem        mem        -            /devices/virtual/mem/null
+/dev/urandom       c    1:9      mem        mem        -            /devices/virtual/mem/urandom
+/dev/ring0         c    240:0    ring       ring       -            /devices/virtual/ring/ring0
+/dev/ring1         c    240:1    ring       ring       -            /devices/virtual/ring/ring1
+/dev/kmsg          c    1:11     mem        mem        -            /devices/virtual/mem/kmsg
+/dev/ptmx          c    5:2      /dev/tty   tty        -            /devices/virtual/tty/ptmx
+/dev/console       c    5:1      /dev/tty   tty        -            /devices/virtual/tty/console
+/dev/ttyS0         c    4:64     /dev/vc/0  tty        port         /devices/pnp0/00:03/00:03:0/00:03:0.0/tty/ttyS0
+$ user/ring_test /dev/ring0
+1. /dev/ring0: capacity 4096 bytes (RING_IOCGSIZE = 0x80047201)
+2. O_NONBLOCK read on empty ring: -1 (EAGAIN)
+3. poll(empty): 1, revents=POLLOUT
+reader: read() returned 5 "hello" after 201 ms
+5. non-blocking writes stored 4096 bytes, then EAGAIN
+   RING_IOCGCOUNT=4096, poll(full): revents=POLLIN (no POLLOUT)
+6. SIGIO received 1 time(s) after a write by another fd
+7. lseek: ESPIPE (stream_open)
+8. unknown ioctl: ENOTTY
+   RING_IOCSSIZE 8: EINVAL
+   RING_IOCGSTATS with a bad pointer: EFAULT
+9. stats: in=4105 out=9 read_waits=1 write_waits=0
+$ user/ring_ioctl /dev/ring0 decode
+RING_IOCRESET   0x00007200 dir=none       type='r' nr=0 size=0
+RING_IOCGSIZE   0x80047201 dir=read       type='r' nr=1 size=4
+RING_IOCGCOUNT  0x80047202 dir=read       type='r' nr=2 size=4
+RING_IOCGSTATS  0x80187203 dir=read       type='r' nr=3 size=24
+RING_IOCSSIZE   0x40047204 dir=write      type='r' nr=4 size=4
+$ user/ring_ioctl /dev/ring1 size; user/ring_ioctl /dev/ring1 setsize 64; user/ring_ioctl /dev/ring1 size
+size 4096
+size set to 64
+size 64
+$ printf 'some bytes' > /dev/ring1; user/ring_ioctl /dev/ring1 count; user/ring_ioctl /dev/ring1 setsize 128
+count 10
+setsize: Device or resource busy
+[exit status 1]
+$ user/ring_ioctl /dev/ring1 reset; user/ring_ioctl /dev/ring1 stats
+reset
+in 10 out 0 read_waits 0 write_waits 0
+--- a blocked reader seen from the shell
+$ cat /dev/ring1 & sleep 0.3; cat /proc/$!/wchan; echo; echo 'woken up by echo' > /dev/ring1; sleep 0.2; kill $!
+ring_read
+woken up by echo
+$ dd if=/dev/zero of=/dev/ring1 bs=1 count=200 oflag=nonblock status=none
+dd: error writing '/dev/ring1': Resource temporarily unavailable
+[exit status 1]
+$ rmmod ring
+
+======== A3. miscmem: misc device, llseek ========
+$ insmod miscmem/miscmem.ko
+$ ls -l /dev/miscmem; grep miscmem /proc/misc
+crw-rw-rw- 1 root root 10, 259 Dec  8 07:34 /dev/miscmem
+259 miscmem
+$ user/miscmem_test
+pwrite("at-100", off 100) = 6
+pread(6, off 100) = 6 "at-100"
+lseek(0, SEEK_END) = 4096
+read at end = 0 (EOF)
+write at end = -1 (ENOSPC)
+lseek(-6, SEEK_CUR) = 4090
+lseek(5000, SEEK_SET) = -1 (EINVAL)
+$ printf ABCDEF | dd of=/dev/miscmem bs=1 seek=4090 status=none; dd if=/dev/miscmem bs=1 skip=4090 status=none | od -An -c
+   A   B   C   D   E   F
+$ rmmod miscmem
+
+======== A4. majors ========
+$ sed -n '1,12p' /proc/devices
+Character devices:
+  1 mem
+  4 /dev/vc/0
+  4 tty
+  4 ttyS
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+  7 vcs
+ 10 misc
+ 13 input
+ 21 sg
+$ sh scripts/majors.sh
+Character majors in use: 34
+Block majors in use:     21
+Free dynamic-range char majors (234-254): 240 239 238 237 236 235 234 
+Dynamic majors handed out (char, >= 234): 241=mei 242=virtio-portsdev 243=virtio-portsdev 244=virtio-portsdev 245=virtio-portsdev 246=virtio-portsdev 247=virtio-portsdev 248=bsg 249=watchdog 250=ptp 251=pps 252=rtc 253=dax 254=gpiochip 
+
+======== A5. kramdisk: blk-mq RAM disk ========
+$ insmod kramdisk/kramdisk.ko size_mb=16 hw_queues=2
+$ grep -E '^Block|kramdisk' /proc/devices; ls -l /dev/kramdisk0
+Block devices:
+251 kramdisk
+brw-rw---- 1 root disk 251, 0 Dec  8 07:34 /dev/kramdisk0
+$ lsblk /dev/kramdisk0
+NAME      MAJ:MIN RM SIZE RO TYPE MOUNTPOINTS
+kramdisk0 251:0    0  16M  0 disk 
+$ sh scripts/blkinfo.sh kramdisk0
+kramdisk0: dev 251:0, 32768 sectors of 512 bytes, removable=0 ro=0
+  queue/logical_block_size     512
+  queue/physical_block_size    4096
+  queue/minimum_io_size        4096
+  queue/max_hw_sectors_kb      512
+  queue/max_sectors_kb         512
+  queue/max_segments           128
+  queue/discard_granularity    4096
+  queue/discard_max_hw_bytes   2199023255040
+  queue/write_zeroes_max_bytes 2199023255040
+  queue/rotational             0
+  queue/nr_requests            64
+  queue/scheduler              [none] mq-deadline kyber 
+  queue/io_poll                0
+  queue/write_cache            write through
+  queue/nomerges               0
+  mq/0: cpu_list=1 nr_tags=64
+  mq/1: cpu_list=0 nr_tags=64
+  stat: reads=1 read_sectors=8 writes=0 write_sectors=0 discards=0 flushes=0
+  blockdev: size64 ss pbsz ra = 16777216 512 4096 256
+$ user/blk_ioctl /dev/kramdisk0
+BLKGETSIZE64  16777216 bytes
+BLKGETSIZE    32768 sectors of 512 bytes
+BLKSSZGET     512 (logical block size)
+BLKPBSZGET    4096 (physical block size)
+BLKROGET      0
+BLKRAGET      256 sectors of read-ahead
+HDIO_GETGEO   C/H/S 512/4/16 start 0
+--- raw I/O with O_DIRECT: write 4 MiB, read back, compare
+$ dd if=/dev/urandom of=/tmp/pat bs=1M count=4 status=none
+$ dd if=/tmp/pat of=/dev/kramdisk0 bs=1M oflag=direct 2>&1 | tail -1
+4194304 bytes (4.2 MB, 4.0 MiB) copied, 0.00552597 s, 759 MB/s
+$ dd if=/dev/kramdisk0 of=/tmp/back bs=1M count=4 iflag=direct 2>&1 | tail -1
+4194304 bytes (4.2 MB, 4.0 MiB) copied, 0.0318067 s, 132 MB/s
+$ cmp /tmp/pat /tmp/back && echo identical
+identical
+--- partitions
+$ printf 'label: dos
+,8M,L
+,,L
+' | sfdisk -q /dev/kramdisk0
+$ ls -l /dev/kramdisk0*; cat /proc/partitions | grep -E 'major|kramdisk'
+brw-rw---- 1 root disk 251, 0 Dec  8 07:34 /dev/kramdisk0
+brw------- 1 root root 251, 1 Dec  8 07:34 /dev/kramdisk0p1
+brw------- 1 root root 251, 2 Dec  8 07:34 /dev/kramdisk0p2
+major minor  #blocks  name
+ 251        0      16384 kramdisk0
+ 251        1       8192 kramdisk0p1
+ 251        2       7168 kramdisk0p2
+$ lsblk -o NAME,MAJ:MIN,SIZE,TYPE,PHY-SEC,LOG-SEC,ROTA,SCHED /dev/kramdisk0
+NAME          MAJ:MIN SIZE TYPE PHY-SEC LOG-SEC ROTA SCHED
+kramdisk0     251:0    16M disk    4096     512    0 none
+|-kramdisk0p1 251:1     8M part    4096     512    0 none
+`-kramdisk0p2 251:2     7M part    4096     512    0 none
+--- ext4 created by user-space tools, checked and filled with debugfs
+$ mkfs.ext4 -q -L drv60 /dev/kramdisk0p1
+$ dumpe2fs -h /dev/kramdisk0p1 2>/dev/null | grep -E 'volume name|Block count|Block size|Filesystem features'
+Filesystem volume name:   drv60
+Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum
+Block count:              8192
+Block size:               1024
+$ debugfs -w -R 'write /etc/os-release os-release' /dev/kramdisk0p1
+debugfs 1.47.2 (1-Jan-2025)
+Allocated inode: 13
+$ debugfs -R 'ls -l /' /dev/kramdisk0p1 2>/dev/null
+      2   40755 (2)      0      0    1024  8-Dec-2026 07:34 .
+      2   40755 (2)      0      0    1024  8-Dec-2026 07:34 ..
+     11   40700 (2)      0      0   12288  8-Dec-2026 07:34 lost+found
+     13  100644 (1)      0      0     286  8-Dec-2026 07:34 os-release
+
+$ e2fsck -fn /dev/kramdisk0p1
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+drv60: 13/2048 files (7.7% non-contiguous), 1651/8192 blocks
+$ mkdir -p /tmp/mnt; mount -t ext4 /dev/kramdisk0p1 /tmp/mnt
+mount: /tmp/mnt: unknown filesystem type 'ext4'.
+       dmesg(1) may have more information after failed mount system call.
+[exit status 32]
+$ grep -v nodev /proc/filesystems
+	squashfs
+	iso9660
+	fuseblk
+--- a real mount: an ISO 9660 image written to partition 2
+$ echo 'hello from an ISO 9660 file system on kramdisk0p2' > /tmp/h.txt
+$ python3 -I scripts/mkiso.py /tmp/t.iso hello.txt /tmp/h.txt
+/tmp/t.iso: 45056 bytes, 22 sectors, file HELLO.TXT (50 bytes)
+$ dd if=/tmp/t.iso of=/dev/kramdisk0p2 bs=2048 status=none
+$ mount -t iso9660 -o ro /dev/kramdisk0p2 /tmp/mnt && ls -l /tmp/mnt && cat /tmp/mnt/hello.txt
+total 1
+-r-xr-xr-x 1 root root 50 Dec  8  2026 hello.txt
+hello from an ISO 9660 file system on kramdisk0p2
+$ grep kramdisk /proc/mounts
+/dev/kramdisk0p2 /tmp/mnt iso9660 ro,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8 0 0
+$ umount /tmp/mnt
+--- I/O scheduler and counters
+$ cat /sys/block/kramdisk0/queue/scheduler; echo mq-deadline > /sys/block/kramdisk0/queue/scheduler; cat /sys/block/kramdisk0/queue/scheduler
+[none] mq-deadline kyber 
+none [mq-deadline] kyber 
+$ ls /sys/kernel/debug/block/kramdisk0/
+hctx0
+hctx1
+pm_only
+poll_stat
+requeue_list
+sched
+state
+zone_wplugs
+$ ls /sys/kernel/debug/block/kramdisk0/hctx0/; cat /sys/kernel/debug/block/kramdisk0/hctx0/tags | head -4
+active
+busy
+cpu1
+ctx_map
+dispatch
+dispatch_busy
+flags
+sched_tags
+sched_tags_bitmap
+state
+tags
+tags_bitmap
+type
+nr_tags=64
+nr_reserved_tags=0
+active_queues=0
+
+$ cat /sys/block/kramdisk0/stat
+     165        0    10524        0       27       39    10792        2        0       11        5        2        0    16386        1        0        0
+$ dd if=/dev/kramdisk0 of=/dev/null bs=1M iflag=direct 2>&1 | tail -1
+16777216 bytes (17 MB, 16 MiB) copied, 0.0057339 s, 2.9 GB/s
+$ rmmod kramdisk
+--- the in-tree references: null_blk (blk-mq, no data) and brd
+$ modprobe null_blk nr_devices=1 gb=4 queue_mode=2 submit_queues=2 hw_queue_depth=64
+$ sh scripts/blkinfo.sh nullb0
+nullb0: dev 251:0, 8388608 sectors of 512 bytes, removable=0 ro=0
+  queue/logical_block_size     512
+  queue/physical_block_size    512
+  queue/minimum_io_size        512
+  queue/max_hw_sectors_kb      127
+  queue/max_sectors_kb         127
+  queue/max_segments           128
+  queue/discard_granularity    0
+  queue/discard_max_hw_bytes   0
+  queue/write_zeroes_max_bytes 0
+  queue/rotational             0
+  queue/nr_requests            64
+  queue/scheduler              [none] mq-deadline kyber 
+  queue/io_poll                1
+  queue/write_cache            write through
+  queue/nomerges               0
+  mq/0: cpu_list=1 nr_tags=64
+  mq/1: cpu_list=0 nr_tags=64
+  mq/2: cpu_list=0, 1 nr_tags=64
+  stat: reads=1 read_sectors=8 writes=0 write_sectors=0 discards=0 flushes=0
+  blockdev: size64 ss pbsz ra = 4294967296 512 512 256
+$ dd if=/dev/nullb0 of=/dev/null bs=1M count=4096 iflag=direct 2>&1 | tail -1
+4294967296 bytes (4.3 GB, 4.0 GiB) copied, 0.419649 s, 10.2 GB/s
+$ mkdir /sys/kernel/config/nullb/demo; echo 64 > /sys/kernel/config/nullb/demo/size; echo 4096 > /sys/kernel/config/nullb/demo/blocksize; echo 1 > /sys/kernel/config/nullb/demo/memory_backed; echo 1 > /sys/kernel/config/nullb/demo/power; ls /sys/kernel/config/nullb/; lsblk -o NAME,MAJ:MIN,SIZE,LOG-SEC /dev/nullb0 /dev/demo
+demo
+features
+NAME   MAJ:MIN SIZE LOG-SEC
+nullb0 251:0     4G     512
+demo   251:1    64M    4096
+$ echo 0 > /sys/kernel/config/nullb/demo/power; rmdir /sys/kernel/config/nullb/demo; rmmod null_blk
+$ modprobe brd
+modprobe: FATAL: Module brd not found in directory /lib/modules/7.3.8
+[exit status 1]
+
+======== A6. ttyloop: null-modem TTY pair ========
+$ insmod ttyloop/ttyloop.ko
+$ grep -E 'ttyloop|serial|pty' /proc/tty/drivers
+ttyloop              /dev/ttyloop  240 0-1 serial
+serial_8250          /dev/ttyS       4 64-95 serial
+pty_slave            /dev/pts      136 0-1048575 pty:slave
+pty_master           /dev/ptm      128 0-1048575 pty:master
+$ cat /proc/tty/ldiscs
+n_tty       0
+input       2
+n_null     27
+$ ls -l /dev/ttyloop*; ls /sys/class/tty/ttyloop0/
+crw------- 1 root root 240, 0 Dec  8 07:34 /dev/ttyloop0
+crw------- 1 root root 240, 1 Dec  8 07:34 /dev/ttyloop1
+dev
+power
+subsystem
+uevent
+$ stty -F /dev/ttyloop1 -a
+speed 115200 baud; rows 0; columns 0; line = 0;
+intr = ^C; quit = ^\; erase = ^?; kill = ^U; eof = ^D; eol = <undef>;
+eol2 = <undef>; swtch = <undef>; start = ^Q; stop = ^S; susp = ^Z; rprnt = ^R;
+werase = ^W; lnext = ^V; discard = ^O; min = 1; time = 0;
+-parenb -parodd -cmspar cs8 -hupcl -cstopb cread clocal -crtscts
+-ignbrk -brkint -ignpar -parmrk -inpck -istrip -inlcr -igncr -icrnl -ixon -ixoff
+-iuclc -ixany -imaxbel -iutf8
+-opost -olcuc -ocrnl -onlcr -onocr -onlret -ofill -ofdel nl0 cr0 tab0 bs0 vt0
+ff0
+-isig -icanon -iexten -echo -echoe -echok -echonl -noflsh -xcase -tostop
+-echoprt -echoctl -echoke -flusho -extproc
+$ user/tty_test
+1. default lflag ICANON=0 ECHO=0, speed 115200
+   ttyloop1 got 6 bytes: ping\x0d\x0a
+2. canonical, partial line: read returned 0 (no newline yet)
+   after "lx<DEL>o<CR>": 6 bytes "hello"
+3. after cfsetspeed(B9600): ospeed is B9600
+$ stty -F /dev/ttyloop0 9600 && stty -F /dev/ttyloop0 speed
+9600
+$ cat /dev/ttyloop1 & sleep 0.2; echo 'through the cable' > /dev/ttyloop0; sleep 0.2; kill $!
+through the cable
+$ cat /proc/tty/driver/ttyloop
+ttyloop: null-modem pair
+0: tx:32 rx:0 dropped:0
+1: tx:0 rx:32 dropped:0
+$ rmmod ttyloop
+$ ls /sys/class/tty/ttyS0/ | paste -sd' '; cat /sys/class/tty/ttyS0/type /sys/class/tty/ttyS0/uartclk
+close_delay closing_wait console custom_divisor dev device flags io_type iomem_base iomem_reg_shift irq line port power rx_trig_bytes subsystem type uartclk uevent xmit_fifo_size
+4
+1843200
+
+======== A7. /dev, devtmpfs, uevents and udev ========
+$ mount | grep -E 'devtmpfs|/run '
+devtmpfs on /dev type devtmpfs (rw,relatime,size=480588k,nr_inodes=120147,mode=755)
+run on /run type tmpfs (rw,relatime,mode=755)
+$ ls /sys/kernel/uevent_helper /proc/sys/kernel/hotplug
+ls: cannot access '/sys/kernel/uevent_helper': No such file or directory
+ls: cannot access '/proc/sys/kernel/hotplug': No such file or directory
+[exit status 2]
+$ pgrep -a systemd-udevd | head -1; udevadm --version
+71 /usr/lib/systemd/systemd-udevd --daemon
+257
+--- kernel uevents on the netlink socket
+$ user/uevent_listen -t 3 & sleep 0.5; insmod fmsg/fmsg.ko; echo change > /sys/class/fmsg/fmsg0/uevent; rmmod fmsg; wait
+listening for 3 s
+add@/class/fmsg
+    ACTION=add
+    DEVPATH=/class/fmsg
+    SUBSYSTEM=class
+    SEQNUM=1718
+add@/devices/virtual/fmsg/fmsg0
+    ACTION=add
+    DEVPATH=/devices/virtual/fmsg/fmsg0
+    SUBSYSTEM=fmsg
+    MAJOR=240
+    MINOR=0
+    DEVNAME=fmsg0
+    SEQNUM=1719
+add@/module/fmsg
+    ACTION=add
+    DEVPATH=/module/fmsg
+    SUBSYSTEM=module
+    SEQNUM=1720
+change@/devices/virtual/fmsg/fmsg0
+    ACTION=change
+    DEVPATH=/devices/virtual/fmsg/fmsg0
+    SUBSYSTEM=fmsg
+    SYNTH_UUID=0
+    MAJOR=240
+    MINOR=0
+    DEVNAME=fmsg0
+    SEQNUM=1721
+remove@/devices/virtual/fmsg/fmsg0
+    ACTION=remove
+    DEVPATH=/devices/virtual/fmsg/fmsg0
+    SUBSYSTEM=fmsg
+    MAJOR=240
+    MINOR=0
+    DEVNAME=fmsg0
+    SEQNUM=1722
+remove@/class/fmsg
+    ACTION=remove
+    DEVPATH=/class/fmsg
+    SUBSYSTEM=class
+    SEQNUM=1723
+remove@/module/fmsg
+    ACTION=remove
+    DEVPATH=/module/fmsg
+    SUBSYSTEM=module
+    SEQNUM=1724
+$ timeout 2 udevadm monitor --kernel --udev --subsystem-match=misc & sleep 0.5; insmod miscmem/miscmem.ko; sleep 0.5; rmmod miscmem; wait
+monitor will print the received events for:
+UDEV - the event which udev sends out after rule processing
+KERNEL - the kernel uevent
+
+KERNEL[28.240744] add      /devices/virtual/misc/miscmem (misc)
+UDEV  [28.250786] add      /devices/virtual/misc/miscmem (misc)
+KERNEL[28.900525] remove   /devices/virtual/misc/miscmem (misc)
+UDEV  [29.217895] remove   /devices/virtual/misc/miscmem (misc)
+--- a rules file, tested then applied
+$ mkdir -p /run/udev/rules.d; cp udev/99-drv60.rules /run/udev/rules.d/; udevadm control --reload
+$ insmod ring/ring.ko
+$ udevadm settle
+$ ls -l /dev/ring0 /dev/drv60/
+crw-rw---- 1 root dialout 240, 0 Dec  8 07:34 /dev/ring0
+
+/dev/drv60/:
+total 0
+lrwxrwxrwx 1 root root 8 Dec  8 07:34 ring-0 -> ../ring0
+lrwxrwxrwx 1 root root 8 Dec  8 07:34 ring-1 -> ../ring1
+$ udevadm info /dev/ring0
+P: /devices/virtual/ring/ring0
+M: ring0
+R: 0
+J: c240:0
+U: ring
+D: c 240:0
+N: ring0
+L: 0
+S: drv60/ring-0
+E: DEVPATH=/devices/virtual/ring/ring0
+E: DEVNAME=/dev/ring0
+E: DEVMODE=0666
+E: MAJOR=240
+E: MINOR=0
+E: SUBSYSTEM=ring
+E: USEC_INITIALIZED=31285780
+E: DEVLINKS=/dev/drv60/ring-0
+
+$ udevadm info --attribute-walk /sys/class/ring/ring0 | sed -n '1,20p'
+
+Udevadm info starts with the device specified by the devpath and then
+walks up the chain of parent devices. It prints for every device
+found, all possible attributes in the udev rules key format.
+A rule to match, can be composed by the attributes of the device
+and the attributes from one single parent device.
+
+  looking at device '/devices/virtual/ring/ring0':
+    KERNEL=="ring0"
+    SUBSYSTEM=="ring"
+    DRIVER==""
+    ATTR{power/control}=="auto"
+    ATTR{power/runtime_active_time}=="0"
+    ATTR{power/runtime_status}=="unsupported"
+    ATTR{power/runtime_suspended_time}=="0"
+$ udevadm test --action=add /sys/class/ring/ring0 2>&1 | sed -n '/99-drv60.rules:/,$p'
+ring0: /run/udev/rules.d/99-drv60.rules:8 GROUP 20
+ring0: /run/udev/rules.d/99-drv60.rules:8 MODE 0660
+ring0: /run/udev/rules.d/99-drv60.rules:8 Added SYMLINK 'drv60/ring-0'
+Unload kernel module index.
+Unloaded link configuration context.
+This program is for debugging only, it does not run any program
+specified by a RUN key. It may show incorrect results, because
+some values may be different, or not available at a simulation run.
+
+Properties:
+  DEVPATH=/devices/virtual/ring/ring0
+  DEVNAME=/dev/ring0
+  DEVMODE=0666
+  MAJOR=240
+  MINOR=0
+  ACTION=add
+  SUBSYSTEM=ring
+  DEVLINKS=/dev/drv60/ring-0
+  USEC_INITIALIZED=31285780
+Device node symlinks: (priority=0)
+  /dev/drv60/ring-0
+Inotify watch:
+  disabled
+Device node group:
+  dialout (gid=20)
+Device node permission:
+  0660
+$ insmod kramdisk/kramdisk.ko; printf 'label: dos
+,,L
+' | sfdisk -q /dev/kramdisk0; udevadm settle; ls -l /dev/disk/by-drv60/
+total 0
+lrwxrwxrwx 1 root root 15 Dec  8 07:34 ram -> ../../kramdisk0
+lrwxrwxrwx 1 root root 17 Dec  8 07:34 ram-part1 -> ../../kramdisk0p1
+$ insmod ttyloop/ttyloop.ko; udevadm settle; ls -l /dev/null-modem-*
+lrwxrwxrwx 1 root root 8 Dec  8 07:34 /dev/null-modem-0 -> ttyloop0
+lrwxrwxrwx 1 root root 8 Dec  8 07:34 /dev/null-modem-1 -> ttyloop1
+$ rmmod ring kramdisk ttyloop; udevadm settle; ls /dev/drv60 /dev/disk/by-drv60 /dev/null-modem-* 2>&1
+ls: cannot access '/dev/drv60': No such file or directory
+ls: cannot access '/dev/disk/by-drv60': No such file or directory
+ls: cannot access '/dev/null-modem-*': No such file or directory
+[exit status 2]
+
+======== A8. kernel log check ========
+$ dmesg | grep -ciE 'warning|bug:|lockdep|circular|refcount|leak|kasan' ; true
+0
+$ dmesg | grep -iE 'warning|bug:|lockdep|circular|refcount_t|leak|kasan' || echo 'no warnings in dmesg'
+no warnings in dmesg
+
+### VM B: lab/vm.sh -q "-device edu -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0" sh inner-b.sh
+edu device found at 0000:00:0b.0
+
+======== B1. PCI enumeration ========
+$ lspci -nn
+00:00.0 Host bridge [0600]: Intel Corporation 440FX - 82441FX PMC [Natoma] [8086:1237] (rev 02)
+00:01.0 ISA bridge [0601]: Intel Corporation 82371SB PIIX3 ISA [Natoma/Triton II] [8086:7000]
+00:01.1 IDE interface [0101]: Intel Corporation 82371SB PIIX3 IDE [Natoma/Triton II] [8086:7010]
+00:01.3 Bridge [0680]: Intel Corporation 82371AB/EB/MB PIIX4 ACPI [8086:7113] (rev 03)
+00:02.0 Unclassified device [0002]: Red Hat, Inc. Virtio filesystem [1af4:1009]
+00:03.0 Unclassified device [0002]: Red Hat, Inc. Virtio filesystem [1af4:1009]
+00:04.0 System peripheral [0880]: Intel Corporation 6300ESB Watchdog Timer [8086:25ab]
+00:05.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+00:06.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+00:07.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+00:08.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+00:09.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+00:0a.0 Communication controller [0780]: Red Hat, Inc. Virtio console [1af4:1003]
+00:0b.0 Unclassified device [00ff]: Device [1234:11e8] (rev 10)
+00:0c.0 USB controller [0c03]: Red Hat, Inc. QEMU XHCI Host Controller [1b36:000d] (rev 01)
+$ lspci -t
+-[0000:00]-+-00.0
+           +-01.0
+           +-01.1
+           +-01.3
+           +-02.0
+           +-03.0
+           +-04.0
+           +-05.0
+           +-06.0
+           +-07.0
+           +-08.0
+           +-09.0
+           +-0a.0
+           +-0b.0
+           \-0c.0
+$ lspci -vvv -nn -s 0000:00:0b.0
+00:0b.0 Unclassified device [00ff]: Device [1234:11e8] (rev 10)
+	Subsystem: Red Hat, Inc. Device [1af4:1100]
+	Control: I/O+ Mem+ BusMaster- SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR+ FastB2B- DisINTx-
+	Status: Cap+ 66MHz- UDF- FastB2B- ParErr- DEVSEL=fast >TAbort- <TAbort- <MAbort- >SERR- <PERR- INTx-
+	Interrupt: pin A routed to IRQ 11
+	Region 0: Memory at fea00000 (32-bit, non-prefetchable) [size=1M]
+	Capabilities: [40] MSI: Enable- Count=1/1 Maskable- 64bit+
+		Address: 0000000000000000  Data: 0000
+
+$ ls /sys/bus/pci/devices/0000:00:0b.0 | paste -sd' '
+ari_enabled broken_parity_status class config consistent_dma_mask_bits d3cold_allowed device dma_mask_bits driver_override enable firmware_node irq link local_cpulist local_cpus modalias msi_bus numa_node power power_state remove rescan resource resource0 revision subsystem subsystem_device subsystem_vendor uevent vendor waiting_for_supplier wakeup
+$ cat /sys/bus/pci/devices/0000:00:0b.0/vendor /sys/bus/pci/devices/0000:00:0b.0/device /sys/bus/pci/devices/0000:00:0b.0/class /sys/bus/pci/devices/0000:00:0b.0/revision /sys/bus/pci/devices/0000:00:0b.0/irq /sys/bus/pci/devices/0000:00:0b.0/resource | head -4
+0x1234
+0x11e8
+0x00ff00
+0x10
+$ sh scripts/pci-cfgdump.sh 0000:00:0b.0
+config space of 0000:00:0b.0: 256 bytes
+  vendor:device   1234:11e8
+  command/status  0x0103 / 0x0010
+    I/O=1 MEM=1 BusMaster=0 INTxDisable=0
+  revision        0x10
+  class           0x00ff00 (base/sub/prog-if)
+  header type     0x00
+  subsystem       1af4:1100
+  IRQ line/pin    11 / 1 (pin 1=INTA)
+  BAR0            0xfea00000 memory base 0xfea00000 32-bit
+  capability @0x40: MSI control=0x0080
+$ setpci -s 0000:00:0b.0 VENDOR_ID DEVICE_ID COMMAND STATUS CAPABILITIES
+1234
+11e8
+0103
+0010
+40
+$ setpci -s 0000:00:0b.0 0x40.l
+00800005
+$ setpci -s 0000:00:0b.0 COMMAND=0x400:0x400; setpci -s 0000:00:0b.0 COMMAND; setpci -s 0000:00:0b.0 COMMAND=0:0x400; setpci -s 0000:00:0b.0 COMMAND
+0503
+0103
+$ lspci -x -s 0000:00:0b.0
+00:0b.0 Unclassified device [00ff]: Device 1234:11e8 (rev 10)
+00: 34 12 e8 11 03 01 10 00 10 00 ff 00 00 00 00 00
+10: 00 00 a0 fe 00 00 00 00 00 00 00 00 00 00 00 00
+20: 00 00 00 00 00 00 00 00 00 00 00 00 f4 1a 00 11
+30: 00 00 00 00 40 00 00 00 00 00 00 00 0b 01 00 00
+
+
+======== B2. MODULE_DEVICE_TABLE, modules.alias and automatic loading ========
+$ modinfo edu/edu.ko | grep -E '^(alias|vermagic|description|depends|name)'
+description:    Driver for the QEMU edu PCI device
+alias:          pci:v00001234d000011E8sv*sd*bc*sc*i*
+depends:        
+name:           edu
+vermagic:       7.3.8 SMP preempt mod_unload modversions 
+$ sh scripts/modalias.sh /sys/bus/pci/devices/0000:00:0b.0
+device:   /sys/bus/pci/devices/0000:00:0b.0
+modalias: pci:v00001234d000011E8sv00001AF4sd00001100bc00scFFi00
+uevent:   PCI_CLASS=FF00 PCI_ID=1234:11E8 PCI_SUBSYS_ID=1AF4:1100 PCI_SLOT_NAME=0000:00:0b.0 MODALIAS=pci:v00001234d000011E8sv00001AF4sd00001100bc00scFFi00 
+modprobe --resolve-alias: (no installed module)
+$ mkdir -p /lib/modules/$(uname -r)/extra; cp edu/edu.ko lbusb/lbusb.ko /lib/modules/$(uname -r)/extra/; depmod -a
+$ grep -E 'edu|lbusb' /lib/modules/$(uname -r)/modules.alias
+alias pci:v00001234d000011E8sv*sd*bc*sc*i* edu
+alias usb:v1D6Bp0104d*dc*dsc*dp*icFFisc00ip00in* lbusb
+$ sh scripts/modalias.sh /sys/bus/pci/devices/0000:00:0b.0
+device:   /sys/bus/pci/devices/0000:00:0b.0
+modalias: pci:v00001234d000011E8sv00001AF4sd00001100bc00scFFi00
+uevent:   PCI_CLASS=FF00 PCI_ID=1234:11E8 PCI_SUBSYS_ID=1AF4:1100 PCI_SLOT_NAME=0000:00:0b.0 MODALIAS=pci:v00001234d000011E8sv00001AF4sd00001100bc00scFFi00 
+modprobe --resolve-alias: edu
+$ mkdir -p /run/udev/rules.d; cp udev/99-drv60.rules /run/udev/rules.d/; udevadm control --reload
+--- replay the 'add' uevent: systemd-udevd runs kmod on MODALIAS
+$ udevadm trigger --action=add /sys/bus/pci/devices/0000:00:0b.0; udevadm settle; lsmod | grep -E '^edu'
+edu                    16384  0
+$ cat /run/drv60-udev.log
+edu 0000:00:0b.0 added
+$ readlink /sys/bus/pci/devices/0000:00:0b.0/driver; dmesg | grep -E 'edu' | tail -3
+../../../bus/pci/drivers/edu
+[   23.881309] edu: loading out-of-tree module taints kernel.
+[   23.985074] edu 0000:00:0b.0: edu v1.0, BAR0 [mem 0xfea00000-0xfeafffff], IRQ 43 (MSI), DMA buffer 0x0000000007d6f000
+
+======== B3. The bound device ========
+$ lspci -vv -nn -k -s 0000:00:0b.0 | grep -E 'Control|Status|Region|MSI|Kernel'
+	Control: I/O+ Mem+ BusMaster+ SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR+ FastB2B- DisINTx+
+	Status: Cap+ 66MHz- UDF- FastB2B- ParErr- DEVSEL=fast >TAbort- <TAbort- <MAbort- >SERR- <PERR- INTx-
+	Region 0: Memory at fea00000 (32-bit, non-prefetchable) [size=1M]
+	Capabilities: [40] MSI: Enable+ Count=1/1 Maskable- 64bit+
+	Kernel driver in use: edu
+	Kernel modules: edu
+$ ls /sys/bus/pci/devices/0000:00:0b.0/msi_irqs; grep edu /proc/interrupts
+43
+  43:          0          0  PCI-MSI-0000:00:0b.0     0-edge      edu
+ RES:         65         85  Rescheduling interrupts
+$ sh scripts/pci-cfgdump.sh 0000:00:0b.0 | grep -E 'command|BusMaster|MSI'
+  command/status  0x0507 / 0x0010
+    I/O=1 MEM=1 BusMaster=1 INTxDisable=1
+  capability @0x40: MSI control=0x0081
+$ cat /sys/bus/pci/devices/0000:00:0b.0/ident
+0x010000ed
+$ echo 0x12345678 > /sys/bus/pci/devices/0000:00:0b.0/liveness; cat /sys/bus/pci/devices/0000:00:0b.0/liveness
+0xedcba987
+$ for n in 1 5 10 12; do echo $n > /sys/bus/pci/devices/0000:00:0b.0/factorial; echo "$n! = $(cat /sys/bus/pci/devices/0000:00:0b.0/factorial)"; done
+1! = 1
+5! = 120
+10! = 3628800
+12! = 479001600
+$ echo 1024 > /sys/bus/pci/devices/0000:00:0b.0/dma_test; echo 2048 > /sys/bus/pci/devices/0000:00:0b.0/dma_test; dmesg | grep 'DMA round' 
+[   27.350170] edu 0000:00:0b.0: DMA round trip of 1024 bytes OK (bus addr 0x0000000007d6f000)
+[   27.550146] edu 0000:00:0b.0: DMA round trip of 2048 bytes OK (bus addr 0x0000000007d6f000)
+$ /bin/echo 4096 > /sys/bus/pci/devices/0000:00:0b.0/dma_test
+echo: write error: Invalid argument
+[exit status 1]
+$ echo 0x1000 > /sys/bus/pci/devices/0000:00:0b.0/raise_irq; sleep 0.1; cat /sys/bus/pci/devices/0000:00:0b.0/irq_count
+total 9 raised-by-user 1
+$ grep edu /proc/interrupts
+  43:          0          9  PCI-MSI-0000:00:0b.0     0-edge      edu
+ RES:        103        123  Rescheduling interrupts
+$ ls /sys/bus/pci/drivers/edu/
+0000:00:0b.0
+bind
+module
+new_id
+remove_id
+uevent
+unbind
+--- manual unbind / bind through sysfs
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers/edu/unbind; readlink /sys/bus/pci/devices/0000:00:0b.0/driver || echo unbound
+unbound
+$ echo 0000:00:0b.0 > /sys/bus/pci/drivers/edu/bind; readlink /sys/bus/pci/devices/0000:00:0b.0/driver
+../../../bus/pci/drivers/edu
+$ rmmod edu
+$ dmesg | grep edu
+[   23.881309] edu: loading out-of-tree module taints kernel.
+[   23.985074] edu 0000:00:0b.0: edu v1.0, BAR0 [mem 0xfea00000-0xfeafffff], IRQ 43 (MSI), DMA buffer 0x0000000007d6f000
+[   27.350170] edu 0000:00:0b.0: DMA round trip of 1024 bytes OK (bus addr 0x0000000007d6f000)
+[   27.550146] edu 0000:00:0b.0: DMA round trip of 2048 bytes OK (bus addr 0x0000000007d6f000)
+[   28.317287] edu 0000:00:0b.0: removed after 9 interrupts
+[   28.433645] edu 0000:00:0b.0: edu v1.0, BAR0 [mem 0xfea00000-0xfeafffff], IRQ 43 (MSI), DMA buffer 0x0000000007594000
+[   28.594426] edu 0000:00:0b.0: removed after 0 interrupts
+
+======== B4. USB: xHCI, hubs, an emulated device without a driver ========
+$ lsusb
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 0627:0001 Adomax Technology Co., Ltd QEMU Tablet
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+$ lsusb -t
+/:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/4p, 480M
+    |__ Port 001: Dev 002, If 0, Class=Human Interface Device, Driver=[none], 480M
+/:  Bus 002.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/4p, 5000M
+$ sh scripts/usbtree.sh
+1-1      0627:0001    480 Mbps class 00 "QEMU USB Tablet" driver=usb
+  1-1:1.0      class 03/00/00, 01 endpoints, driver=none
+usb1     1d6b:0002    480 Mbps class 09 "xHCI Host Controller" driver=usb
+usb2     1d6b:0003   5000 Mbps class 09 "xHCI Host Controller" driver=usb
+$ lsusb -v -d 0627:0001 2>/dev/null | grep -E 'bcdUSB|idVendor|idProduct|bNumConfigurations|bInterfaceClass|bEndpointAddress|bmAttributes|Transfer Type|wMaxPacketSize|bInterval' | head -12
+  bcdUSB               2.00
+  idVendor           0x0627 Adomax Technology Co., Ltd
+  idProduct          0x0001 QEMU Tablet
+  bNumConfigurations      1
+    bmAttributes         0xa0
+      bInterfaceClass         3 Human Interface Device
+        bEndpointAddress     0x81  EP 1 IN
+        bmAttributes            3
+          Transfer Type            Interrupt
+        wMaxPacketSize     0x0008  1x 8 bytes
+        bInterval               4
+  bcdUSB               1.00
+$ head -12 /sys/kernel/debug/usb/devices
+
+T:  Bus=01 Lev=00 Prnt=00 Port=00 Cnt=00 Dev#=  1 Spd=480  MxCh= 4
+B:  Alloc=  0/800 us ( 0%), #Int=  0, #Iso=  0
+D:  Ver= 2.00 Cls=09(hub  ) Sub=00 Prot=01 MxPS=64 #Cfgs=  1
+P:  Vendor=1d6b ProdID=0002 Rev= 7.03
+S:  Manufacturer=Linux 7.3.8 xhci-hcd
+S:  Product=xHCI Host Controller
+S:  SerialNumber=0000:00:0c.0
+C:* #Ifs= 1 Cfg#= 1 Atr=e0 MxPwr=  0mA
+I:* If#= 0 Alt= 0 #EPs= 1 Cls=09(hub  ) Sub=00 Prot=00 Driver=hub
+E:  Ad=81(I) Atr=03(Int.) MxPS=   4 Ivl=256ms
+
+$ modprobe usbmon
+modprobe: FATAL: Module usbmon not found in directory /lib/modules/7.3.8
+[exit status 1]
+
+======== B5. USB: a gadget on dummy_hcd and the lbusb driver ========
+$ sh scripts/usb-gadget-loopback.sh up
+gadget bound to UDC dummy_udc.0
+$ i=0; while [ ! -e /dev/lbusb0 ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; udevadm settle; ls /dev/lbusb0
+/dev/lbusb0
+$ lsusb | grep 1d6b:0104
+Bus 003 Device 002: ID 1d6b:0104 Linux Foundation Multifunction Composite Gadget
+$ lsusb -v -d 1d6b:0104 2>/dev/null | sed -n '/^Device Descriptor/,$p' | grep -vE '^ *$' | head -60
+Device Descriptor:
+  bLength                18
+  bDescriptorType         1
+  bcdUSB               2.00
+  bDeviceClass            0 [unknown]
+  bDeviceSubClass         0 [unknown]
+  bDeviceProtocol         0 
+  bMaxPacketSize0        64
+  idVendor           0x1d6b Linux Foundation
+  idProduct          0x0104 Multifunction Composite Gadget
+  bcdDevice            7.03
+  iManufacturer           1 drv60
+  iProduct                2 loopback demo
+  iSerial                 3 0001
+  bNumConfigurations      1
+  Configuration Descriptor:
+    bLength                 9
+    bDescriptorType         2
+    wTotalLength       0x0020
+    bNumInterfaces          1
+    bConfigurationValue     1
+    iConfiguration          0 
+    bmAttributes         0x80
+      (Bus Powered)
+    MaxPower              100mA
+    Interface Descriptor:
+      bLength                 9
+      bDescriptorType         4
+      bInterfaceNumber        0
+      bAlternateSetting       0
+      bNumEndpoints           2
+      bInterfaceClass       255 Vendor Specific Class
+      bInterfaceSubClass      0 [unknown]
+      bInterfaceProtocol      0 
+      iInterface              4 loop input to output
+      Endpoint Descriptor:
+        bLength                 7
+        bDescriptorType         5
+        bEndpointAddress     0x81  EP 1 IN
+        bmAttributes            2
+          Transfer Type            Bulk
+          Synch Type               None
+          Usage Type               Data
+        wMaxPacketSize     0x0200  1x 512 bytes
+        bInterval               0
+      Endpoint Descriptor:
+        bLength                 7
+        bDescriptorType         5
+        bEndpointAddress     0x02  EP 2 OUT
+        bmAttributes            2
+          Transfer Type            Bulk
+          Synch Type               None
+          Usage Type               Data
+        wMaxPacketSize     0x0200  1x 512 bytes
+        bInterval               0
+Device Qualifier (for other device speed):
+  bLength                10
+  bDescriptorType         6
+  bcdUSB               2.00
+  bDeviceClass            0 [unknown]
+$ sh scripts/usbtree.sh
+1-1      0627:0001    480 Mbps class 00 "QEMU USB Tablet" driver=usb
+  1-1:1.0      class 03/00/00, 01 endpoints, driver=none
+3-1      1d6b:0104    480 Mbps class 00 "loopback demo" driver=usb
+  3-1:1.0      class ff/00/00, 02 endpoints, driver=lbusb
+usb1     1d6b:0002    480 Mbps class 09 "xHCI Host Controller" driver=usb
+usb2     1d6b:0003   5000 Mbps class 09 "xHCI Host Controller" driver=usb
+usb3     1d6b:0002    480 Mbps class 09 "Dummy host controller" driver=usb
+$ lsmod | grep -E '^(lbusb|dummy_hcd|usb_f_ss_lb|libcomposite)'
+lbusb                  12288  0
+usb_f_ss_lb            40960  2
+libcomposite          114688  8 usb_f_ss_lb
+dummy_hcd              53248  0
+$ ls -l /dev/lbusb0 /dev/usb-loopback-*
+crw-rw-rw- 1 root root 180, 192 Dec  8 07:35 /dev/lbusb0
+lrwxrwxrwx 1 root root        6 Dec  8 07:35 /dev/usb-loopback-0001 -> lbusb0
+$ udevadm info /dev/lbusb0
+P: /devices/platform/dummy_hcd.0/usb3/3-1/3-1:1.0/usbmisc/lbusb0
+M: lbusb0
+R: 0
+J: c180:192
+U: usbmisc
+D: c 180:192
+N: lbusb0
+L: 0
+S: usb-loopback-0001
+E: DEVPATH=/devices/platform/dummy_hcd.0/usb3/3-1/3-1:1.0/usbmisc/lbusb0
+E: DEVNAME=/dev/lbusb0
+E: MAJOR=180
+E: MINOR=192
+E: SUBSYSTEM=usbmisc
+E: USEC_INITIALIZED=32368393
+E: DEVLINKS=/dev/usb-loopback-0001
+
+$ user/lbusb_test
+   14 bytes: echoed OK
+  511 bytes: echoed OK
+  512 bytes: echoed OK
+  513 bytes: echoed OK
+ 1024 bytes: echoed OK
+ 4096 bytes: echoed OK
+500 x 4096-byte round trips: 10.9 MB/s each way
+$ dmesg | grep -E 'lbusb|dummy|usb [0-9]' | tail -12
+[   31.279898] dummy_hcd dummy_hcd.0: USB Host+Gadget Emulator, driver 02 May 2005
+[   31.279932] dummy_hcd dummy_hcd.0: Dummy host controller
+[   31.279938] dummy_hcd dummy_hcd.0: new USB bus registered, assigned bus number 3
+[   32.207882] usb 3-1: new high-speed USB device number 2 using dummy_hcd
+[   32.370966] lbusb 3-1:1.0: 1d6b:0104 "loopback demo" high-speed, if#0, IN 0x81 OUT 0x02 maxp 512 -> minor 192
+[   32.371361] usbcore: registered new interface driver lbusb
+$ sh scripts/usb-gadget-loopback.sh down
+gadget removed
+$ udevadm settle; ls /dev/lbusb* 2>&1; dmesg | grep lbusb | tail -1
+ls: cannot access '/dev/lbusb*': No such file or directory
+[   34.919628] lbusb 3-1:1.0: lbusb0 disconnected
+$ rmmod lbusb usb_f_ss_lb libcomposite dummy_hcd
+
+======== B6. kernel log check ========
+$ dmesg | grep -iE 'warning|bug:|lockdep|circular|refcount_t|leak|kasan' || echo 'no warnings in dmesg'
+no warnings in dmesg
+
+### VM K: KDIR=/opt/linux-kasan lab/vm.sh -q "-device edu -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0" sh inner-k.sh
+$ uname -r; zcat /proc/config.gz | grep -E '^CONFIG_KASAN(_GENERIC|_INLINE)?='
+7.3.8-kasan
+CONFIG_KASAN=y
+CONFIG_KASAN_GENERIC=y
+CONFIG_KASAN_INLINE=y
+$ dmesg | grep -cE 'out-of-tree|registered|kramdisk|edu|lbusb|ttyloop'
+12
+$ dmesg | grep -iE 'kasan|bug:|warning|lockdep|circular|refcount_t|leak' || echo 'no KASAN, lockdep or refcount report'
+no KASAN, lockdep or refcount report

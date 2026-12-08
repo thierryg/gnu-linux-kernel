@@ -1,0 +1,162 @@
+### 41-usb-hid: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/41-usb-hid KDIR=/opt/linux
+built: 41-usb-hid/sdkhid.ko (559104 bytes)
+
+### 41-usb-hid: test in the VM (default)
+$ lab/vm.sh -q "-device qemu-xhci -device usb-kbd -device usb-tablet" -a "" sh 41-usb-hid/test.sh
+### sdkhid: test on 7.3.8, 2 CPU(s)
+
+======== QEMU USB HID devices on qemu-xhci: bound to hid-generic ========
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    0627:0001  480 Mb/s  QEMU USB Keyboard          pm=auto/active
+  1-1:1.0      class 03/01/01  ep_81  driver=usbhid
+1-2    0627:0001  480 Mb/s  QEMU USB Tablet            pm=auto/active
+  1-2:1.0      class 03/00/00  ep_81  driver=usbhid
+usb1   1d6b:0002  480 Mb/s  xHCI Host Controller       pm=auto/active
+usb2   1d6b:0003 5000 Mb/s  xHCI Host Controller       pm=auto/suspended
+$ for h in /sys/bus/hid/devices/*; do echo $(basename $h) $(basename $(readlink $h/driver)) $(grep HID_NAME $h/uevent); done
+0003:0627:0001.0001 hid-generic HID_NAME=QEMU QEMU USB Keyboard
+0003:0627:0001.0002 hid-generic HID_NAME=QEMU QEMU USB Tablet
+$ ./41-usb-hid/user/sdkhid_hidraw /dev/hidraw0 info
+bus 0x0003 vid 0x0627 pid 0x0001 name "QEMU QEMU USB Keyboard"
+report descriptor, 63 bytes (as parsed, after fixup):
+05 01 09 06 a1 01 75 01 95 08 05 07 19 e0 29 e7
+15 00 25 01 81 02 95 01 75 08 81 01 95 05 75 01
+05 08 19 01 29 05 91 02 95 01 75 03 91 01 95 06
+75 08 15 00 25 ff 05 07 19 00 29 ff 81 00 c0
+
+======== uhid: the SDK macro pad emulated from user space, driver sdkhid ========
+$ insmod ./41-usb-hid/sdkhid.ko
+$ modprobe uhid
+check: uhid device created: ok
+$ basename $(readlink /sys/bus/hid/devices/0003:1209:0005.0003/driver)
+sdkhid
+$ ./41-usb-hid/user/sdkhid_hidraw /dev/hidraw2 info
+bus 0x0003 vid 0x1209 pid 0x0005 name "SDK macro pad"
+report descriptor, 78 bytes (as parsed, after fixup):
+05 01 09 07 a1 01 85 01 05 09 19 01 29 04 15 00
+25 01 75 01 95 04 81 02 95 04 81 03 05 01 09 37
+15 81 25 7f 75 08 95 01 81 06 85 02 06 00 ff 09
+01 15 00 26 ff 00 91 02 85 03 09 02 b1 02 85 04
+09 03 27 ff ff 00 00 75 10 95 02 81 02 c0
+$ cat /tmp/ev1.txt
+name "SDK macro pad Keys": EV_KEY yes, EV_REL yes (REL_DIAL yes)
+EV_MSC code 4 value 0x90001
+EV_KEY KEY_PLAYPAUSE    1
+--- SYN
+EV_MSC code 4 value 0x90001
+EV_KEY KEY_PLAYPAUSE    0
+--- SYN
+EV_MSC code 4 value 0x90002
+EV_KEY KEY_NEXTSONG     1
+EV_MSC code 4 value 0x90003
+EV_KEY KEY_PREVIOUSSONG 1
+--- SYN
+EV_MSC code 4 value 0x90002
+EV_KEY KEY_NEXTSONG     0
+EV_MSC code 4 value 0x90003
+EV_KEY KEY_PREVIOUSSONG 0
+--- SYN
+EV_REL REL_DIAL         3
+7 events
+$ cat /sys/bus/hid/devices/0003:1209:0005.0003/sensor
+1234 50000 (reports: 7)
+check: sensor parsed by raw_event: ok
+
+======== event(): invert the dial; output and feature reports ========
+$ echo 1 > /sys/module/sdkhid/parameters/invert_dial
+$ cat /tmp/ev2.txt
+name "SDK macro pad Keys": EV_KEY yes, EV_REL yes (REL_DIAL yes)
+EV_REL REL_DIAL         -5
+1 events
+check: dial inverted: ok
+$ echo 0 > /sys/module/sdkhid/parameters/invert_dial
+$ echo 0x05 > /sys/bus/hid/devices/0003:1209:0005.0003/leds
+$ cat /sys/bus/hid/devices/0003:1209:0005.0003/mode
+1
+$ echo 7 > /sys/bus/hid/devices/0003:1209:0005.0003/mode
+$ cat /sys/bus/hid/devices/0003:1209:0005.0003/mode
+7
+$ ./41-usb-hid/user/sdkhid_hidraw /dev/hidraw2 setfeature 3 9
+feature report 3 set to 9
+$ ./41-usb-hid/user/sdkhid_hidraw /dev/hidraw2 getfeature 3
+feature report 3: 2 bytes: 03 09
+$ cat /tmp/uhid.log
+uhid: CREATE2 sent (78-byte descriptor)
+uhid: START (dev_flags 0x7)
+uhid: OPEN (a driver/user opened the device)
+uhid: OUTPUT report 2, 2 bytes: LEDs = 0x05
+uhid: GET_REPORT id 3 -> mode 1
+uhid: SET_REPORT id 3, 2 bytes: mode = 7
+uhid: GET_REPORT id 3 -> mode 7
+uhid: SET_REPORT id 3, 2 bytes: mode = 9
+uhid: GET_REPORT id 3 -> mode 9
+uhid: DESTROY sent
+check: device removed: ok
+
+======== USB transport: configfs f_hid gadget with the same report descriptor ========
+$ usb_bench_start
+$ gadget_create pad 0x1209 0x0005 "SDK macro pad"
+$ gadget_function pad hid.usb0
+$ echo 0 > /sys/kernel/config/usb_gadget/pad/functions/hid.usb0/protocol
+$ echo 0 > /sys/kernel/config/usb_gadget/pad/functions/hid.usb0/subclass
+$ echo 5 > /sys/kernel/config/usb_gadget/pad/functions/hid.usb0/report_length
+$ ./41-usb-hid/user/sdkhid_uhid desc > /sys/kernel/config/usb_gadget/pad/functions/hid.usb0/report_desc
+$ od -An -tx1 /sys/kernel/config/usb_gadget/pad/functions/hid.usb0/report_desc | head -2
+ 05 01 09 07 a1 01 85 01 05 09 19 01 29 04 15 00
+ 25 01 75 01 95 04 81 02 95 04 81 03 05 01 09 37
+$ gadget_link pad hid.usb0
+$ gadget_bind pad
+check: device enumerated: ok
+$ basename /sys/bus/hid/devices/0003:1209:0005.0004
+0003:1209:0005.0004
+$ basename $(readlink /sys/bus/hid/devices/0003:1209:0005.0004/driver)
+sdkhid
+$ sh ./40-usb-bulk/bench/usb-tree.sh
+1-1    0627:0001  480 Mb/s  QEMU USB Keyboard          pm=auto/suspended
+  1-1:1.0      class 03/01/01  ep_81  driver=usbhid
+1-2    0627:0001  480 Mb/s  QEMU USB Tablet            pm=auto/suspended
+  1-2:1.0      class 03/00/00  ep_81  driver=usbhid
+3-1    1209:0005  480 Mb/s  SDK macro pad              pm=on/active
+  3-1:1.0      class 03/00/00  ep_02 ep_81  driver=usbhid
+usb1   1d6b:0002  480 Mb/s  xHCI Host Controller       pm=auto/suspended
+usb2   1d6b:0003 5000 Mb/s  xHCI Host Controller       pm=auto/suspended
+usb3   1d6b:0002  480 Mb/s  Dummy host controller      pm=auto/active
+$ hidg 1 2 0
+$ hidg 1 0 0
+$ hidg 1 0 253
+$ hidg 4 1 0 2 0
+$ cat /tmp/ev3.txt
+name "Linux SDK SDK macro pad Keys": EV_KEY yes, EV_REL yes (REL_DIAL yes)
+EV_MSC code 4 value 0x90002
+EV_KEY KEY_NEXTSONG     1
+--- SYN
+EV_MSC code 4 value 0x90002
+EV_KEY KEY_NEXTSONG     0
+--- SYN
+EV_REL REL_DIAL         -3
+--- SYN
+3 events
+$ cat /sys/bus/hid/devices/0003:1209:0005.0004/sensor
+1 2 (reports: 4)
+$ echo 0x0a > /sys/bus/hid/devices/0003:1209:0005.0004/leds
+$ echo gadget received output report: $(cat /tmp/out.txt)
+gadget received output report: 02 0a
+$ cat /sys/bus/hid/devices/0003:1209:0005.0004/mode
+0
+$ gadget_unbind pad
+check: hid device gone after unplug: ok
+$ gadget_remove pad
+$ rmmod sdkhid
+
+======== kernel log (dmesg | grep -E 'sdkhid|hid-generic|uhid|input:|hidraw|usbhid|SDK macro') ========
+[   10.720061] sdkhid: loading out-of-tree module taints kernel.
+[   11.107504] sdkhid 0003:1209:0005.0003: fixing up dial logical minimum (0 -> -127)
+[   11.110082] input: SDK macro pad Keys as /devices/virtual/misc/uhid/0003:1209:0005.0003/input/input6
+[   11.117249] sdkhid 0003:1209:0005.0003: input,hidraw2: USB HID v1.00 Keypad [SDK macro pad] on sdkhid-uhid/input0
+[   11.117286] sdkhid 0003:1209:0005.0003: SDK macro pad on non-usb transport, input connected
+[   15.103227] sdkhid 0003:1209:0005.0004: fixing up dial logical minimum (0 -> -127)
+[   15.104076] input: Linux SDK SDK macro pad Keys as /devices/platform/dummy_hcd.0/usb3/3-1/3-1:1.0/0003:1209:0005.0004/input/input7
+[   15.162984] sdkhid 0003:1209:0005.0004: input,hidraw2: USB HID v1.01 Keypad [Linux SDK SDK macro pad] on usb-dummy_hcd.0-1/input0
+[   15.163977] sdkhid 0003:1209:0005.0004: SDK macro pad on usb transport, input connected
+SDK-RESULT: PASS sdkhid

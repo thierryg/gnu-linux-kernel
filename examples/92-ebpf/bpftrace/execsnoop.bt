@@ -1,0 +1,14 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// execsnoop.bt - new processes with their arguments (up to 8) and their parent.
+BEGIN
+{
+	printf("%-10s %-7s %-7s %s\n", "TIME", "PID", "PPID", "ARGV");
+}
+
+tracepoint:syscalls:sys_enter_execve
+{
+	printf("%-10s %-7d %-7d ", strftime("%H:%M:%S", nsecs), pid,
+	       curtask->real_parent->tgid);		// BTF: walk task_struct
+	join(args.argv, " ");				// prints argv and a newline
+}

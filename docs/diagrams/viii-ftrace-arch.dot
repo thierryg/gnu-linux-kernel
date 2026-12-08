@@ -1,0 +1,22 @@
+// viii-ftrace-arch.dot - how ftrace hooks functions and where the data goes
+digraph ftrace {
+  rankdir=LR; bgcolor="transparent"; compound=true;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_k { label="kernel text (patched at run time)"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5";
+    f [label="vfs_read:\n  call __fentry__ -> 5-byte NOP\n  ...function body...", fillcolor="#ffffff"];
+    tp [label="trace_sched_switch():\nstatic key (NOP / jump)", fillcolor="#ffffff"];
+    kp [label="any instruction:\nint3 (kprobe) or\njmp (optprobe)", fillcolor="#ffffff"];
+  }
+  tramp [label="ftrace trampoline\n(saves args: ftrace_regs)"];
+  ops [label="ftrace_ops list\nfunction tracer, function_graph (fgraph),\nkprobe-on-ftrace, fprobe, livepatch,\nBPF trampolines, your module"];
+  ev [label="trace event / probe handler\nTP_fast_assign / fetch args\nfilter, triggers"];
+  rb [label="ring buffer\nper CPU, lockless,\noverwrite or producer/consumer", fillcolor="#dfe9d8", color="#4f7a3a"];
+  fs [label="tracefs /sys/kernel/tracing\ntrace, trace_pipe, per_cpu/*/trace_pipe_raw,\ninstances/*, snapshot"];
+  users [label="cat / trace-cmd / perf ftrace /\nrtla / KernelShark / Perfetto", fillcolor="#ffffff"];
+  f -> tramp [label="when enabled:\nNOP -> call"];
+  tramp -> ops;
+  ops -> rb [label="tracer callbacks"];
+  tp -> ev; kp -> ev; ev -> rb;
+  rb -> fs -> users;
+}

@@ -1,0 +1,109 @@
+### 33-mtd: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/33-mtd KDIR=/opt/linux
+built: 33-mtd/sdkmtd.ko (403552 bytes)
+
+### 33-mtd: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 33-mtd/test.sh
+### sdkmtd: test on 7.3.8, 2 CPU(s)
+
+======== load: a 1 MiB NOR flash with two partitions ========
+$ modprobe mtd
+$ insmod ./33-mtd/sdkmtd.ko
+$ cat /proc/mtd
+dev:    size   erasesize  name
+mtd0: 00040000 00010000 "boot"
+mtd1: 000c0000 00010000 "data"
+$ mtdinfo /dev/mtd1
+mtd1
+Name:                           data
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          12 (786432 bytes, 768.0 KiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:2
+Bad blocks are allowed:         false
+Device is writable:             true
+
+$ cat /sys/class/mtd/mtd0/flags /sys/class/mtd/mtd1/erasesize
+0x800
+65536
+
+======== NOR semantics through /dev/mtd1 (C, mtd-abi ioctls) ========
+$ ./33-mtd/user/mtd_nor_test /dev/mtd1
+/dev/mtd1: type 3 flags 0xc00 size 786432 erasesize 65536 writesize 1 oobsize 0
+after erase:          0xff
+write 0x0f:           0x0f
+write 0xf3 over it:   0x03 (0x0f & 0xf3: erase first!)
+erase, write 0xf3:    0xf3
+PASS
+$ flash_erase /dev/mtd0 0 1
+flash_erase: error!: /dev/mtd0
+             error 13 (Permission denied)
+[exit status 255, as expected]
+
+======== mtd-utils: erase, write, read back ========
+$ flash_erase /dev/mtd1 0 0
+Erasing 768 Kibyte @ 0 --  0 % complete Erasing 768 Kibyte @ 0 -- 100 % complete 
+$ head -c 100000 /dev/urandom > /tmp/img; mtd_debug write /dev/mtd1 0 100000 /tmp/img
+Copied 100000 bytes from /tmp/img to address 0x00000000 in flash
+$ mtd_debug read /dev/mtd1 0 100000 /tmp/back
+Copied 100000 bytes from address 0x00000000 in flash to /tmp/back
+check: read back = written: ok
+$ cat /sys/devices/faux/sdkmtd/erase_cycles
+0 0 0 0 3 1 1 1 1 1 1 1 1 1 1 1
+
+======== mtdblock: the flash as a (read-mostly) block device ========
+$ modprobe mtdblock
+$ cmp -n 100000 /tmp/img /dev/mtdblock1 && echo identical
+identical
+
+======== UBI on the data partition: attach, volume, write, read ========
+$ modprobe ubi
+$ flash_erase /dev/mtd1 0 0 >/dev/null
+$ ubiattach -p /dev/mtd1
+UBI device number 0, total 12 LEBs (784896 bytes, 766.5 KiB), available 8 LEBs (523264 bytes, 511.0 KiB), LEB size 65408 bytes (63.8 KiB)
+$ ubinfo /dev/ubi0 | sed -n '1,12p'
+ubi0
+Volumes count:                           0
+Logical eraseblock size:                 65408 bytes, 63.8 KiB
+Total amount of logical eraseblocks:     12 (784896 bytes, 766.5 KiB)
+Amount of available logical eraseblocks: 8 (523264 bytes, 511.0 KiB)
+Maximum count of volumes                 128
+Count of bad physical eraseblocks:       0
+Count of reserved physical eraseblocks:  0
+Current maximum erase counter value:     1
+Minimum input/output unit size:          1 byte
+Character device major/minor:            238:0
+$ ubimkvol /dev/ubi0 -N config -s 128KiB
+Volume ID 0, size 3 LEBs (196224 bytes, 191.6 KiB), LEB size 65408 bytes (63.8 KiB), dynamic, name "config", alignment 1
+$ printf 'key=value\n' > /tmp/vol; ubiupdatevol /dev/ubi0_0 /tmp/vol; head -c 10 /dev/ubi0_0
+key=value
+$ cat /sys/devices/faux/sdkmtd/erase_cycles
+0 0 0 0 6 4 3 3 3 4 4 4 4 3 3 3
+$ ubidetach -p /dev/mtd1
+
+======== unload ========
+$ rmmod ubi mtdblock
+$ rmmod sdkmtd
+
+======== kernel log (dmesg | grep -E 'sdkmtd|mtd|ubi') ========
+[    8.897249] sdkmtd: loading out-of-tree module taints kernel.
+[    9.208266] Creating 2 MTD partitions on "sdkmtd":
+[    9.211606] faux_driver sdkmtd: 1024 KiB NOR flash, 64 KiB erase blocks
+[   10.365983] ubi0: attaching mtd1
+[   10.366629] ubi0: scanning is finished
+[   10.366635] ubi0: empty MTD device detected
+[   10.378198] ubi0: attached mtd1 (name "data", size 0 MiB)
+[   10.378206] ubi0: PEB size: 65536 bytes (64 KiB), LEB size: 65408 bytes
+[   10.378209] ubi0: min./max. I/O unit sizes: 1/64, sub-page size 1
+[   10.378211] ubi0: VID header offset: 64 (aligned 64), data offset: 128
+[   10.378213] ubi0: good PEBs: 12, bad PEBs: 0, corrupted PEBs: 0
+[   10.378215] ubi0: user volume: 0, internal volumes: 1, max. volumes count: 128
+[   10.378216] ubi0: max/mean erase counter: 0/0, WL threshold: 4096, image sequence number: 2502552578
+[   10.378219] ubi0: available PEBs: 8, total reserved PEBs: 4, PEBs reserved for bad PEB handling: 0
+[   10.380025] ubi0: background thread "ubi_bgt0d" started, PID 118
+[   10.693554] ubi0: detaching mtd1
+[   10.697215] ubi0: mtd1 is detached
+[   11.179693] Deleting MTD partitions on "sdkmtd":
+SDK-RESULT: PASS sdkmtd

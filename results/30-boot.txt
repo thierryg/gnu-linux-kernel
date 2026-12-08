@@ -1,0 +1,567 @@
+
+======== III.2 the bzImage: setup header and EFI stub ========
+$ file /opt/linux/arch/x86/boot/bzImage
+/opt/linux/arch/x86/boot/bzImage: Linux kernel x86 boot executable, bzImage, version 7.3.8 (root@buildkitsandbox) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026, RO-rootFS, Normal VGA, setup size 512*39, syssize 0x12b740, jump 0x26c 0x8cd88ec0fc8cd239 instruction, protocol 2.15, from protected-mode code at offset 0x2c4 0x12a5bda bytes gzip compressed, relocatable, handover offset 0x12b3a20, legacy 64-bit entry point, can be above 4G, 32-bit EFI handoff entry point, 64-bit EFI handoff entry point, EFI kexec boot support, xloadflags bit 5, max cmdline size 2047, init_size 0x4004000
+$ python3 -I bzimage-header.py /opt/linux/arch/x86/boot/bzImage
+/opt/linux/arch/x86/boot/bzImage: 19645440 bytes
+--- real-mode setup header (offset: field = value)
+  0x01f1 setup_sects         = 39 (setup = 20480 bytes incl. boot sector)
+  0x01f4 syssize             = 1226560 paragraphs = 19624960 bytes
+  0x01fe boot_flag           = 0xaa55
+  0x0202 header              = HdrS
+  0x0206 version             = 2.15 (boot protocol)
+  0x020e kernel_version      = "7.3.8 (root@buildkitsandbox) #1 SMP PREEMPT_DYNAMIC Tue Dec  8 06:58:35 UTC 2026"
+  0x0211 loadflags           = 0x01 LOADED_HIGH
+  0x0214 code32_start        = 0x100000
+  0x022c initrd_addr_max     = 0x7fffffff
+  0x0230 kernel_alignment    = 0x200000
+  0x0234 relocatable_kernel  = 1
+  0x0235 min_alignment       = 21 (2^21 bytes)
+  0x0236 xloadflags          = 0x007f XLF_KERNEL_64 XLF_CAN_BE_LOADED_ABOVE_4G XLF_EFI_HANDOVER_32 XLF_EFI_HANDOVER_64 XLF_EFI_KEXEC XLF_5LEVEL XLF_5LEVEL_ENABLED
+  0x0238 cmdline_size        = 2047 bytes max (COMMAND_LINE_SIZE - 1)
+  0x0248 payload_offset      = 0x2c4
+  0x024c payload_length      = 19553242 bytes
+  0x0258 pref_address        = 0x1000000
+  0x0260 init_size           = 67125248 bytes (64 MiB)
+  0x0264 handover_offset     = 0x12b3a20
+  0x0268 kernel_info_offset  = 0x12b4ce0
+--- payload at file offset 0x52c4: gzip, 19553242 bytes, decompressed in place by arch/x86/boot/compressed
+--- kernel_info at file offset 0x12b9ce0: header "LToP", size 16, size_total 16, setup_type_max 0x8000000a
+--- PE/COFF header (EFI stub)
+  MZ header, e_lfanew = 0x40: "PE\0\0"
+  Machine = 0x8664 (x86-64), 4 sections, optional header 160 bytes, magic 0x20b (PE32+)
+  AddressOfEntryPoint = 0x12b3ff0, Subsystem = 10 (EFI application)
+  Certificate table: offset 0x0, size 0 (not signed)
+  SECTION       VADDR     VSIZE   FILEOFF  FILESIZE
+  .setup       0x1000     12288    0x1000     12288
+  .compat      0x4000      4096    0x4000      4096
+  .text        0x5000  19623936    0x5000  19623936
+  .data     0x12bc000    270336 0x12bc000      1024
+$ grep -E '^CONFIG_(EFI|EFI_STUB|EFI_MIXED|KERNEL_GZIP|RANDOMIZE_BASE|RELOCATABLE|CMDLINE_BOOL)=' .config
+CONFIG_KERNEL_GZIP=y
+CONFIG_EFI=y
+CONFIG_EFI_STUB=y
+CONFIG_EFI_MIXED=y
+CONFIG_RELOCATABLE=y
+CONFIG_RANDOMIZE_BASE=y
+
+======== III.3 Secure Boot: signing the EFI-stub kernel ========
+$ sh sbsign-demo.sh /tmp/30-boot/sb /opt/linux/arch/x86/boot/bzImage
+$ openssl req -batch -new -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=Lab MOK/ -keyout mok.key -out mok.crt
+$ sbverify --list bzImage
+No signature table present
+$ sbsign --key mok.key --cert mok.crt --output bzImage.signed bzImage
+Signing Unsigned original image
+$ sbverify --list bzImage.signed
+signature 1
+image signature issuers:
+ - /CN=Lab MOK
+image signature certificates:
+ - subject: /CN=Lab MOK
+   issuer:  /CN=Lab MOK
+$ sbverify --cert mok.crt bzImage.signed
+Signature verification OK
+$ sbverify --cert other.crt bzImage.signed    # a key that did not sign it
+Signature verification failed
+(exit status 1)
+$ openssl x509 -in mok.crt -outform DER -out mok.der   # what mokutil --import takes
+  bzImage          19645440 bytes
+  bzImage.signed   19646976 bytes
+  mok.der               777 bytes
+
+======== III.6 building the initramfs ========
+$ sh mkinitramfs.sh /tmp/30-boot
+  /tmp/30-boot/early.cpio                      1024 bytes
+  /tmp/30-boot/initramfs.img                1067799 bytes
+  /tmp/30-boot/main.cpio.gz                 1066775 bytes
+$ cpio -t < early.cpio   # the first, uncompressed archive (gen_init_cpio)
+etc
+etc/early-marker
+dev
+dev/console
+$ zcat main.cpio.gz | cpio -t | head
+.
+bin
+bin/awk
+bin/busybox
+bin/cat
+bin/cmdline-decode.sh
+bin/cut
+bin/dmesg
+bin/echo
+bin/env
+bin/grep
+bin/head
+$ od -A d -c -N 6 main.cpio.gz | head -1; od -c -N 6 early.cpio   # magics
+0000000 1f 8b 08 00
+0000000   0   7   0   7   0   1
+
+======== III.5/III.7 booting it with QEMU (-kernel/-initrd/-append) ========
+$ qemu-system-x86_64 -enable-kvm -cpu host -m 512M -smp 2 -kernel bzImage -initrd initramfs.img -append "console=ttyS0 quiet panic=-1 initcall_debug log_buf_len=4M printk.time=1 bootparm.level=7 FOO=bar single -- arg1 arg2" -nographic -no-reboot
+(wall clock: 8 s from qemu start to power-off)
+$ console output, without the dmesg dump:
+SeaBIOS (version 1.16.3-debian-1.16.3-2)
+Booting from ROM...[    0.675499] kvm_amd: CPU 1 isn't AMD or Hygon
+=== /init: PID 1, argv: /init single arg1 arg2
+=== environment from the kernel:
+FOO=bar
+HOME=/
+PATH=/bin:/sbin
+PWD=/
+SHLVL=1
+TERM=linux
+=== /proc/cmdline:
+console=ttyS0 quiet panic=-1 initcall_debug log_buf_len=4M printk.time=1 bootparm.level=7 FOO=bar single -- arg1 arg2
+=== cmdline-decode.sh:
+  console=ttyS0                      kernel option
+  quiet                              kernel option
+  panic=-1                           kernel option
+  initcall_debug                     kernel option
+  log_buf_len=4M                     kernel option
+  printk.time=1                      module parameter printk.time (now Y)
+  bootparm.level=7                   module parameter bootparm.level (module not loaded/built in: left to modprobe)
+  FOO=bar                            unknown to this script: kernel option, or env of init
+  single                             unknown to this script: kernel option, or argument of init
+  --                                 end of kernel options
+  arg1                               init argument (after --)
+  arg2                               init argument (after --)
+=== early archive marker: this file comes from the first, uncompressed, cpio archive
+=== root file system:
+rootfs / rootfs rw,size=213188k,nr_inodes=53297 0 0
+=== kernel 7.3.8, uptime 1.28 s, taint 0
+=== built-in parameters set from the command line:
+/sys/module/printk/parameters/time = Y
+/sys/module/kernel/parameters/initcall_debug = Y
+/sys/module/kernel/parameters/panic = -1
+=== /init: powering off
+[    6.864171] reboot: Power down
+(kernel log: 1869 lines)
+$ grep -iE 'command line|Run /init|Freeing|initramfs|Write protect' dmesg
+[    0.000000] Command line: console=ttyS0 quiet panic=-1 initcall_debug log_buf_len=4M printk.time=1 bootparm.level=7 FOO=bar single -- arg1 arg2
+[    0.141379] Kernel command line: console=ttyS0 quiet panic=-1 initcall_debug log_buf_len=4M printk.time=1 bootparm.level=7 FOO=bar single -- arg1 arg2
+[    0.141484] Unknown kernel command line parameters "single FOO=bar", will be passed to user space.
+[    0.601558] Unpacking initramfs...
+[    0.693736] Freeing initrd memory: 1044K
+[    1.063669] Freeing unused kernel image (initmem) memory: 3956K
+[    1.064096] Write protecting the kernel read-only data: 38912k
+[    1.066566] Freeing unused kernel image (text/rodata gap) memory: 600K
+[    1.068272] Freeing unused kernel image (rodata/data gap) memory: 500K
+[    1.202605] Run /init as init process
+
+======== III.8 boot time: phases and initcalls ========
+$ sh boot-phases.sh /tmp/30-boot/dmesg1.txt
+      0.000000 s  start_kernel(): banner printed
+      0.141379 s  command line parsed (setup_arch done)
+      0.208831 s  calibrate_delay(): BogoMIPS
+      0.262844 s  secondary CPUs online (smp_init)
+      0.264867 s  page_alloc_init_late(): "Memory:" summary
+      0.268400 s  do_initcalls(): level 0 (pure)
+      0.523777 s  high-resolution clocksource selected
+      0.600145 s  do_initcalls(): level 6 (device)
+      0.601558 s  initramfs unpacking (populate_rootfs)
+      0.693736 s  initramfs unpacked, initrd memory freed
+      0.887730 s  do_initcalls(): level 7 (late)
+      1.063669 s  free_initmem(): __init memory released
+      1.064096 s  mark_readonly(): kernel text/rodata read-only
+      1.202605 s  run_init_process(): exec of PID 1
+$ sh initcall-top.sh /tmp/30-boot/dmesg1.txt 10
+716 initcalls, 755.2 ms in total
+LEVEL       CALLS  TIME (ms)
+console         4        0.0
+early          37        2.0
+pure            9        1.0
+core           51      111.0
+postcore       26       29.0
+arch           22        2.0
+subsys        119      106.0
+fs             78       80.3
+device        248      281.3
+late          122      142.7
+initcalls that returned an error (23):
+  bts_init                                 returned -19
+  pcc_init                                 returned -19
+  pt_init                                  returned -19
+  crash_hotplug_init                       returned 63
+  p2sb_fs_init                             returned -2
+  amd_ibs_init                             returned -19
+  amd_uncore_init                          returned -19
+  amd_iommu_pc_init                        returned -19
+  intel_uncore_init                        returned -19
+  cstate_pmu_init                          returned -19
+  svm_init                                 returned -95
+  mrrm_init                                returned -19
+  bgrt_init                                returned -19
+  via_rng_mod_init                         returned -19
+  agp_amd64_mod_init                       returned -19
+  haltpoll_init                            returned -19
+  esrt_sysfs_init                          returned -38
+  eeepc_laptop_init                        returned -19
+  intel_epb_init                           returned -19
+  microcode_init                           returned -22
+  mempool_faul_inject_init                 returned -19
+  efi_shutdown_init                        returned -19
+  software_resume_initcall                 returned -2
+
+10 slowest initcalls:
+     USECS  FUNCTION                                     LEVEL
+    107000  rcu_init_tasks_generic                       core
+    101989  bochs_pci_driver_init                        device
+     74902  param_sysfs_builtin_init                     late
+     74790  vt_init                                      device
+     55000  acpi_init                                    subsys
+     43444  inet_init                                    fs
+     32686  slab_late_init                               late
+     28152  latency_fsnotify_init                        late
+     26000  wakeup_sources_init                          postcore
+     17000  crc32_mod_init                               subsys
+
+======== III.7 rdinit= pointing to a missing program ========
+$ qemu-system-x86_64 ... -append "console=ttyS0 panic=-1 rdinit=/sbin/missing"
+[    0.000000] Command line: console=ttyS0 panic=-1 rdinit=/sbin/missing
+[    0.051872] Kernel command line: console=ttyS0 panic=-1 rdinit=/sbin/missing
+[    0.344759] VFS: Disk quotas dquot_6.6.0
+[    0.345429] VFS: Dquot-cache hash table entries: 512 (4096 bytes)
+[    0.349214] VFS: Finished mounting rootfs on nullfs
+[    1.260816] check access for rdinit=/sbin/missing failed: -2, ignoring
+[    1.483147] /dev/root: Can't lookup blockdev
+[    1.483155] VFS: Cannot open root device "" or unknown-block(0,0): error -19
+[    1.483157] Please append a correct "root=" boot option; here are the available partitions:
+[    1.483167] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)
+[    1.503824]  ? __pfx_kernel_init+0x10/0x10
+[    1.505289]  prepare_namespace+0x1e0/0x280
+[    1.505863]  ? __pfx_kernel_init+0x10/0x10
+[    1.506403]  kernel_init+0x20/0x150
+[    1.508776]  ? __pfx_kernel_init+0x10/0x10
+[    1.509901]  ? __pfx_kernel_init+0x10/0x10
+
+======== III.6 bootconfig (tools/bootconfig) ========
+$ make -s -C /opt/linux/tools/bootconfig
+$ bootconfig -a bootconfig/demo.bconf initramfs-bc.img
+Apply bootconfig/demo.bconf to /tmp/30-boot/initramfs-bc.img
+	Number of nodes: 22
+	Size: 794 bytes
+	Checksum: 67370
+$ bootconfig -l initramfs-bc.img
+kernel.console = "ttyS0"
+kernel.loglevel = "7"
+kernel.printk.time = "1"
+kernel.bootparm.level = "5"
+kernel.bootparm.ports = "10,20,30"
+init.systemd.unit = "rescue.target"
+ftrace.event.initcall.initcall_finish.enable = ""
+$ bootconfig initramfs-bc.img
+kernel {
+	console = "ttyS0";
+	loglevel = "7";
+	printk.time = "1";
+	bootparm {
+		level = "5";
+		ports = "10,20,30";
+	}
+}
+init.systemd.unit = "rescue.target";
+ftrace.event.initcall.initcall_finish.enable;
+$ tail -c 32 initramfs-bc.img | od -A d -c   # size, checksum, #BOOTCONFIG magic
+0000000   .   e   n   a   b   l   e  \n  \0  \0  \0  \0 035 003  \0  \0
+0000016   *  \a 001  \0   #   B   O   O   T   C   O   N   F   I   G  \n
+0000032
+$ qemu-system-x86_64 ... -initrd initramfs-bc.img -append "console=ttyS0 loglevel=5 panic=-1 bootconfig INITMODE=short"
+[    0.000000] WARNING: 'bootconfig' found on the kernel command line but CONFIG_BOOT_CONFIG is not set.
+=== /init: PID 1, argv: /init 
+=== /proc/cmdline: console=ttyS0 loglevel=5 panic=-1 bootconfig INITMODE=short
+ls: /proc/bootconfig: No such file or directory
+$ grep BOOT_CONFIG /opt/linux/.config
+# CONFIG_BOOT_CONFIG is not set
+
+======== III.4 kernel command line and module parameters (lab VM) ========
+$ make -s -C bootparm KDIR=/opt/linux
+$ modinfo -p bootparm/bootparm.ko
+level:verbosity level, 0-9 (default 1) (int)
+name:a name (charp: the kernel keeps a copy) (charp)
+ports:up to 4 port numbers, comma separated (array of int)
+enable:bool: y/n/1/0/Y/N, or just "enable" (bool)
+mode:"fast" or "safe" (validated by a callback)
+$ vng --run /opt/linux --append "bootparm.level=7 bootparm.ports=10,20,30 dummy.numdummies=3 bogus FOO=bar" --exec sh examples/30-boot/vm-params.sh
+# cat /proc/cmdline
+virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 console=ttyS0 earlyprintk=serial,ttyS0,115200 quiet loglevel=0 panic=-1 virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvMzAtYm9vdC92bS1wYXJhbXMuc2g=` virtme_chdir=work virtme_root_user=1 rootfstype=9p rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 raid=noautodetect ro quiet loglevel=1 bootparm.level=7 bootparm.ports=10,20,30 dummy.numdummies=3 bogus FOO=bar init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init
+# sh /work/examples/30-boot/cmdline-decode.sh
+  virtme_hostname=virtme-ng          unknown to this script: kernel option, or env of init
+  nr_open=1048576                    unknown to this script: kernel option, or env of init
+  virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 unknown to this script: kernel option, or env of init
+  virtme_initmount0=work             unknown to this script: kernel option, or env of init
+  virtme_initmount0_fstype=9p        unknown to this script: kernel option, or env of init
+  virtme_initmount0_access=rw        unknown to this script: kernel option, or env of init
+  virtme_rw_overlay0=/etc            unknown to this script: kernel option, or env of init
+  virtme_rw_overlay1=/lib            unknown to this script: kernel option, or env of init
+  virtme_rw_overlay2=/home           unknown to this script: kernel option, or env of init
+  virtme_rw_overlay3=/opt            unknown to this script: kernel option, or env of init
+  virtme_rw_overlay4=/srv            unknown to this script: kernel option, or env of init
+  virtme_rw_overlay5=/usr            unknown to this script: kernel option, or env of init
+  virtme_rw_overlay6=/var            unknown to this script: kernel option, or env of init
+  virtme_rw_overlay7=/tmp            unknown to this script: kernel option, or env of init
+  virtme_console=ttyS0               unknown to this script: kernel option, or env of init
+  console=ttyS0                      kernel option
+  earlyprintk=serial,ttyS0,115200    unknown to this script: kernel option, or env of init
+  quiet                              kernel option
+  loglevel=0                         kernel option
+  panic=-1                           kernel option
+  virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvMzAtYm9vdC92bS1wYXJhbXMuc2g=` module parameter virtme.exec (module not loaded/built in: left to modprobe)
+  virtme_chdir=work                  unknown to this script: kernel option, or env of init
+  virtme_root_user=1                 unknown to this script: kernel option, or env of init
+  rootfstype=9p                      kernel option
+  rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 kernel option
+  raid=noautodetect                  unknown to this script: kernel option, or env of init
+  ro                                 kernel option
+  quiet                              kernel option
+  loglevel=1                         kernel option
+  bootparm.level=7                   module parameter bootparm.level (module not loaded/built in: left to modprobe)
+  bootparm.ports=10,20,30            module parameter bootparm.ports (module not loaded/built in: left to modprobe)
+  dummy.numdummies=3                 module parameter dummy.numdummies (module not loaded/built in: left to modprobe)
+  bogus                              unknown to this script: kernel option, or argument of init
+  FOO=bar                            unknown to this script: kernel option, or env of init
+  init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init kernel option
+# dmesg | grep -i 'command line'
+[    0.000000] Command line: virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 console=ttyS0 earlyprintk=serial,ttyS0,115200 quiet loglevel=0 panic=-1 virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvMzAtYm9vdC92bS1wYXJhbXMuc2g=` virtme_chdir=work virtme_root_user=1 rootfstype=9p rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 raid=noautodetect ro quiet loglevel=1 bootparm.level=7 bootparm.ports=10,20,30 dummy.numdummies=3 bogus FOO=bar init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init
+[    0.071732] Kernel command line: virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 console=ttyS0 earlyprintk=serial,ttyS0,115200 quiet loglevel=0 panic=-1 virtme.exec=`c2ggL3dvcmsvZXhhbXBsZXMvMzAtYm9vdC92bS1wYXJhbXMuc2g=` virtme_chdir=work virtme_root_user=1 rootfstype=9p rootflags=version=9p2000.L,trans=virtio,access=any,msize=524288 raid=noautodetect ro quiet loglevel=1 bootparm.level=7 bootparm.ports=10,20,30 dummy.numdummies=3 bogus FOO=bar init=/opt/venv/lib/python3.13/site-packages/virtme/guest/bin/virtme-ng-init
+[    0.072066] Unknown kernel command line parameters "virtme_hostname=virtme-ng nr_open=1048576 virtme_link_mods=/opt/linux/.virtme_mods/lib/modules/0.0.0 virtme_initmount0=work virtme_initmount0_fstype=9p virtme_initmount0_access=rw virtme_rw_overlay0=/etc virtme_rw_overlay1=/lib virtme_rw_overlay2=/home virtme_rw_overlay3=/opt virtme_rw_overlay4=/srv virtme_rw_overlay5=/usr virtme_rw_overlay6=/var virtme_rw_overlay7=/tmp virtme_console=ttyS0 virtme_chdir=work virtme_root_user=1 FOO=bar", will be passed to user space.
+# built-in code: parameters were applied by the kernel during boot
+# cat /sys/module/printk/parameters/time
+Y
+# ls /sys/module | wc -l; built-in 'modules' with parameters:
+138
+106
+# in-tree loadable module, option on the kernel command line (dummy.numdummies=3)
+# modprobe --dry-run -v dummy
+insmod /lib/modules/7.3.8/kernel/drivers/net/dummy.ko numdummies=0 numdummies=3 
+# grep -rs dummy /etc/modprobe.d /lib/modprobe.d /usr/lib/modprobe.d
+/lib/modprobe.d/systemd.conf:# Do the same for dummy0.
+/lib/modprobe.d/systemd.conf:options dummy numdummies=0
+/usr/lib/modprobe.d/systemd.conf:# Do the same for dummy0.
+/usr/lib/modprobe.d/systemd.conf:options dummy numdummies=0
+# modprobe dummy
+# ip -br link show type dummy
+dummy0           DOWN           66:13:70:30:1d:38 <BROADCAST,NOARP> 
+dummy1           DOWN           06:5d:2a:88:fd:4f <BROADCAST,NOARP> 
+dummy2           DOWN           72:5b:0e:f3:10:b9 <BROADCAST,NOARP> 
+# cat /sys/module/dummy/parameters/numdummies
+cat: /sys/module/dummy/parameters/numdummies: No such file or directory
+(exit status 1)
+# rmmod dummy
+# out-of-tree module with insmod: the kernel does NOT read /proc/cmdline for it
+# insmod /work/examples/30-boot/bootparm/bootparm.ko
+  enable = Y
+  level = 1
+  mode = safe
+  name = none
+  ports = 
+# rmmod bootparm
+# insmod /work/examples/30-boot/bootparm/bootparm.ko level=3 ports=1,2 mode=fast name=cli foo=1
+  enable = Y
+  level = 3
+  mode = fast
+  name = cli
+  ports = 1,2
+# sh -c echo 9 > /sys/module/bootparm/parameters/level
+# write 'turbo' to .../mode and 'fast' to .../name (python, to see errno)
+mode <- turbo : Invalid argument
+name <- fast : Permission denied
+  enable = Y
+  level = 9
+  mode = fast
+  name = cli
+  ports = 1,2
+# rmmod bootparm
+# insmod /work/examples/30-boot/bootparm/bootparm.ko mode=turbo
+insmod: ERROR: could not insert module /work/examples/30-boot/bootparm/bootparm.ko: Invalid parameters
+(exit status 1)
+# dmesg
+[   10.938120] bootparm: loading out-of-tree module taints kernel.
+[   10.961354] bootparm: level=1 name=none enable=1 mode=safe nports=0
+[   11.287476] bootparm: unloaded (level was 1)
+[   11.489591] bootparm: mode set to fast
+[   11.489676] bootparm: unknown parameter 'foo' ignored
+[   11.489941] bootparm: level=3 name=cli enable=1 mode=fast nports=2
+[   11.489944] bootparm: ports[0]=1
+[   11.489945] bootparm: ports[1]=2
+[   12.861659] bootparm: unloaded (level was 9)
+[   12.976399] bootparm: `turbo' invalid for parameter `mode'
+# modprobe: options from modprobe.d AND from /proc/cmdline (kmod adds them)
+# depmod -b /tmp/modroot 7.3.8
+# modprobe -d /tmp/modroot -v bootparm
+insmod /tmp/modroot/lib/modules/7.3.8/extra/bootparm.ko level=7 ports=10,20,30 
+  enable = Y
+  level = 7
+  mode = safe
+  name = none
+  ports = 10,20,30
+# modprobe -d /tmp/modroot -r bootparm
+# modprobe -d /tmp/modroot -C /work/examples/30-boot/modprobe.d -v bootparm
+insmod /tmp/modroot/lib/modules/7.3.8/extra/bootparm.ko name=from_modprobe_d level=2 mode=fast level=7 ports=10,20,30 
+  enable = Y
+  level = 7
+  mode = fast
+  name = from_modprobe_d
+  ports = 10,20,30
+# modprobe -d /tmp/modroot -r bootparm
+# modprobe -d /tmp/modroot -C /work/examples/30-boot/modprobe.d --showconfig | grep bootparm
+options bootparm name=from_modprobe_d level=2 mode=fast
+options bootparm level=7
+options bootparm ports=10,20,30
+# dmesg
+[   13.601224] bootparm: level=7 name=none enable=1 mode=safe nports=3
+[   13.601233] bootparm: ports[0]=10
+[   13.601234] bootparm: ports[1]=20
+[   13.601235] bootparm: ports[2]=30
+[   13.963997] bootparm: unloaded (level was 7)
+[   14.080193] bootparm: mode set to fast
+[   14.080434] bootparm: level=7 name=from_modprobe_d enable=1 mode=fast nports=3
+[   14.080437] bootparm: ports[0]=10
+[   14.080439] bootparm: ports[1]=20
+[   14.080439] bootparm: ports[2]=30
+[   14.363662] bootparm: unloaded (level was 7)
+
+======== III.9 U-Boot images: legacy uImage and FIT ========
+$ make -s -C /opt/linux scripts_dtc CHECK_DTBS=y
+$ sh fit-demo.sh /tmp/30-boot/fit /opt/linux/arch/x86/boot/bzImage /tmp/30-boot/initramfs.img
+$ dtc -I dts -O dtb -o board.dtb board.dts
+$ dtc -I dtb -O dts board.dtb | head -n 12
+/dts-v1/;
+
+/ {
+	model = "Example board (documentation only)";
+	compatible = "example,demo-board";
+	#address-cells = <0x01>;
+	#size-cells = <0x01>;
+
+	chosen {
+		bootargs = "console=ttyS0,115200n8 earlycon root=/dev/mmcblk0p2 rootwait ro";
+		stdout-path = "serial0:115200n8";
+		linux,initrd-start = <0x48000000>;
+$ od -A d -t x1 -N 40 board.dtb   # FDT header: magic d00dfeed, totalsize, offsets...
+0000000 d0 0d fe ed 00 00 03 16 00 00 00 38 00 00 02 78
+0000016 00 00 00 28 00 00 00 11 00 00 00 10 00 00 00 00
+0000032 00 00 00 9e 00 00 02 40
+
+$ mkimage -A x86_64 -O linux -T kernel -C none -a 0x1000000 -e 0x1000000 -n Linux 7.3.8 -d bzImage uImage
+Image Name:   Linux 7.3.8
+Created:      Tue Dec  8 07:34:21 2026
+Image Type:   AMD x86_64 Linux Kernel Image (uncompressed)
+Data Size:    19645440 Bytes = 19185.00 KiB = 18.74 MiB
+Load Address: 01000000
+Entry Point:  01000000
+$ od -A x -t x1 -N 64 uImage   # the legacy 64-byte header
+000000 27 05 19 56 67 26 10 b9 6b 17 b2 fd 01 2b c4 00
+000010 01 00 00 00 01 00 00 00 19 be a6 3f 05 18 02 00
+000020 4c 69 6e 75 78 20 37 2e 33 2e 38 00 00 00 00 00
+000030 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000040
+
+$ mkimage -f auto -A x86_64 -O linux -T kernel -C none -a 0x1000000 -e 0x1000000 -n Linux 7.3.8 -d bzImage -b board.dtb -i initramfs.img auto.itb
+FIT description: Kernel Image image with one or more FDT blobs
+Created:         Tue Dec  8 07:34:21 2026
+ Image 0 (kernel-1)
+  Description:  Linux 7.3.8
+  Created:      Tue Dec  8 07:34:21 2026
+  Type:         Kernel Image
+  Compression:  uncompressed
+  Data Size:    19645440 Bytes = 19185.00 KiB = 18.74 MiB
+  Architecture: AMD x86_64
+  OS:           Linux
+  Load Address: 0x01000000
+  Entry Point:  0x01000000
+  Hash algo:    crc32
+  Hash value:   19bea63f
+ Image 1 (fdt-1)
+  Description:  board
+  Created:      Tue Dec  8 07:34:21 2026
+  Type:         Flat Device Tree
+  Compression:  uncompressed
+  Data Size:    790 Bytes = 0.77 KiB = 0.00 MiB
+  Architecture: AMD x86_64
+  Hash algo:    crc32
+  Hash value:   4ea09ded
+ Image 2 (ramdisk-1)
+  Description:  unavailable
+  Created:      Tue Dec  8 07:34:21 2026
+  Type:         RAMDisk Image
+  Compression:  uncompressed
+  Data Size:    1067799 Bytes = 1042.77 KiB = 1.02 MiB
+  Architecture: AMD x86_64
+  OS:           Linux
+  Load Address: unavailable
+  Entry Point:  unavailable
+  Hash algo:    crc32
+  Hash value:   0e93a2c8
+ Default Configuration: 'conf-1'
+ Configuration 0 (conf-1)
+  Description:  board
+  Kernel:       kernel-1
+  Init Ramdisk: ramdisk-1
+  FDT:          fdt-1
+  Loadables:    kernel-1
+
+$ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/dev.key
+$ openssl req -batch -new -x509 -key keys/dev.key -subj /CN=dev -out keys/dev.crt
+$ mkimage -f fit.its -k keys -K u-boot.dtb -r signed.itb
+FIT description: Linux 7.3.8 FIT image (lab example)
+Created:         Tue Dec  8 07:34:22 2026
+ Image 0 (kernel-1)
+  Description:  Linux 7.3.8 bzImage
+  Created:      Tue Dec  8 07:34:22 2026
+  Type:         Kernel Image
+  Compression:  uncompressed
+  Data Size:    19645440 Bytes = 19185.00 KiB = 18.74 MiB
+  Architecture: AMD x86_64
+  OS:           Linux
+  Load Address: 0x01000000
+  Entry Point:  0x01000000
+  Hash algo:    sha256
+  Hash value:   f6affa73b79a66d1c4ee3328e2cd0ff972b584eb3214ee1330472c8070de3e86
+ Image 1 (fdt-1)
+  Description:  example board device tree
+  Created:      Tue Dec  8 07:34:22 2026
+  Type:         Flat Device Tree
+  Compression:  uncompressed
+  Data Size:    790 Bytes = 0.77 KiB = 0.00 MiB
+  Architecture: AMD x86_64
+  Hash algo:    sha256
+  Hash value:   41aad815b417ea73793767fae232903855b3ff018b1af1e3ae5b96afc00d95b8
+ Image 2 (ramdisk-1)
+  Description:  busybox initramfs
+  Created:      Tue Dec  8 07:34:22 2026
+  Type:         RAMDisk Image
+  Compression:  uncompressed
+  Data Size:    1067799 Bytes = 1042.77 KiB = 1.02 MiB
+  Architecture: AMD x86_64
+  OS:           Linux
+  Load Address: unavailable
+  Entry Point:  unavailable
+  Hash algo:    sha256
+  Hash value:   6662e248d0570a7f538cd261614c2131c370cd520609d30277c86d2e774245be
+ Default Configuration: 'conf-1'
+ Configuration 0 (conf-1)
+  Description:  kernel + fdt + initramfs
+  Kernel:       kernel-1
+  Init Ramdisk: ramdisk-1
+  FDT:          fdt-1
+  Sign algo:    sha256,rsa2048:dev
+  Sign value:   4ee4534caa9bc2f8d57647df68a2e54d012f53f0bf693574f96a7717e8b66d0fe9d608ef547611313559f38ccb645454eadf8fe2c43528c7a5b8159213354f174d59bbf64c81b20acc1d626c748293d5d6986e23db8c344bf350d7396a26edbba1ed662d8bfc43f45c318bbe77c4c52da8656fb9081bea0d662d22e153deffd5ab4b67cf8fc4e65caf58ce16bd4ae8bdf04cfb9830f99c76071272968907cab406e5238addeef694a68cc9c077059695ab6eb6eb63db867b42cb22c2fb76a7dc00893386333fb325b8a92e00ab68cd100894ef263c83c8a33b9af147a575f4f30b0d796ba74e003777c72a18fdbb879d0b33701abbd1b295e632261680439924
+  Timestamp:    Tue Dec  8 07:34:23 2026
+Signature written to 'signed.itb', node '/configurations/conf-1/signature-1'
+Public key written to 'u-boot.dtb', node '/signature/key-dev'
+$ dtc -I dtb -O dts u-boot.dtb | grep -E 'signature|key-name|required|algo'
+	signature {
+			required = "conf";
+			algo = "sha256,rsa2048";
+			key-name-hint = "dev";
+(fit_check_sign is not packaged in this image: U-Boot does the same
+ check at boot with the key embedded in its own control DTB)
+$ ls -l uImage auto.itb signed.itb
+  auto.itb      20716022 bytes
+  signed.itb    20716154 bytes
+  uImage        19645504 bytes
+$ dumpimage -l signed.itb | grep -E 'Sign algo|Hash algo'   # what U-Boot will check
+  Hash algo:    sha256
+  Hash algo:    sha256
+  Hash algo:    sha256
+  Sign algo:    sha256,rsa2048:dev

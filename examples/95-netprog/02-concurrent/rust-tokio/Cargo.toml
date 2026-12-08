@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# tokio echo server: the crates are vendored in vendor/ (cargo vendor) and
+# .cargo/config.toml points cargo at them, so the build works offline.
+[package]
+name = "tokio_echo"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# 1.47 is a tokio LTS release; no "macros" feature: it would add syn & co
+[dependencies.tokio]
+version = "=1.47.1"
+default-features = false
+features = ["rt-multi-thread", "net", "io-util"]

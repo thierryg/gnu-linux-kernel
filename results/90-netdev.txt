@@ -1,0 +1,638 @@
+$ uname -r (container build tree: /opt/linux)
+7.3.8
+$ make -C vnic   (W=1)
+  CC [M]  vnic.o
+  CC [M]  vnic.mod.o
+  CC [M]  .module-common.o
+  LD [M]  vnic.ko
+$ make -C skbdemo   (W=1)
+  CC [M]  skbdemo.o
+  CC [M]  skbdemo.mod.o
+  CC [M]  .module-common.o
+  LD [M]  skbdemo.ko
+$ make -C skbtx   (W=1)
+  CC [M]  skbtx.o
+  CC [M]  skbtx.mod.o
+  CC [M]  .module-common.o
+  LD [M]  skbtx.ko
+$ make -C arptap   (W=1)
+  CC [M]  arptap.o
+  CC [M]  arptap.mod.o
+  CC [M]  .module-common.o
+  LD [M]  arptap.ko
+$ make -C netnotify   (W=1)
+  CC [M]  netnotify.o
+  CC [M]  netnotify.mod.o
+  CC [M]  .module-common.o
+  LD [M]  netnotify.ko
+$ make -C user
+cc -O2 -Wall -Wextra    afpsniff.c   -o afpsniff
+cc -O2 -Wall -Wextra    ifioctl.c   -o ifioctl
+cc -O2 -Wall -Wextra    udplat.c   -o udplat
+cc -O2 -Wall -Wextra    zcsend.c   -o zcsend
+
+======== N1. vnic: load, registration events, the devices in the root netns ========
+$ insmod netnotify/netnotify.ko
+$ insmod vnic/vnic.ko
+$ ip -d link show vnic0
+2: vnic0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether b6:f4:b0:54:43:59 brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+$ ethtool -i vnic0
+driver: vnic
+version: 1.0
+firmware-version: 
+expansion-rom-version: 
+bus-info: virtual
+supports-statistics: yes
+supports-test: no
+supports-eeprom-access: no
+supports-register-dump: no
+supports-priv-flags: no
+$ ethtool -k vnic0 | grep -E '^(scatter|tx-checksumming|tcp-segm|generic-segm|generic-rec|rx-check)'
+rx-checksumming: on
+tx-checksumming: on
+scatter-gather: on
+tcp-segmentation-offload: on
+generic-segmentation-offload: on
+generic-receive-offload: on
+$ ls /sys/class/net/vnic0/queues/ /sys/class/net/vnic0/queues/tx-0/byte_queue_limits
+/sys/class/net/vnic0/queues/:
+rx-0
+tx-0
+
+/sys/class/net/vnic0/queues/tx-0/byte_queue_limits:
+hold_time
+inflight
+limit
+limit_max
+limit_min
+stall_cnt
+stall_max
+stall_thrs
+$ cat /sys/class/net/vnic0/threaded /sys/class/net/vnic0/napi_defer_hard_irqs /sys/class/net/vnic0/gro_flush_timeout
+0
+0
+0
+
+======== N2. two namespaces over vnic: ping, statistics ========
+$ sh /work/examples/90-netdev/scripts/topo.sh up vnic
+topology vnic: ns1/vnic0 UP 10.9.0.1/24 <-> ns2/vnic1 UP 10.9.0.2/24
+$ dmesg | grep netnotify
+[   13.718878] netnotify: loading out-of-tree module taints kernel.
+[   13.838556] netnotify: vnic0    NETDEV_POST_INIT       reg_state=UNINITIALIZED flags=0x1002 netns=4026531833
+[   13.841494] netnotify: vnic0    NETDEV_REGISTER        reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   13.841566] netnotify: vnic1    NETDEV_POST_INIT       reg_state=UNINITIALIZED flags=0x1002 netns=4026531833
+[   13.843664] netnotify: vnic1    NETDEV_REGISTER        reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   13.907189] netnotify: vnic0    NETDEV_PRE_CHANGEADDR  reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   13.907359] netnotify: vnic0    NETDEV_CHANGEADDR      reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   13.968922] netnotify: vnic1    NETDEV_PRE_CHANGEADDR  reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   13.970283] netnotify: vnic1    NETDEV_CHANGEADDR      reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   15.543332] netnotify: vnic0    NETDEV_UNREGISTER      reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   15.549869] netnotify: vnic0    NETDEV_REGISTER        reg_state=REGISTERED flags=0x1002 netns=4026532290
+[   16.160439] netnotify: vnic0    NETDEV_PRE_UP          reg_state=REGISTERED flags=0x1002 netns=4026532290
+[   16.160657] netnotify: vnic0    NETDEV_UP              reg_state=REGISTERED flags=0x1003 netns=4026532290
+[   16.444974] netnotify: vnic1    NETDEV_UNREGISTER      reg_state=REGISTERED flags=0x1002 netns=4026531833
+[   16.453351] netnotify: vnic1    NETDEV_REGISTER        reg_state=REGISTERED flags=0x1002 netns=4026532335
+[   17.240159] netnotify: vnic1    NETDEV_PRE_UP          reg_state=REGISTERED flags=0x1002 netns=4026532335
+[   17.240315] netnotify: vnic1    NETDEV_UP              reg_state=REGISTERED flags=0x1003 netns=4026532335
+[   17.240701] netnotify: vnic1    NETDEV_CHANGE          reg_state=REGISTERED flags=0x1003 netns=4026532335
+[   17.240845] netnotify: vnic0    NETDEV_CHANGE          reg_state=REGISTERED flags=0x1003 netns=4026532290
+$ ip netns exec ns1 ping -c 3 10.9.0.2
+PING 10.9.0.2 (10.9.0.2) 56(84) bytes of data.
+64 bytes from 10.9.0.2: icmp_seq=1 ttl=64 time=2.44 ms
+64 bytes from 10.9.0.2: icmp_seq=2 ttl=64 time=6.48 ms
+64 bytes from 10.9.0.2: icmp_seq=3 ttl=64 time=0.221 ms
+
+--- 10.9.0.2 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 0.221/3.046/6.480/2.591 ms
+$ ip netns exec ns1 ethtool vnic0 | grep -E 'Speed|Duplex|Link detected'
+	Speed: 10000Mb/s
+	Duplex: Full
+	Link detected: yes
+$ ip -n ns1 -s link show vnic0
+2: vnic0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP mode DEFAULT group default qlen 1000
+    link/ether b6:f4:b0:54:43:59 brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast           
+           712      10      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+           852      10      0       0       0       0 
+$ ip netns exec ns2 ethtool -S vnic1
+NIC statistics:
+     irqs: 10
+     napi_polls: 10
+     napi_full_budget: 0
+     tx_queue_stops: 0
+     tx_queue_wakes: 0
+$ ip netns exec ns1 ip -s -s neigh show dev vnic0
+10.9.0.2 lladdr b6:fb:26:07:26:65  ref 1 used 3/3/3probes 4 REACHABLE 
+
+======== N3. the TX and RX paths of one ping ========
+$ sh /work/examples/90-netdev/scripts/path-trace.sh 10.9.0.2
+== functions not traceable (inlined or not instrumented) ==
+neigh_output __dev_xmit_skb xmit_one __napi_poll __netif_receive_skb_core 
+ip_sublist_rcv
+== ftrace: one ping 10.9.0.2 (request out of ns1, reply back) ==
+ping-209 [001] .....  ip_push_pending_frames <-raw_sendmsg
+ping-209 [001] .....  ip_local_out <-ip_push_pending_frames
+ping-209 [001] .....  __ip_local_out <-ip_local_out
+ping-209 [001] .....  ip_output <-ip_push_pending_frames
+ping-209 [001] .....  ip_finish_output <-ip_output
+ping-209 [001] .....  __ip_finish_output <-ip_output
+ping-209 [001] .....  ip_finish_output2 <-ip_output
+ping-209 [001] .....  __dev_queue_xmit <-ip_finish_output2
+ping-209 [001] b..1.  sch_direct_xmit <-__dev_queue_xmit
+ping-209 [001] b..2.  dev_hard_start_xmit <-sch_direct_xmit
+ping-209 [001] b..2.  vnic_xmit <-dev_hard_start_xmit
+ping-209 [001] d.h..  vnic_irq <-__hrtimer_run_queues
+ping-209 [001] d.h..  __napi_schedule <-vnic_irq
+ping-209 [001] ..s..  net_rx_action <-handle_softirqs
+ping-209 [001] ..s..  vnic_poll <-__napi_poll.constprop.0
+ping-209 [001] ..s..  eth_type_trans <-vnic_poll
+ping-209 [001] ..s..  gro_receive_skb <-vnic_poll
+ping-209 [001] ..s..  dev_gro_receive <-gro_receive_skb
+ping-209 [001] ..s..  inet_gro_receive <-dev_gro_receive
+ping-209 [001] ..s..  napi_complete_done <-vnic_poll
+ping-209 [001] ..s..  netif_receive_skb_list_internal <-napi_complete_done
+ping-209 [001] ..s..  __netif_receive_skb_list_core <-netif_receive_skb_list_internal
+ping-209 [001] ..s..  ip_list_rcv <-__netif_receive_skb_list_core
+ping-209 [001] ..s..  ip_rcv_core <-ip_list_rcv
+ping-209 [001] ..s..  ip_rcv_finish_core <-ip_list_rcv_finish
+ping-209 [001] ..s..  ip_route_input_noref <-ip_rcv_finish_core
+ping-209 [001] ..s..  ip_local_deliver <-ip_sublist_rcv_finish
+ping-209 [001] ..s..  ip_local_deliver_finish <-ip_local_deliver
+ping-209 [001] ..s..  ip_protocol_deliver_rcu <-ip_local_deliver_finish
+ping-209 [001] ..s..  icmp_rcv <-ip_protocol_deliver_rcu
+ping-209 [001] ..s..  icmp_echo <-icmp_rcv
+ping-209 [001] ..s..  icmp_reply <-icmp_echo
+ping-209 [001] b.s1.  ip_push_pending_frames <-icmp_reply
+ping-209 [001] b.s1.  ip_local_out <-ip_push_pending_frames
+ping-209 [001] b.s1.  __ip_local_out <-ip_local_out
+ping-209 [001] b.s1.  ip_output <-ip_push_pending_frames
+ping-209 [001] b.s1.  ip_finish_output <-ip_output
+ping-209 [001] b.s1.  __ip_finish_output <-ip_output
+ping-209 [001] b.s1.  ip_finish_output2 <-ip_output
+ping-209 [001] b.s1.  __dev_queue_xmit <-ip_finish_output2
+ping-209 [001] b.s2.  sch_direct_xmit <-__dev_queue_xmit
+ping-209 [001] b.s3.  dev_hard_start_xmit <-sch_direct_xmit
+ping-209 [001] b.s3.  vnic_xmit <-dev_hard_start_xmit
+ping-209 [001] d.h..  vnic_irq <-__hrtimer_run_queues
+ping-209 [001] d.h..  __napi_schedule <-vnic_irq
+ping-209 [001] ..s..  net_rx_action <-handle_softirqs
+ping-209 [001] ..s..  vnic_poll <-__napi_poll.constprop.0
+ping-209 [001] ..s..  eth_type_trans <-vnic_poll
+ping-209 [001] ..s..  gro_receive_skb <-vnic_poll
+ping-209 [001] ..s..  dev_gro_receive <-gro_receive_skb
+ping-209 [001] ..s..  inet_gro_receive <-dev_gro_receive
+ping-209 [001] ..s..  napi_complete_done <-vnic_poll
+ping-209 [001] ..s..  netif_receive_skb_list_internal <-napi_complete_done
+ping-209 [001] ..s..  __netif_receive_skb_list_core <-netif_receive_skb_list_internal
+ping-209 [001] ..s..  ip_list_rcv <-__netif_receive_skb_list_core
+ping-209 [001] ..s..  ip_rcv_core <-ip_list_rcv
+ping-209 [001] ..s..  ip_rcv_finish_core <-ip_list_rcv_finish
+ping-209 [001] ..s..  ip_route_input_noref <-ip_rcv_finish_core
+ping-209 [001] ..s..  ip_local_deliver <-ip_sublist_rcv_finish
+ping-209 [001] ..s..  ip_local_deliver_finish <-ip_local_deliver
+ping-209 [001] ..s..  ip_protocol_deliver_rcu <-ip_local_deliver_finish
+ping-209 [001] ..s..  icmp_rcv <-ip_protocol_deliver_rcu
+ping-209 [001] ..s..  ping_rcv <-icmp_rcv
+== bpftrace: kernel stacks (TX in the ping process, RX in softirq) ==
+PING 10.9.0.2 (10.9.0.2) 56(84) bytes of data.
+64 bytes from 10.9.0.2: icmp_seq=1 ttl=64 time=0.293 ms
+
+--- 10.9.0.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.293/0.293/0.293/0.000 ms
+TX stack:
+        vnic_xmit
+        dev_hard_start_xmit
+        sch_direct_xmit
+        __dev_queue_xmit
+        ip_finish_output2
+        ip_output
+        ip_push_pending_frames
+        raw_sendmsg
+        __sys_sendto
+        __x64_sys_sendto
+        do_syscall_64
+        entry_SYSCALL_64_after_hwframe
+
+RX stack (comm ping):
+        icmp_rcv
+        ip_protocol_deliver_rcu
+        ip_local_deliver_finish
+        ip_local_deliver
+        ip_sublist_rcv_finish
+        ip_list_rcv_finish
+        ip_list_rcv
+        __netif_receive_skb_list_core
+        netif_receive_skb_list_internal
+        napi_complete_done
+        vnic_poll
+        __napi_poll.constprop.0
+        net_rx_action
+        handle_softirqs
+        __irq_exit_rcu
+        irq_exit_rcu
+        sysvec_apic_timer_interrupt
+        asm_sysvec_apic_timer_interrupt
+
+
+======== N4. /proc/net/dev and softnet_stat, and their deltas during a transfer ========
+$ ip netns exec ns2 iperf3 -s -1 -D -p 5303; sleep 0.5
+$ sh /work/examples/90-netdev/scripts/netstat-decode.sh -d ip netns exec ns1 iperf3 -c 10.9.0.2 -p 5303 -t 2
+counter                          delta
+cpu0.processed                       4329
+cpu0.time_squeeze                      10
+cpu1.processed                      19687
+cpu1.time_squeeze                      29
+$ ip netns exec ns1 sh /work/examples/90-netdev/scripts/netstat-decode.sh | grep -E 'vnic|lo |cpu|^[0-9]'
+lo         rx            0 B         0 pkts      0 drop | tx            0 B         0 pkts      0 drop
+vnic0      rx       130576 B      2499 pkts      0 drop | tx   1120778137 B     21552 pkts      0 drop
+cpu   processed  dropped time_squeeze received_rps flow_limit  backlog
+0          4356        0           10            0          0        0
+1         19694        0           29            0          0        0
+$ ip netns exec ns1 cat /sys/class/net/vnic0/queues/tx-0/byte_queue_limits/limit
+4111175
+$ ip netns exec ns2 ethtool -S vnic1
+NIC statistics:
+     irqs: 19374
+     napi_polls: 19374
+     napi_full_budget: 0
+     tx_queue_stops: 0
+     tx_queue_wakes: 0
+
+======== N5. throughput over vnic ========
+$ sh /work/examples/90-netdev/scripts/iperf3-measure.sh vnic
+vnic TCP                              2.40 Gbit/s  retr 0      cpu snd  95.1% rcv  71.3%
+vnic UDP 1400 B                       0.22 Gbit/s  retr 0      cpu snd  98.7% rcv  84.1%
+vnic TCP sendfile (-Z)                7.42 Gbit/s  retr 8      cpu snd  80.9% rcv  66.6%
+vnic TCP, TSO+GSO off on vnic0        2.25 Gbit/s  retr 2      cpu snd  87.5% rcv  70.9%
+
+======== N6. per-layer latency of a 1024-byte message (vnic) ========
+$ sh /work/examples/90-netdev/scripts/latency.sh /work/examples/90-netdev/user 2000 udp
+== udp, 2000 x 1024 bytes, 1 per ms, vnic irq_delay_us=10 ==
+-- without tracing (user-space timing of the system calls)
+udp send(): n=2000 min=26.57 avg=175.62 p50=44.23 p99=3793.17 us
+udp recv(): n=2000 min=1.46 avg=9.28 p50=6.47 p99=38.03 us
+-- with bpftrace (per-layer averages)
+udp send(): n=2000 min=89.25 avg=155.58 p50=123.03 p99=780.18 us
+TX samples 2000: socket 11861 ns, L4 17595 ns, IP 5409 ns, qdisc 9276 ns, driver+return 96643 ns
+RX samples 2000: IRQ+NAPI 31845 ns, GRO+IP 16711 ns, LOCAL_IN 3833 ns, L4+wakeup 218936 ns, copy 5239 ns
+udp recv(): n=2000 min=4.21 avg=18.24 p50=15.73 p99=70.11 us
+$ sh /work/examples/90-netdev/scripts/topo.sh down
+--- the same with the simulated RX interrupt 200 us after the frame
+$ rmmod vnic
+$ insmod vnic/vnic.ko irq_delay_us=200
+$ sh /work/examples/90-netdev/scripts/topo.sh up vnic
+topology vnic: ns1/vnic0 UP 10.9.0.1/24 <-> ns2/vnic1 UP 10.9.0.2/24
+$ sh /work/examples/90-netdev/scripts/latency.sh /work/examples/90-netdev/user 2000 'udp tcp'
+== udp, 2000 x 1024 bytes, 1 per ms, vnic irq_delay_us=200 ==
+-- without tracing (user-space timing of the system calls)
+udp send(): n=2000 min=19.11 avg=37.56 p50=30.27 p99=226.90 us
+udp recv(): n=2000 min=1.31 avg=6.13 p50=5.07 p99=21.73 us
+-- with bpftrace (per-layer averages)
+udp send(): n=2000 min=38.98 avg=71.17 p50=57.95 p99=366.79 us
+TX samples 2000: socket 11325 ns, L4 18518 ns, IP 5922 ns, qdisc 8541 ns, driver+return 14595 ns
+RX samples 1999: IRQ+NAPI 454858 ns, GRO+IP 17097 ns, LOCAL_IN 3568 ns, L4+wakeup 94854 ns, copy 6759 ns
+udp recv(): n=2000 min=5.15 avg=18.58 p50=14.96 p99=100.47 us
+== tcp, 2000 x 1024 bytes, 1 per ms, vnic irq_delay_us=200 ==
+-- without tracing (user-space timing of the system calls)
+tcp send(): n=2000 min=24.09 avg=67.73 p50=40.63 p99=680.51 us
+tcp recv(): n=1902 min=8.25 avg=51.56 p50=29.23 p99=496.07 us
+-- with bpftrace (per-layer averages)
+tcp send(): n=2000 min=24.97 avg=66.73 p50=50.67 p99=490.05 us
+TX samples 2000: socket 4964 ns, L4 21019 ns, IP 4729 ns, qdisc 7063 ns, driver+return 16647 ns
+RX samples 1997: IRQ+NAPI 419781 ns, GRO+IP 10527 ns, LOCAL_IN 2997 ns, L4+wakeup 188333 ns, copy 6237 ns
+tcp recv(): n=1979 min=7.10 avg=46.62 p50=32.51 p99=477.86 us
+$ sh /work/examples/90-netdev/scripts/topo.sh down
+
+======== N7. flow control: small ring, small budget, UDP flood ========
+$ rmmod vnic
+$ insmod vnic/vnic.ko ring_size=8 irq_delay_us=500 napi_weight=4
+$ sh /work/examples/90-netdev/scripts/topo.sh up vnic
+topology vnic: ns1/vnic0 UP 10.9.0.1/24 <-> ns2/vnic1 UP 10.9.0.2/24
+$ ip netns exec ns2 iperf3 -s -1 -D -p 5304; sleep 0.5
+$ ip netns exec ns1 iperf3 -c 10.9.0.2 -p 5304 -u -b 0 -l 1400 -t 2 | grep -E 'sender|receiver'
+[  8]   0.00-2.01   sec   195 MBytes   813 Mbits/sec  0.000 ms  0/145820 (0%)  sender
+[  8]   0.00-2.01   sec  86.7 MBytes   362 Mbits/sec  0.009 ms  80862/145773 (55%)  receiver
+$ ip netns exec ns1 ethtool -S vnic0; ip netns exec ns2 ethtool -S vnic1
+NIC statistics:
+     irqs: 16
+     napi_polls: 16
+     napi_full_budget: 0
+     tx_queue_stops: 17419
+     tx_queue_wakes: 17419
+NIC statistics:
+     irqs: 1784
+     napi_polls: 37595
+     napi_full_budget: 35811
+     tx_queue_stops: 0
+     tx_queue_wakes: 0
+$ ip netns exec ns1 sh -c 'cd /sys/class/net/vnic0/queues/tx-0/byte_queue_limits && grep -H . limit limit_max inflight'
+limit:11536
+limit_max:1879048192
+inflight:0
+$ ip netns exec ns1 tc -s qdisc show dev vnic0 | head -3
+qdisc pfifo_fast 0: root refcnt 2 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+ Sent 210274511 bytes 145843 pkt (dropped 0, overlimits 0 requeues 1747) 
+ backlog 0b 0p requeues 1747
+$ sh /work/examples/90-netdev/scripts/topo.sh down
+$ rmmod vnic
+$ insmod vnic/vnic.ko
+
+======== N8. a hand-built UDP frame: skbtx + tcpdump + socat ========
+$ sh /work/examples/90-netdev/scripts/topo.sh up vnic-root
+topology vnic-root: root/vnic0 UP 10.9.0.1/24 <-> ns2/vnic1 UP 10.9.0.2/24
+$ insmod skbtx/skbtx.ko ifname=vnic0 saddr=10.9.0.1 daddr=10.9.0.2 dmac=b6:fb:26:07:26:65 dport=5555 count=3
+$ rmmod skbtx
+2026/12/08 08:00:40 socat[476] W exiting on signal 15
+$ ip netns exec ns2 tcpdump -n -e -vv -i vnic1 -c 3 udp port 5555
+tcpdump: listening on vnic1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+08:00:37.294338 b6:f4:b0:54:43:59 > b6:fb:26:07:26:65, ethertype IPv4 (0x0800), length 58: (tos 0x0, ttl 64, id 1, offset 0, flags [DF], proto UDP (17), length 44)
+    10.9.0.1.4444 > 10.9.0.2.5555: [udp sum ok] UDP, length 16
+08:00:37.297301 b6:f4:b0:54:43:59 > b6:fb:26:07:26:65, ethertype IPv4 (0x0800), length 58: (tos 0x0, ttl 64, id 2, offset 0, flags [DF], proto UDP (17), length 44)
+    10.9.0.1.4444 > 10.9.0.2.5555: [udp sum ok] UDP, length 16
+08:00:37.297350 b6:f4:b0:54:43:59 > b6:fb:26:07:26:65, ethertype IPv4 (0x0800), length 58: (tos 0x0, ttl 64, id 3, offset 0, flags [DF], proto UDP (17), length 44)
+    10.9.0.1.4444 > 10.9.0.2.5555: [udp sum ok] UDP, length 16
+3 packets captured
+3 packets received by filter
+0 packets dropped by kernel
+$ ip netns exec ns2 socat -u UDP-RECV:5555 -
+hello from skbtxhello from skbtxhello from skbtx
+$ dmesg | grep skbtx
+[  128.238710] skbtx: alloc_skb              headroom=0   len=0   data=+0
+[  128.238720] skbtx: skb_reserve(hdrs)      headroom=44  len=0   data=+44
+[  128.238723] skbtx: skb_put_data(payload)  headroom=44  len=16  data=+44
+[  128.238725] skbtx: skb_push(udphdr)       headroom=36  len=24  data=+36
+[  128.238727] skbtx: skb_push(iphdr)        headroom=16  len=44  data=+16
+[  128.238730] skbtx: dev_hard_header(eth)   headroom=2   len=58  data=+2
+[  128.238948] skbtx: frame 1 -> vnic0: dev_queue_xmit() = 0
+[  128.242046] skbtx: frame 2 -> vnic0: dev_queue_xmit() = 0
+[  128.242111] skbtx: frame 3 -> vnic0: dev_queue_xmit() = 0
+
+======== N9. ARP: packet_type handlers (arptap) and the neighbour table ========
+$ insmod arptap/arptap.ko ifname=vnic0
+$ sh /work/examples/90-netdev/scripts/neigh.sh /work/examples/90-netdev/user
+$ ip neigh flush dev vnic0
+$ ping -c 1 -W 1 10.9.0.2 | grep -E 'bytes from|loss'
+64 bytes from 10.9.0.2: icmp_seq=1 ttl=64 time=3.82 ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+$ afpsniff -i vnic0 -a -c 2
+out   42 b6:f4:b0:54:43:59 > ff:ff:ff:ff:ff:ff ARP who-has 10.9.0.2 tell 10.9.0.1
+in    42 b6:fb:26:07:26:65 > b6:f4:b0:54:43:59 ARP reply 10.9.0.2 is-at ...
+frames printed 2, socket stats: packets 2 drops 0
+$ ip neigh show dev vnic0
+10.9.0.2 lladdr b6:fb:26:07:26:65 REACHABLE 
+$ ip -s neigh show dev vnic0
+10.9.0.2 lladdr b6:fb:26:07:26:65  ref 1 used 0/0/0probes 4 REACHABLE 
+$ cat /proc/net/arp
+IP address       HW type     Flags       HW address            Mask     Device
+10.9.0.2         0x1         0x2         b6:fb:26:07:26:65     *        vnic0
+--- an address nobody answers for: INCOMPLETE, then FAILED
+$ ping -c 1 -W 1 10.9.0.99 | grep -E 'loss'
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ ip neigh show 10.9.0.99 dev vnic0
+10.9.0.99 INCOMPLETE 
+$ ip neigh show 10.9.0.99 dev vnic0
+10.9.0.99 FAILED 
+--- a static entry, never expires
+$ ip neigh add 10.9.0.50 lladdr 02:00:00:00:00:50 nud permanent dev vnic0
+$ ip neigh show dev vnic0
+10.9.0.2 lladdr b6:fb:26:07:26:65 REACHABLE 
+10.9.0.50 lladdr 02:00:00:00:00:50 PERMANENT 
+10.9.0.99 FAILED 
+--- per-device parameters (/proc/sys/net/ipv4/neigh/vnic0) and table limits
+$ cd /proc/sys/net/ipv4/neigh/vnic0 && grep -H . base_reachable_time_ms gc_stale_time delay_first_probe_time mcast_solicit ucast_solicit app_solicit unres_qlen_bytes locktime | sed 's|^|vnic0/|'
+vnic0/base_reachable_time_ms:30000
+vnic0/gc_stale_time:60
+vnic0/delay_first_probe_time:5
+vnic0/mcast_solicit:3
+vnic0/ucast_solicit:3
+vnic0/app_solicit:0
+vnic0/unres_qlen_bytes:212992
+vnic0/locktime:100
+$ grep -H . /proc/sys/net/ipv4/neigh/default/gc_thresh* | sed 's|.*/neigh/||'
+default/gc_thresh1:128
+default/gc_thresh2:512
+default/gc_thresh3:1024
+$ ip ntable show name arp_cache dev vnic0 | head -6
+inet arp_cache 
+    dev vnic0 
+    refcnt 4 reachable 29253 base_reachable 30000 retrans 1000 
+    gc_stale 60000 delay_probe 5000 queue 101 
+    app_probes 0 ucast_probes 3 mcast_probes 3 
+    anycast_delay 1000 proxy_delay 800 proxy_queue 64 locktime 1000 
+$ ip neigh del 10.9.0.50 dev vnic0
+$ rmmod arptap
+$ dmesg | grep arptap
+[  132.985172] arptap: ETH_P_ARP handler + ETH_P_ALL tap on vnic0
+[  134.062815] arptap: vnic1: who-has 10.9.0.2 tell 10.9.0.1 (b6:f4:b0:54:43:59)
+[  134.062901] arptap: vnic0: 10.9.0.2 is-at b6:fb:26:07:26:65
+[  134.707868] arptap: vnic1: who-has 10.9.0.99 tell 10.9.0.1 (b6:f4:b0:54:43:59)
+[  135.714489] arptap: vnic1: who-has 10.9.0.99 tell 10.9.0.1 (b6:f4:b0:54:43:59)
+[  136.738244] arptap: vnic1: who-has 10.9.0.99 tell 10.9.0.1 (b6:f4:b0:54:43:59)
+[  139.362485] arptap: vnic0: who-has 10.9.0.1 tell 10.9.0.2 (b6:fb:26:07:26:65)
+[  139.362543] arptap: vnic1: 10.9.0.1 is-at b6:f4:b0:54:43:59
+[  139.807370] arptap: vnic0: rx 3 tx 6 frames, 7 ARP frames seen
+
+======== N10. drop reasons ========
+$ sh /work/examples/90-netdev/scripts/dropwatch.sh /work/examples/90-netdev
+== tracepoint format (7.3) ==
+field:unsigned short common_type
+field:unsigned char common_flags
+field:unsigned char common_preempt_count
+field:int common_pid
+field:void * skbaddr
+field:void * location
+field:const void * rx_sk
+field:unsigned short protocol
+field:enum skb_drop_reason reason
+== bpftrace: drops by reason and by function ==
+
+
+@by_location[udp_rcv, SKB_DROP_REASON_NO_SOCKET]: 1
+@by_location[demo_queue, SKB_DROP_REASON_PKT_TOO_SMALL]: 1
+@by_location[nft_do_chain, SKB_DROP_REASON_NETFILTER_DROP]: 1
+@by_location[udp_rcv, SKB_DROP_REASON_UDP_CSUM]: 2
+@by_location[skb_queue_purge_reason, SKB_DROP_REASON_QUEUE_PURGE]: 2
+@by_reason[SKB_DROP_REASON_NO_SOCKET]: 1
+@by_reason[SKB_DROP_REASON_PKT_TOO_SMALL]: 1
+@by_reason[SKB_DROP_REASON_NETFILTER_DROP]: 1
+@by_reason[SKB_DROP_REASON_UDP_CSUM]: 2
+@by_reason[SKB_DROP_REASON_QUEUE_PURGE]: 2
+== tracefs: the same event, reason printed by the kernel ==
+      2 kfree_skb: protocol=2048 location=udp_rcv+0xd3/0xcc0 reason: UDP_CSUM
+      2 kfree_skb: protocol=0 location=skb_queue_purge_reason+0xe9/0x120 reason: QUEUE_PURGE
+      1 kfree_skb: protocol=2048 location=udp_rcv+0x5fb/0xcc0 reason: NO_SOCKET
+      1 kfree_skb: protocol=2048 location=nft_do_chain+0x490/0x850 [nf_tables] reason: NETFILTER_DROP
+      1 kfree_skb: protocol=0 location=demo_queue+0x146/0x190 [skbdemo] reason: PKT_TOO_SMALL
+$ sh /work/examples/90-netdev/scripts/topo.sh down
+
+======== N11. veth and loopback: throughput, copies, zero copy ========
+$ sh /work/examples/90-netdev/scripts/topo.sh up veth
+topology veth: ns1/veth0 UP 10.9.0.1/24 <-> ns2/veth1 UP 10.9.0.2/24
+$ ip netns exec ns1 ethtool -i veth0 | head -2
+driver: veth
+version: 1.0
+$ sh /work/examples/90-netdev/scripts/iperf3-measure.sh veth
+veth TCP                              5.60 Gbit/s  retr 4      cpu snd  85.0% rcv  52.7%
+veth UDP 1400 B                       0.25 Gbit/s  retr 0      cpu snd  99.2% rcv  84.8%
+veth TCP sendfile (-Z)                8.09 Gbit/s  retr 789    cpu snd  66.9% rcv  71.2%
+veth TCP, TSO+GSO off on veth0        1.31 Gbit/s  retr 560    cpu snd  58.7% rcv  88.5%
+$ sh /work/examples/90-netdev/scripts/copy-trace.sh /work/examples/90-netdev/user
+-- iperf3 TCP, send()/recv(), 2 s
+0.00-2.01   sec  1.90 GBytes  8.13 Gbits/sec    6            sender
+0.00-2.01   sec  1.90 GBytes  8.12 Gbits/sec                  receiver
+   rx copy   52028 calls   1948 MiB | skb_copy_ubufs 0
+   perf: 8.78% of all samples in _copy_to_iter
+   perf: 8.11% of all samples in _copy_from_iter
+-- iperf3 TCP, sendfile() (-Z), 2 s
+0.00-2.03   sec  1.05 GBytes  4.44 Gbits/sec    3            sender
+0.00-2.03   sec  1.05 GBytes  4.43 Gbits/sec                  receiver
+   rx copy   29866 calls   1071 MiB | skb_copy_ubufs 0
+   perf: 4.44% of all samples in _copy_to_iter
+-- zcsend 1 GiB, send()
+send()        1024 MiB in 1.43 s =   6.01 Gbit/s, sender CPU 0.96 s
+   rx copy   28362 calls   1024 MiB | skb_copy_ubufs 0
+   perf: 7.14% of all samples in _copy_to_iter
+   perf: 6.52% of all samples in _copy_from_iter
+-- zcsend 1 GiB, MSG_ZEROCOPY
+MSG_ZEROCOPY  1024 MiB in 2.27 s =   3.78 Gbit/s, sender CPU 1.40 s, completions 16384 (copied 16384)
+   rx copy   34092 calls   1024 MiB | skb_copy_ubufs 26434
+   perf: 6.94% of all samples in _copy_to_iter
+== perf: top kernel symbols during iperf3 TCP (both ends, all CPUs) ==
+22.46% [k] pv_native_safe_halt
+12.59% [k] _copy_to_iter
+12.48% [k] _copy_from_iter
+8.97% [k] lock_acquire
+4.85% [k] _raw_spin_unlock_irqrestore
+4.82% [k] queued_spin_lock_slowpath
+2.19% [k] handle_softirqs
+1.84% [k] lock_release
+1.81% [k] lock_is_held_type
+1.48% [k] _raw_spin_unlock_irq
+1.29% [k] rcu_is_watching
+1.19% [k] ktime_get
+0.89% [k] debug_lockdep_rcu_enabled
+0.83% [k] finish_task_switch.isra.0
+0.81% [k] __local_bh_enable_ip
+0.70% [k] enqueue_to_backlog
+0.69% [k] tcp_sendmsg_locked
+0.67% [k] ip_finish_output2
+0.49% [k] tcp_ack
+0.45% [.] 0x000000000009a72e
+$ sh /work/examples/90-netdev/scripts/topo.sh down
+$ sh /work/examples/90-netdev/scripts/iperf3-measure.sh lo
+lo TCP                                4.95 Gbit/s  retr 13     cpu snd  77.7% rcv  67.6%
+lo UDP 1400 B                         0.48 Gbit/s  retr 0      cpu snd  99.1% rcv  46.8%
+lo TCP sendfile (-Z)                  6.40 Gbit/s  retr 29     cpu snd  70.4% rcv  67.8%
+
+======== N12. in-tree virtual drivers: dummy, veth, netdevsim ========
+$ modprobe dummy numdummies=0
+$ ip link add d0 type dummy && ip link set d0 up
+$ modprobe netdevsim
+$ echo '1 1' > /sys/bus/netdevsim/new_device; sleep 0.5
+$ ip -br link show | grep -vE '^lo '
+vnic0            DOWN           b6:f4:b0:54:43:59 <BROADCAST,MULTICAST> 
+vnic1            DOWN           b6:fb:26:07:26:65 <BROADCAST,MULTICAST> 
+d0               UNKNOWN        42:d8:e0:21:cd:eb <BROADCAST,NOARP,UP,LOWER_UP> 
+eni1np1          DOWN           c2:3a:f5:cb:3b:d1 <BROADCAST> 
+$ ip link add v0 type veth peer name v1 && ip link set v0 up && ip link set v1 up
+$ ip link set vnic0 up
+$ sh /work/examples/90-netdev/scripts/drvcompare.sh lo d0 v0 vnic0 eni1np1
+dev       driver      txq  rxq qdisc       tx-csum   tso       gro      
+lo        -             1    1 noqueue     on        on        on       
+d0        dummy         1    1 noqueue     on        on        on       
+v0        veth          1    1 noqueue     on        on        off      
+vnic0     vnic          1    1 pfifo_fast  on        on        on       
+eni1np1   netdevsim     1    1 noop        on        on        on       
+$ ip link del v0; ip link set vnic0 down
+$ echo 1 > /sys/bus/netdevsim/del_device
+$ ip link del d0
+$ rmmod netdevsim dummy
+
+======== N13. sk_buff API walk-through (skbdemo) ========
+$ insmod skbdemo/skbdemo.ko
+$ rmmod skbdemo
+$ dmesg | grep 'skbdemo: ' | sed 's/^.*skbdemo: //'
+--- sizes ---
+sizeof(struct sk_buff)=224 sizeof(struct skb_shared_info)=320
+NET_SKB_PAD=64 NET_IP_ALIGN=0 MAX_SKB_FRAGS=17 SKB_DATA_ALIGN(100)=128
+--- linear buffer: build a frame from the payload outwards ---
+alloc_skb(256)             data=+0   tail=+0   end=+320 len=0    data_len=0    head=0   tail=320  truesize=896
+skb_reserve(64)            data=+64  tail=+64  end=+320 len=0    data_len=0    head=64  tail=256  truesize=896
+skb_put(100)               data=+64  tail=+164 end=+320 len=100  data_len=0    head=64  tail=156  truesize=896
+skb_push(8) [udp]          data=+56  tail=+164 end=+320 len=108  data_len=0    head=56  tail=156  truesize=896
+skb_push(20) [ip]          data=+36  tail=+164 end=+320 len=128  data_len=0    head=36  tail=156  truesize=896
+skb_push(14) [eth]         data=+22  tail=+164 end=+320 len=142  data_len=0    head=22  tail=156  truesize=896
+header offsets             mac=+22 network=+36 transport=+56
+skb_pull(14)               data=+36  tail=+164 end=+320 len=128  data_len=0    head=36  tail=156  truesize=896
+skb_trim(60)               data=+36  tail=+96  end=+320 len=60   data_len=0    head=36  tail=224  truesize=896
+--- driver RX pattern (KDT2010 slides 227-228) ---
+netdev_alloc_skb(64+2)     data=+64  tail=+64  end=+320 len=0    data_len=0    head=64  tail=256  truesize=896
+skb_reserve(NET_IP_ALIGN)  data=+64  tail=+64  end=+320 len=0    data_len=0    head=64  tail=256  truesize=896
+skb_copy_to_linear_data    data=+64  tail=+64  end=+320 len=0    data_len=0    head=64  tail=256  truesize=896
+skb_put(64)                data=+64  tail=+128 end=+320 len=64   data_len=0    head=64  tail=192  truesize=896
+--- clone, copy, get ---
+original                   users=1 cloned=0 dataref=1 shared=0 header_cloned=0
+after skb_get              users=2 cloned=0 dataref=1 shared=1 header_cloned=0
+original after skb_clone   users=1 cloned=1 dataref=2 shared=0 header_cloned=1
+clone                      same data buffer: yes
+skb_cow_head(clone)        private head now: yes
+original after cow         users=1 cloned=1 dataref=1 shared=0 header_cloned=0
+skb_copy                   same data buffer: no, truesize 2304
+--- non-linear skb: linear head + page fragment ---
+skb_add_rx_frag(1400)      data=+0   tail=+54  end=+320 len=1454 data_len=1400 head=0   tail=0    truesize=4992
+                           nr_frags=1 headlen=54 nonlinear=1
+pskb_may_pull(94)          data=+0   tail=+94  end=+320 len=1454 data_len=1360 head=0   tail=0    truesize=4992
+skb_linearize              data=+0   tail=+1454 end=+1728 len=1454 data_len=0    head=0   tail=274  truesize=6400
+                           nr_frags=0 headlen=1454 nonlinear=0
+--- sk_buff_head queue ---
+skb_queue_len=4 empty=0 peek=4 peek_tail=3
+skb_dequeue -> mark 4, len now 3
+skb_dequeue_tail -> mark 3, len now 2
+skb_queue_purge -> len 0 empty=1
+
+======== N14. unregistration events, then on-demand loading with netdev-* aliases ========
+$ rmmod vnic
+$ dmesg | grep netnotify | tail -12
+[  279.044521] netnotify: vnic0    NETDEV_UNREGISTER      reg_state=UNREGISTERING flags=0x1002 netns=4026531833
+[  279.044566] netnotify: vnic0    NETDEV_PRE_UNINIT      reg_state=UNREGISTERING flags=0x1002 netns=4026531833
+[  279.049526] netnotify: vnic1    NETDEV_UNREGISTER      reg_state=UNREGISTERING flags=0x1002 netns=4026531833
+[  279.049560] netnotify: vnic1    NETDEV_PRE_UNINIT      reg_state=UNREGISTERING flags=0x1002 netns=4026531833
+$ sh /work/examples/90-netdev/scripts/modload.sh /work/examples/90-netdev/vnic/vnic.ko /work/examples/90-netdev/user
+$ modinfo -F alias vnic
+netdev-vnic0
+$ grep netdev-vnic0 /lib/modules/7.3.8/modules.alias
+alias netdev-vnic0 vnic
+$ cat /proc/sys/kernel/modprobe
+/sbin/modprobe
+$ lsmod | grep -c '^vnic' || true
+0
+$ ip -br link show | grep -c vnic || true
+0
+--- the SIOCGIFFLAGS ioctl: dev_ioctl() -> dev_load() -> request_module()
+$ /work/examples/90-netdev/user/ifioctl vnic0
+vnic0: flags=0x1002
+$ grep -o 'module_request:.*' /sys/kernel/tracing/trace
+module_request: netdev-vnic0 wait=1 call_site=dev_load
+$ lsmod | grep '^vnic'
+vnic                   12288  0
+$ rmmod vnic
+--- iproute2 resolves a name with if_nametoindex(), i.e. SIOCGIFINDEX:
+--- 'ip link show NAME' loads the driver too, a netlink dump does not
+$ ip -br link show | grep -c vnic || true
+0
+$ ip link show vnic0 | head -1
+16: vnic0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+$ grep -o 'module_request:.*' /sys/kernel/tracing/trace
+module_request: netdev-vnic0 wait=1 call_site=dev_load
+module_request: netdev-vnic1 wait=1 call_site=dev_load
+module_request: vnic1 wait=1 call_site=dev_ioctl
+module_request: netdev-vnic0 wait=1 call_site=dev_load
+$ rmmod netnotify
+
+======== N15. kernel log check ========
+$ grep -ciE 'warning|bug:|lockdep|kasan|refcount_t|leak|call trace' /tmp/klog || true
+0

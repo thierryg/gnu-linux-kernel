@@ -1,0 +1,57 @@
+#!/usr/sbin/nft -f
+# SPDX-License-Identifier: BSD-3-Clause
+# fw.nft - firewall + NAT for the router "fw" of nft-router.sh
+flush ruleset
+
+define LAN = "fw-lan"
+define WAN = "fw-wan"
+
+table inet fw {
+	set allowed_tcp {			# a named set, editable at run time
+		type inet_service
+		elements = { 22, 80 }
+	}
+	set icmp_flood {			# dynamic set filled by the rule
+		type ipv4_addr
+		flags dynamic, timeout
+		timeout 1m
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		# before "established": every echo request of a ping run
+		# belongs to the same conntrack entry, established after the first
+		ip protocol icmp icmp type echo-request \
+			add @icmp_flood { ip saddr limit rate over 10/second burst 5 packets } \
+			counter drop comment "ping flood"
+		ct state established,related accept
+		ct state invalid counter drop
+		iif lo accept
+		ip protocol icmp counter accept
+		iifname $LAN tcp dport @allowed_tcp ct state new counter accept
+		counter comment "input policy drop"
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related counter accept
+		iifname $LAN oifname $WAN counter accept
+		iifname $WAN ct status dnat counter accept
+		counter comment "forward policy drop"
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}
+
+table ip nat {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname $WAN tcp dport 8080 counter dnat to 192.168.10.2:80
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname $WAN counter masquerade
+	}
+}

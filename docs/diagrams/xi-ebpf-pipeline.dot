@@ -1,0 +1,28 @@
+// ebpf-pipeline.dot - life of an eBPF program, from C source to a running hook
+digraph ebpfpipeline {
+  rankdir=LR; bgcolor="transparent"; newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_build { label="build host"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    src  [label="prog.bpf.c\n+ vmlinux.h\n+ bpf_helpers.h", fillcolor="#ffffff"];
+    obj  [label="prog.bpf.o\nELF: BPF insns, .maps,\n.BTF, .BTF.ext (CO-RE relocs)", fillcolor="#ffffff"];
+    skel [label="prog.skel.h\n(bpftool gen skeleton)", fillcolor="#ffffff"];
+    app  [label="loader (prog.c)\n+ libbpf", fillcolor="#ffffff"];
+    src -> obj [label="clang -target bpf -g -O2"];
+    obj -> skel [label="embedded"];
+    skel -> app [label="#include"];
+  }
+  subgraph cluster_kernel { label="running kernel"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    btf  [label="/sys/kernel/btf/vmlinux\n(kernel types)"];
+    sys  [label="bpf(BPF_MAP_CREATE,\nBPF_PROG_LOAD, BPF_LINK_CREATE)"];
+    ver  [label="verifier\n(safety proof, <= 1M insns)"];
+    jit  [label="JIT\n(x86-64, arm64, riscv...)"];
+    hook [label="hook: kprobe, tracepoint,\nXDP, tc, cgroup, LSM,\nstruct_ops...", fillcolor="#dfe9d8", color="#4f7a3a"];
+    maps [label="maps / ring buffer\n(shared with user space)", fillcolor="#dfe9d8", color="#4f7a3a"];
+    sys -> ver -> jit -> hook;
+    hook -> maps [dir=both, style=dashed];
+  }
+  app -> btf [label="CO-RE: read target types,\npatch field offsets"];
+  app -> sys [label="load + attach"];
+  app -> maps [label="read / update", style=dashed, dir=both];
+}

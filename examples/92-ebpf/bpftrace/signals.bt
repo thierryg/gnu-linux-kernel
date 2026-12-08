@@ -1,0 +1,16 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// signals.bt - who sends which signal to whom, and was it delivered?
+// result: 0 delivered, 1 ignored, 2 already pending, 3 overflow, 4 lose info
+BEGIN
+{
+	printf("%-7s %-12s -> %-7s %-12s %-4s %s\n", "PID", "SENDER", "TPID", "TARGET",
+	       "SIG", "RESULT");
+}
+
+tracepoint:signal:signal_generate
+/args.sig != 17/					// skip SIGCHLD noise
+{
+	printf("%-7d %-12s -> %-7d %-12s %-4d %d\n", pid, comm, args.pid, args.comm,
+	       args.sig, args.result);
+}

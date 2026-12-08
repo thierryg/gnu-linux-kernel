@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * vprop-overlay.dtso - overlay adding a vprop device under the root.
+ * Build: dtc -@ -I dts -O dtb -o vprop-overlay.dtbo vprop-overlay.dtso
+ * (user/mkdtbo.py produces the same blob when dtc is not installed).
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			vprop-sensor {
+				compatible = "example,vprop";
+				label = "dt-sensor";
+				sample-rate-hz = <100>;
+				channels = <2 3 5>;
+			};
+		};
+	};
+};

@@ -1,0 +1,14 @@
+// iv-sched-classes.dot - scheduling classes and policies, highest priority first (7.3)
+digraph classes {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.2; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  pick [label="__schedule() -> pick_next_task()\nasks each class in order", fillcolor="#ffffff"];
+  stop [label="stop_sched_class\nstopper threads\n(migration/N)"];
+  dl   [label="dl_sched_class\nSCHED_DEADLINE (EDF+CBS)\n+ fair/ext deadline servers"];
+  rt   [label="rt_sched_class\nSCHED_FIFO, SCHED_RR\npriorities 1..99"];
+  fair [label="fair_sched_class\nSCHED_NORMAL, SCHED_BATCH,\nSCHED_IDLE (EEVDF, 6.6+)", fillcolor="#dfe9d8", color="#4f7a3a"];
+  ext  [label="ext_sched_class\nSCHED_EXT: BPF scheduler\n(sched_ext, 6.12+)"];
+  idle [label="idle_sched_class\nswapper/N, cpuidle"];
+  pick -> stop -> dl -> rt -> fair -> ext -> idle [label=" if empty"];
+}

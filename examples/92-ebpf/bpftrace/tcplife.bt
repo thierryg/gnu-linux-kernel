@@ -1,0 +1,31 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: BSD-3-Clause
+// tcplife.bt - TCP session lifespans: first state change -> TCP_CLOSE (7), with the
+// bytes acked/received read from struct tcp_sock through BTF.
+BEGIN
+{
+	printf("%-7s %-12s %-15s %5s %-15s %5s %8s %8s %8s\n", "PID", "COMM", "LADDR",
+	       "LPORT", "RADDR", "RPORT", "TX_KB", "RX_KB", "MS");
+}
+
+tracepoint:sock:inet_sock_set_state
+/args.protocol == IPPROTO_TCP/
+{
+	$sk = (struct sock *)args.skaddr;
+	if (!@birth[$sk]) {
+		@birth[$sk] = nsecs;
+		@who[$sk] = (pid, comm);
+	}
+	if (args.newstate == 7) {			// TCP_CLOSE
+		$tp = (struct tcp_sock *)$sk;
+		$w = @who[$sk];
+		printf("%-7d %-12s %-15s %5d %-15s %5d %8d %8d %8d\n", $w.0, $w.1,
+		       ntop(args.saddr), args.sport, ntop(args.daddr), args.dport,
+		       $tp->bytes_acked / 1024, $tp->bytes_received / 1024,
+		       (nsecs - @birth[$sk]) / 1000000);
+		delete(@birth, $sk);
+		delete(@who, $sk);
+	}
+}
+
+END { clear(@birth); clear(@who); }

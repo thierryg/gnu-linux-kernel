@@ -1,0 +1,6 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: kdemo-dkms
+
+Files: *
+Copyright: 2026 Lab User
+License: GPL-2

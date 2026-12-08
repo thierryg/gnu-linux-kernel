@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# One Cargo package for every Rust example of Part X: std only, no crates.
+# The FFI declarations shared by the programs are the "netsys" library.
+[package]
+name = "netprog"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "netsys"
+path = "common/netsys.rs"
+
+[profile.release]
+debug = false
+
+[[bin]]
+name = "tcp_echo"
+path = "01-tcp-echo/rust/tcp_echo.rs"
+
+[[bin]]
+name = "thread_echo"
+path = "02-concurrent/rust/thread_echo.rs"
+
+[[bin]]
+name = "epoll_echo"
+path = "02-concurrent/rust/epoll_echo.rs"
+
+[[bin]]
+name = "udp"
+path = "03-udp/rust/udp.rs"
+
+[[bin]]
+name = "unixsock"
+path = "04-unix/rust/unixsock.rs"
+
+[[bin]]
+name = "tcpinfo"
+path = "05-sockopt/rust/tcpinfo.rs"
+
+[[bin]]
+name = "raw"
+path = "06-raw/rust/raw.rs"
+
+[[bin]]
+name = "nlroute"
+path = "07-netlink/rust/nlroute.rs"
+
+[[bin]]
+name = "filesend"
+path = "08-zerocopy/rust/filesend.rs"
+
+[[bin]]
+name = "sigpipe"
+path = "10-pitfalls/rust/sigpipe.rs"

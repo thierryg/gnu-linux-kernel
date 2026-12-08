@@ -1,0 +1,129 @@
+### 54-watchdog: build against 7.3.8 (/opt/linux), W=1
+$ make -C examples/sdk/54-watchdog KDIR=/opt/linux
+built: 54-watchdog/vwdt.ko (431048 bytes)
+
+### 54-watchdog: test in the VM (default)
+$ lab/vm.sh -q "" -a "" sh 54-watchdog/test.sh
+### vwdt: test on 7.3.8, 2 CPU(s)
+
+======== load the driver (it instantiates its own platform device) ========
+$ modinfo -F parm ./54-watchdog/vwdt.ko
+timeout:Initial timeout in seconds (0 = default) (uint)
+nowayout:Watchdog cannot be stopped once started (bool)
+reset_on_expiry:Really restart the machine on expiry (bool)
+$ insmod ./54-watchdog/vwdt.ko
+device: /dev/watchdog1
+$ ls /sys/class/watchdog/watchdog1
+bootstatus
+dev
+device
+expirations
+fw_version
+identity
+max_timeout
+min_timeout
+nowayout
+options
+pings
+power
+pretimeout
+state
+status
+subsystem
+timeleft
+timeout
+uevent
+$ grep . /sys/class/watchdog/watchdog1/identity /sys/class/watchdog/watchdog1/state /sys/class/watchdog/watchdog1/timeout /sys/class/watchdog/watchdog1/pretimeout /sys/class/watchdog/watchdog1/nowayout /sys/class/watchdog/watchdog1/bootstatus /sys/class/watchdog/watchdog1/status
+/sys/class/watchdog/watchdog1/identity:SDK virtual watchdog
+/sys/class/watchdog/watchdog1/state:inactive
+/sys/class/watchdog/watchdog1/timeout:10
+/sys/class/watchdog/watchdog1/pretimeout:0
+/sys/class/watchdog/watchdog1/nowayout:0
+/sys/class/watchdog/watchdog1/bootstatus:0
+/sys/class/watchdog/watchdog1/status:0x0
+$ grep . /sys/class/watchdog/watchdog1/pretimeout_governor /sys/class/watchdog/watchdog1/pretimeout_available_governors
+grep: /sys/class/watchdog/watchdog1/pretimeout_governor: No such file or directory
+grep: /sys/class/watchdog/watchdog1/pretimeout_available_governors: No such file or directory
+[exit status 2]
+$ wdctl /dev/watchdog1
+Device:        /dev/watchdog1
+Identity:      SDK virtual watchdog [version 1]
+Timeout:       10 seconds
+Timeleft:       0 seconds
+Pre-timeout:    0 seconds
+FLAG           DESCRIPTION                   STATUS BOOT-STATUS
+CARDRESET      Card previously reset the CPU      0           0
+KEEPALIVEPING  Keep alive ping reply              0           0
+MAGICCLOSE     Supports magic close char          0           0
+PRETIMEOUT     Pretimeout (in seconds)            0           0
+SETTIMEOUT     Set timeout (in seconds)           0           0
+
+======== info through the ioctls (open starts it, magic close stops it) ========
+$ ./54-watchdog/user/wdt_test info /dev/watchdog1
+identity "SDK virtual watchdog" firmware 1
+options: CARDRESET SETTIMEOUT MAGICCLOSE PRETIMEOUT KEEPALIVEPING
+timeout 10 s
+pretimeout 0 s
+bootstatus 0x0:
+status 0x8000
+magic close done
+$ cat /sys/class/watchdog/watchdog1/state
+inactive
+check: stopped by magic close: ok
+
+======== keepalive pings ========
+$ ./54-watchdog/user/wdt_test ping /dev/watchdog1 3
+timeout set to 3 s
+ping 1 (time left before ping: 2 s)
+ping 2 (time left before ping: 2 s)
+ping 3 (time left before ping: 2 s)
+magic close done
+$ cat /sys/class/watchdog/watchdog1/state /sys/class/watchdog/watchdog1/pings
+inactive
+6
+
+======== no ping: pretimeout after 1 s, expiry after 2 s ========
+$ ./54-watchdog/user/wdt_test expire /dev/watchdog1
+timeout 2 s, pretimeout 1 s, not pinging...
+time left 0 s
+WDIOS_DISABLECARD done
+$ cat /sys/class/watchdog/watchdog1/expirations
+1
+check: expired once: ok
+
+======== unexpected close (no 'V'): the core warns and leaves it running ========
+$ ./54-watchdog/user/wdt_test noclose /dev/watchdog1
+closed without magic character
+$ cat /sys/class/watchdog/watchdog1/state /sys/class/watchdog/watchdog1/timeleft
+active
+2
+check: still active: ok
+$ ./54-watchdog/user/wdt_test info /dev/watchdog1
+identity "SDK virtual watchdog" firmware 1
+options: CARDRESET SETTIMEOUT MAGICCLOSE PRETIMEOUT KEEPALIVEPING
+timeout 2 s
+pretimeout 1 s
+bootstatus 0x0:
+status 0x8000
+magic close done
+$ cat /sys/class/watchdog/watchdog1/state
+inactive
+
+======== rebind: the new instance reports the reset cause (WDIOF_CARDRESET) ========
+$ echo vwdt > /sys/bus/platform/drivers/vwdt/unbind
+$ echo vwdt > /sys/bus/platform/drivers/vwdt/bind
+$ cat /sys/class/watchdog/watchdog1/bootstatus
+32
+check: bootstatus is CARDRESET (0x20): ok
+
+======== unload ========
+$ rmmod vwdt
+
+======== kernel log (dmesg | grep -E 'vwdt|watchdog') ========
+[    6.112724] vwdt: loading out-of-tree module taints kernel.
+[    6.143194] vwdt vwdt: watchdog1: timeout 10s, nowayout 0, bootstatus 0x0
+[   10.724183] watchdog1: pretimeout event
+[   11.729362] vwdt vwdt: watchdog expired: the board would reset now
+[   12.819893] watchdog: watchdog1: watchdog did not stop!
+[   12.943015] vwdt vwdt: watchdog1: timeout 10s, nowayout 0, bootstatus 0x20
+SDK-RESULT: PASS vwdt

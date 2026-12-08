@@ -1,0 +1,30 @@
+// ebpf-hooks.dot - where eBPF programs attach (selection), with their program types
+digraph ebpfhooks {
+  rankdir=TB; bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=8];
+  subgraph cluster_net { label="receive path (packets)"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    nic  [label="NIC driver RX\n(NAPI poll)", fillcolor="#ffffff"];
+    xdp  [label="XDP (BPF_PROG_TYPE_XDP)\nDROP / PASS / TX / REDIRECT\nAF_XDP sockets", fillcolor="#dfe9d8", color="#4f7a3a"];
+    skb  [label="sk_buff allocated\nGRO, flow dissector (BPF)", fillcolor="#ffffff"];
+    tc   [label="tc / tcx ingress\n(SCHED_CLS, direct action)", fillcolor="#dfe9d8", color="#4f7a3a"];
+    nf   [label="netfilter hooks\n(BPF_PROG_TYPE_NETFILTER, 6.4)", fillcolor="#dfe9d8", color="#4f7a3a"];
+    ip   [label="IP / TCP / UDP", fillcolor="#ffffff"];
+    cg   [label="cgroup_skb ingress\nsk_lookup, socket filter", fillcolor="#dfe9d8", color="#4f7a3a"];
+    sock [label="socket\nsockops, sk_msg / sk_skb (sockmap)", fillcolor="#dfe9d8", color="#4f7a3a"];
+    nic -> xdp -> skb -> tc -> nf -> ip -> cg -> sock;
+  }
+  subgraph cluster_trace { label="observability"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    kp  [label="kprobe / kretprobe\n(any non-blacklisted function)"];
+    fe  [label="fentry / fexit / fmod_ret\n(BPF trampoline, BTF)"];
+    tp  [label="tracepoint / raw_tp / tp_btf\n(stable kernel events)"];
+    up  [label="uprobe / uretprobe / USDT\n(user code)"];
+    pe  [label="perf_event\n(sampling: profile, PMU)"];
+    it  [label="iterators\n(task, map, tcp, ...)"];
+  }
+  subgraph cluster_ctl { label="policy and kernel behavior"; fontname="DejaVu Sans"; fontsize=10; color="#4a6fa5"; style="rounded,dashed";
+    lsm [label="BPF LSM\n(security hooks, 5.7)"];
+    cgp [label="cgroup: device, sysctl,\nsockopt, bind/connect"];
+    so  [label="struct_ops:\nsched_ext, TCP CC,\nHID-BPF, io_uring"];
+  }
+}

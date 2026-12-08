@@ -1,0 +1,15 @@
+// ixb-hook-points.dot - where packet-processing programs attach, receive side (7.3)
+digraph hookpoints {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  drv  [label="driver RX\nraw DMA buffer", fillcolor="#ffffff"];
+  xdp  [label="XDP\nxdp_buff, no skb\nDROP/PASS/TX/REDIRECT", fillcolor="#dfe9d8", color="#4f7a3a"];
+  skb  [label="sk_buff built\nGRO", fillcolor="#ffffff"];
+  tap  [label="AF_PACKET taps\n(tcpdump, cBPF filter)"];
+  tc   [label="tc ingress / tcx\ncls_bpf, flower, act_*"];
+  nfi  [label="netfilter ingress\n(nft netdev)"];
+  ip   [label="IP: PRE_ROUTING ... LOCAL_IN\nnftables / iptables / modules"];
+  so   [label="socket\nSO_ATTACH_FILTER (cBPF/eBPF)"];
+  drv -> xdp -> skb -> tap -> tc -> nfi -> ip -> so;
+}

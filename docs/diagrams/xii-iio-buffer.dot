@@ -1,0 +1,15 @@
+// xii-iio-buffer.dot - IIO triggered buffer data path in 7.3 (52-iio)
+digraph iio {
+  rankdir=LR; bgcolor="transparent"; nodesep=0.3; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fa", color="#4a6fa5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#4a6fa5", fontname="DejaVu Sans", fontsize=9];
+  trig [label="trigger\nhrtimer (configfs), DRDY IRQ,\nGPIO, sysfs"];
+  poll [label="iio_trigger_poll()\n-> poll function"];
+  top  [label="top half (hard IRQ)\niio_pollfunc_store_time()\npf->timestamp"];
+  bot  [label="bottom half (thread)\nread active channels\niio_push_to_buffers_with_ts()\niio_trigger_notify_done()"];
+  fifo [label="kfifo buffer\nbuffer0/length, watermark", fillcolor="#dfe9d8", color="#4f7a3a"];
+  us   [label="read(/dev/iio:deviceN)\nscan = x y temp pad ts", fillcolor="#ffffff"];
+  sysfs [label="direct mode: in_*_raw\n(iio_device_claim_direct)", fillcolor="#ffffff"];
+  trig -> poll -> top -> bot -> fifo -> us;
+  sysfs -> bot [style=dashed, label="-EBUSY while buffering", dir=none];
+}

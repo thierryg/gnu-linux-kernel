@@ -1,0 +1,1 @@
+-chardev file,id=lp0,path=/work/sdk-lp0.out -device isa-parallel,chardev=lp0,iobase=0x378,irq=7
